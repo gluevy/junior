@@ -14,8 +14,10 @@ const [
   import("./live-preview.ts"),
 ]);
 
-const { app } = await createApp({
-  allowedDomains: ["sentry.io"],
+const hasAllowedDomainsEnv = Boolean(
+  process.env["JUNIOR_ALLOWED_DOMAINS"]?.trim(),
+);
+const appOptions: Parameters<typeof createApp>[0] = {
   dashboard: {
     authRequired: exampleDashboardAuthRequired(),
     mockConversations: exampleDashboardMockConversations(),
@@ -24,6 +26,11 @@ const { app } = await createApp({
   configDefaults: {
     "sentry.org": "sentry",
   },
-});
+};
+if (!hasAllowedDomainsEnv) {
+  appOptions.allowedDomains = ["sentry.io"];
+}
+
+const { app } = await createApp(appOptions);
 
 export default withExampleLivePreview(app);
