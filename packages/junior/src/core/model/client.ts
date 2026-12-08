@@ -174,7 +174,7 @@ function observingFetch(
  * records it.
  */
 export function modelClient(dependencies: {
-  apiKey: () => Promise<string>;
+  apiKey: (model: Model<Api>) => Promise<string>;
   resolveModel: (id: string) => Model<Api>;
   send: SendModelRequest;
   spans: ModelSpans;
@@ -193,26 +193,22 @@ export function modelClient(dependencies: {
         async (span) => {
           const observed: RequestObservation = {};
           const startedAtMs = Date.now();
-          const stream = await dependencies.send(
-            dependencies.resolveModel(model.id),
-            context,
-            {
-              apiKey: await dependencies.apiKey(),
-              sessionId: session,
-              // Pi takes no reasoning level to mean none.
-              reasoning:
-                model.reasoning === "none" ? undefined : model.reasoning,
-              ...(maxOutputTokens === undefined
-                ? undefined
-                : { maxTokens: maxOutputTokens }),
-              signal,
-              fetch: observingFetch(
-                dependencies.fetch ?? globalThis.fetch,
-                observed,
-              ),
-              ...dependencies.spans.hooks(span),
-            },
-          );
+          const resolvedModel = dependencies.resolveModel(model.id);
+          const stream = await dependencies.send(resolvedModel, context, {
+            apiKey: await dependencies.apiKey(resolvedModel),
+            sessionId: session,
+            // Pi takes no reasoning level to mean none.
+            reasoning: model.reasoning === "none" ? undefined : model.reasoning,
+            ...(maxOutputTokens === undefined
+              ? undefined
+              : { maxTokens: maxOutputTokens }),
+            signal,
+            fetch: observingFetch(
+              dependencies.fetch ?? globalThis.fetch,
+              observed,
+            ),
+            ...dependencies.spans.hooks(span),
+          });
           const timing = responseTiming(startedAtMs);
           for await (const event of stream) {
             timing.observe(event);

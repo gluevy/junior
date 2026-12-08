@@ -4,7 +4,7 @@
 import { stopChildAgentsOf } from "@/chat/child-agents/stop";
 import { routeHeldSlackMessages } from "@/chat/ingress/slack-passive-route";
 import { findRefusedReplySeqs } from "@/delivery/reply-failed";
-import { getGatewayApiKey } from "@/chat/pi/client";
+import { getProviderApiKey } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { modelStreamFor } from "@/chat/pi/model-streams";
 import type { AppContext } from "@/app/context-types";
@@ -95,7 +95,7 @@ export function createGatewayModelClient(
   const fitImages = createContextImageFitter();
   return modelClient({
     spans: gatewayModelSpans,
-    apiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
+    apiKey: (model) => getProviderApiKey(app, model.provider),
     resolveModel: resolveGatewayModel,
     send: async (model, context, options) =>
       send(

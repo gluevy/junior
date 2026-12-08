@@ -55,7 +55,7 @@ import {
   actorLogContext,
   credentialUserSubjectId,
 } from "@/chat/credentials/context";
-import { GEN_AI_PROVIDER_NAME, getGatewayApiKey } from "@/chat/pi/client";
+import { GEN_AI_PROVIDER_NAME, getProviderApiKey } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import {
   readAgentHistory,
@@ -1210,8 +1210,8 @@ async function executeAgentRunInPrivacyContext(
       await requestBackgroundCompactionAfterModelCall();
     };
     agent = new Agent({
-      // Resolve on every provider call so runtime OIDC tokens stay fresh.
-      getApiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
+      // Resolve on every provider call so runtime OIDC and OAuth tokens stay fresh.
+      getApiKey: (provider) => getProviderApiKey(app, provider),
       // One AI Gateway session per Conversation, not a prompt fingerprint.
       // A fork continues its source's session.
       sessionId: await loadModelSession(app.sql, conversationId),

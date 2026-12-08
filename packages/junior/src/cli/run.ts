@@ -1,9 +1,10 @@
 export const CLI_USAGE =
-  "usage: junior init <dir>\n       junior admin list|grant <email>|revoke <email>\n       junior service-account connect|status|disconnect <plugin>\n       junior snapshot create\n       junior check [dir]\n       junior upgrade\n       junior chat\n       junior chat -p <message>\n       junior chat --engine core -p <message>";
+  "usage: junior init <dir>\n       junior admin list|grant <email>|revoke <email>\n       junior service-account connect|status|disconnect <plugin>\n       junior model-auth login|status|logout|sync-state [provider]\n       junior snapshot create\n       junior check [dir]\n       junior upgrade\n       junior chat\n       junior chat -p <message>\n       junior chat --engine core -p <message>";
 
 interface CliHandlers {
   runAdmin: (argv: string[]) => Promise<number>;
   runServiceAccount: (argv: string[]) => Promise<number>;
+  runModelAuth?: (argv: string[]) => Promise<number>;
   runChat: (argv: string[]) => Promise<number>;
   runInit: (dir: string) => Promise<void>;
   runSnapshotCreate: () => Promise<void>;
@@ -50,6 +51,12 @@ export async function runCli(
 
   if (command === "service-account") {
     return await handlers.runServiceAccount(
+      subcommand === undefined ? [] : [subcommand, ...rest],
+    );
+  }
+
+  if (command === "model-auth" && handlers.runModelAuth) {
+    return await handlers.runModelAuth(
       subcommand === undefined ? [] : [subcommand, ...rest],
     );
   }

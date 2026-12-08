@@ -14,6 +14,8 @@ import {
   normalizeGenAiFinishReason,
   serializeGenAiAttribute,
 } from "@/chat/logging";
+import { modelServerAddress } from "@/chat/pi/client";
+import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { gatewayRoutingAttributes } from "@/chat/pi/gateway-routing-attributes";
 import { requestPrefixAttributes } from "@/chat/pi/request-prefix-attributes";
 import type { ModelSpans } from "@/core/model/client";
@@ -26,6 +28,19 @@ const GATEWAY_ATTRIBUTES = {
   "server.port": 443,
 } as const;
 
+function modelProviderAttributes(modelId: string) {
+  try {
+    const resolved = resolveGatewayModel(modelId);
+    return {
+      "gen_ai.provider.name": resolved.provider,
+      "server.address": modelServerAddress(resolved.baseUrl),
+      "server.port": 443,
+    };
+  } catch {
+    return GATEWAY_ATTRIBUTES;
+  }
+}
+
 /** The span attributes and diagnostics of core's AI Gateway requests. */
 export const gatewayModelSpans: ModelSpans = {
   request: ({ model, session, context }) => {
@@ -33,7 +48,7 @@ export const gatewayModelSpans: ModelSpans = {
     // The step's agent span sums its requests.
     noteStepModelRequest(context);
     return {
-      ...GATEWAY_ATTRIBUTES,
+      ...modelProviderAttributes(model.id),
       "gen_ai.operation.name": "chat",
       "gen_ai.request.model": model.id,
       "gen_ai.request.stream": true,

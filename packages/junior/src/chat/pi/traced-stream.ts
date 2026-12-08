@@ -13,7 +13,7 @@ import {
   normalizeGenAiFinishReason,
   serializeGenAiAttribute,
 } from "@/chat/logging";
-import { GEN_AI_PROVIDER_NAME, GEN_AI_SERVER_ADDRESS } from "@/chat/pi/client";
+import { GEN_AI_PROVIDER_NAME, modelServerAddress } from "@/chat/pi/client";
 import { gatewayRoutingAttributes } from "@/chat/pi/gateway-routing-attributes";
 import { requestPrefixAttributes } from "@/chat/pi/request-prefix-attributes";
 import {
@@ -47,10 +47,10 @@ function buildChatStartAttributes(
   const recordContent = conversationPrivacy === "public";
   return {
     "gen_ai.operation.name": "chat",
-    "gen_ai.provider.name": GEN_AI_PROVIDER_NAME,
+    "gen_ai.provider.name": model.provider || GEN_AI_PROVIDER_NAME,
     "gen_ai.request.model": model.id,
     "gen_ai.prompt.name": promptName,
-    "server.address": GEN_AI_SERVER_ADDRESS,
+    "server.address": modelServerAddress(model.baseUrl),
     "gen_ai.request.temperature": options?.temperature,
     "gen_ai.request.max_tokens": options?.maxTokens,
     "gen_ai.request.reasoning.level": options?.reasoning,

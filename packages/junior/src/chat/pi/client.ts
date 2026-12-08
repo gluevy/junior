@@ -14,11 +14,14 @@ import { createGatewayProvider } from "@ai-sdk/gateway";
 import {
   getGatewayApiKey,
   resolveGatewayCredential,
+  type GatewayCredential,
 } from "@/chat/pi/gateway-auth";
 
 export {
   getGatewayApiKey,
+  getProviderApiKey,
   resolveGatewayCredential,
+  resolveProviderCredential,
   type GatewayCredential,
 } from "@/chat/pi/gateway-auth";
 import {
@@ -137,10 +140,24 @@ function extractText(message: {
     .trim();
 }
 
+/** Derive `server.address` for a model's configured base URL. */
+export function modelServerAddress(baseUrl: string | undefined): string {
+  if (!baseUrl) {
+    return GEN_AI_SERVER_ADDRESS;
+  }
+  try {
+    return new URL(baseUrl).hostname || GEN_AI_SERVER_ADDRESS;
+  } catch {
+    return GEN_AI_SERVER_ADDRESS;
+  }
+}
+
 /** Execute a direct chat completion inside a dedicated `gen_ai.chat` span. */
 export async function completeText(params: {
   /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
   gatewayApiKey: string | undefined;
+  /** Optional provider-aware credential resolver for direct subscription models. */
+  resolveApiKey?: (provider: string) => Promise<GatewayCredential>;
   modelId: string;
   system?: string | undefined;
   messages: Message[];
@@ -162,7 +179,9 @@ export async function completeText(params: {
   ) => Pick<ReturnType<ModelStream>, "result">;
 }) {
   const model = resolveGatewayModel(params.modelId);
-  const credential = await resolveGatewayCredential(params.gatewayApiKey);
+  const credential = params.resolveApiKey
+    ? await params.resolveApiKey(model.provider)
+    : await resolveGatewayCredential(params.gatewayApiKey);
   const apiKey = credential.token;
   const authMode = credential.mode;
   const effectivePrivacy = getCurrentConversationPrivacy() ?? "private";
@@ -171,11 +190,11 @@ export async function completeText(params: {
   const recordContent =
     effectivePrivacy === "public" && params.messageAttributeMode !== "metadata";
   const baseAttributes = {
-    "gen_ai.provider.name": GEN_AI_PROVIDER_NAME,
+    "gen_ai.provider.name": model.provider,
     "gen_ai.operation.name": GEN_AI_OPERATION_CHAT,
     "gen_ai.request.model": params.modelId,
     "gen_ai.prompt.name": params.promptName,
-    "server.address": GEN_AI_SERVER_ADDRESS,
+    "server.address": modelServerAddress(model.baseUrl),
     "gen_ai.conversation.compacted":
       hasCompactedConversationContext(params.messages) || undefined,
     "app.conversation.privacy": effectivePrivacy,

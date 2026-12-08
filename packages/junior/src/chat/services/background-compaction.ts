@@ -41,7 +41,7 @@ import {
   type AgentRequestStreamFn,
   withAgentRequest,
 } from "@/chat/pi/agent-history";
-import { getGatewayApiKey } from "@/chat/pi/client";
+import { getProviderApiKey } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import { modelStreamFor } from "@/chat/pi/model-streams";
@@ -526,7 +526,7 @@ async function prepareSummary(
         // The live agent sets only these request options. Keep them equal,
         // or the request prefix differs and the provider cache misses.
         const agent = new Agent({
-          getApiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
+          getApiKey: (provider) => getProviderApiKey(app, provider),
           sessionId: message.conversationId,
           transformContext: createContextImageFitter(),
           streamFn: withAgentRequest(summaryStreamFn, {

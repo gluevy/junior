@@ -1,9 +1,53 @@
 // AI Gateway model metadata. Config validates model ids with it, so it must
 // stay free of the model client and its logging and telemetry imports.
 import { getModels, type Api, type Model } from "@earendil-works/pi-ai/compat";
+import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
+import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 
 /** Pi provider name for AI Gateway models. */
 export const GATEWAY_PROVIDER = "vercel-ai-gateway" as const;
+
+/** Direct OAuth subscription providers supported through pi-ai. */
+export const SUBSCRIPTION_PROVIDERS = ["anthropic", "openai-codex"] as const;
+export type SubscriptionProviderId = (typeof SUBSCRIPTION_PROVIDERS)[number];
+
+/** True when `provider` is a direct pi-ai OAuth subscription provider. */
+export function isSubscriptionProvider(
+  provider: string,
+): provider is SubscriptionProviderId {
+  return provider === "anthropic" || provider === "openai-codex";
+}
+
+/** Parse `<provider>:<model>` into a direct subscription provider and model id. */
+export function parseSubscriptionModelId(
+  modelId: string,
+): { provider: SubscriptionProviderId; modelId: string } | undefined {
+  const separatorIndex = modelId.indexOf(":");
+  if (separatorIndex <= 0) {
+    return undefined;
+  }
+  const provider = modelId.slice(0, separatorIndex);
+  const rawModelId = modelId.slice(separatorIndex + 1);
+  if (!rawModelId || !isSubscriptionProvider(provider)) {
+    return undefined;
+  }
+  return { provider, modelId: rawModelId };
+}
+
+/** True when a configured model id targets a direct OAuth subscription provider. */
+export function isSubscriptionModelId(modelId: string): boolean {
+  return parseSubscriptionModelId(modelId) !== undefined;
+}
+
+/** List all models bundled for one direct subscription provider. */
+export function listSubscriptionModels(
+  provider: SubscriptionProviderId,
+): readonly Model<Api>[] {
+  if (provider === "anthropic") {
+    return anthropicProvider().getModels();
+  }
+  return openaiCodexProvider().getModels();
+}
 const GATEWAY_BASE_URL = "https://ai-gateway.vercel.sh";
 // Pi's bundled catalog can lag behind the gateway. Keep missing models and
 // metadata corrections here until the catalog includes them. Remove these
@@ -121,8 +165,14 @@ const GATEWAY_MODEL_OVERRIDES: Readonly<Record<string, Model<Api>>> = {
     },
   },
 };
-/** Find a gateway model through local overrides, then Pi's bundled catalog. */
+/** Find a gateway or direct subscription model through local overrides, then Pi's bundled catalog. */
 export function findGatewayModel(modelId: string): Model<Api> | undefined {
+  const subscription = parseSubscriptionModelId(modelId);
+  if (subscription) {
+    return listSubscriptionModels(subscription.provider).find(
+      (model: Model<Api>) => model.id === subscription.modelId,
+    );
+  }
   return (
     GATEWAY_MODEL_OVERRIDES[modelId] ??
     getModels(GATEWAY_PROVIDER).find(
@@ -131,11 +181,14 @@ export function findGatewayModel(modelId: string): Model<Api> | undefined {
   );
 }
 
-/** Resolve gateway models through local overrides, then Pi's bundled catalog. */
+/** Resolve gateway or direct subscription models through local overrides, then Pi's bundled catalog. */
 export function resolveGatewayModel(modelId: string): Model<Api> {
   const matched = findGatewayModel(modelId);
   if (!matched) {
-    throw new Error(`Unknown AI Gateway model id: ${modelId}`);
+    throw new Error(`Unknown model id: ${modelId}`);
+  }
+  if (matched.provider !== GATEWAY_PROVIDER) {
+    return matched;
   }
   // AI Gateway groups requests into a session by `x-session-affinity`. Pi
   // sends it only for calls that pass a `sessionId`.

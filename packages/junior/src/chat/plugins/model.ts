@@ -6,6 +6,7 @@ import type {
   PluginReranker,
 } from "@sentry/junior-plugin-api";
 import type { BotConfig, ChatConfig } from "@/chat/config";
+import { isSubscriptionModelId } from "@/chat/pi/gateway-models";
 import {
   completeDecision,
   completeObject,
@@ -47,11 +48,14 @@ export function createPluginModel(
 ): PluginModel {
   return {
     async completeObject(input) {
-      const modelId =
+      const requestedModelId =
         options.structuredModelId ??
         (options.structuredModel === "default"
           ? config.bot.modelId
           : config.bot.fastModelId);
+      const modelId = isSubscriptionModelId(requestedModelId)
+        ? config.bot.fastModelId
+        : requestedModelId;
       const result = await completeObject({
         gatewayApiKey: config.aiGateway.apiKey,
         modelId,

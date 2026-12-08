@@ -148,6 +148,8 @@ export async function completeText(
     gateway.completeText({
       ...gatewayParams(params),
       gatewayApiKey: app.config.aiGateway.apiKey,
+      resolveApiKey: (provider) =>
+        gateway.resolveProviderCredential(app, provider),
       stream: modelStreamFor(app),
     }),
   );

@@ -11,7 +11,10 @@ import { randomUUID } from "node:crypto";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
 import { logInfo, logWarn, withSpan } from "@/chat/logging";
-import { resolveGatewayModel } from "@/chat/pi/gateway-models";
+import {
+  GATEWAY_PROVIDER,
+  resolveGatewayModel,
+} from "@/chat/pi/gateway-models";
 import type { ToolDefinitionsKey } from "@/chat/tool-support/registry";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { metrics } from "@/chat/sentry";
@@ -307,7 +310,10 @@ async function startIdlePeriod(
   // deployment stops old idle periods soon.
   const definitions = await publishDefinitions(app, state, definitionsKey);
   const prefixTokens = cachedPrefixTokens(message);
-  const ttlMs = cacheTtlMs(request);
+  const ttlMs =
+    request.model.provider === GATEWAY_PROVIDER
+      ? cacheTtlMs(request)
+      : undefined;
   if (ttlMs === undefined || prefixTokens < MIN_WARMUP_PREFIX_TOKENS) {
     return { ...idle, prefixTokens };
   }

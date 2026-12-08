@@ -7,10 +7,13 @@
  * Never cache resolved tokens: runtime OIDC rotates on each invocation.
  */
 import { getVercelOidcToken } from "@vercel/oidc";
+import type { AppContext } from "@/app/context-types";
 import { toOptionalTrimmed } from "@/chat/optional-string";
+import { isSubscriptionProvider } from "@/chat/pi/gateway-models";
+import { resolveSubscriptionApiKey } from "@/chat/pi/subscription-auth";
 
 export type GatewayCredential = {
-  mode: "oidc" | "api_key" | "none";
+  mode: "oidc" | "api_key" | "oauth" | "none";
   token: string;
 };
 
@@ -54,4 +57,27 @@ export async function getGatewayApiKey(
   apiKey: string | undefined,
 ): Promise<string> {
   return (await resolveGatewayCredential(apiKey)).token;
+}
+
+/**
+ * Resolve a credential for any pi-ai model provider: direct OAuth subscription
+ * providers use stored OAuth tokens, while AI Gateway uses Vercel OIDC / key.
+ */
+export async function resolveProviderCredential(
+  app: Pick<AppContext, "config" | "state">,
+  provider: string,
+): Promise<GatewayCredential> {
+  if (isSubscriptionProvider(provider)) {
+    const token = await resolveSubscriptionApiKey(app, provider);
+    return { mode: "oauth", token };
+  }
+  return await resolveGatewayCredential(app.config.aiGateway.apiKey);
+}
+
+/** Resolve the bearer token string for any pi-ai provider (`getApiKey`). */
+export async function getProviderApiKey(
+  app: Pick<AppContext, "config" | "state">,
+  provider: string,
+): Promise<string> {
+  return (await resolveProviderCredential(app, provider)).token;
 }

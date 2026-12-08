@@ -66,6 +66,11 @@ async function runServiceAccount(
   });
 }
 
+async function runModelAuth(argv: string[]): Promise<number> {
+  const mod = await import("./model-auth");
+  return await mod.runModelAuth(argv, process.env);
+}
+
 function topLevelCommand(argv: string[]): string | undefined {
   const normalized = argv[0] === "--" ? argv.slice(1) : argv;
   return normalized[0];
@@ -85,10 +90,12 @@ export async function runMain(
     await initSentry();
   }
   const command = topLevelCommand(argv);
-  // `admin` only needs core SQL, so it skips app plugin loading like `init`
-  // does.
+  // `admin` and `model-auth` need no app plugin loading, like `init`.
   const cliPluginsModule =
-    command && command !== "init" && command !== "admin"
+    command &&
+    command !== "init" &&
+    command !== "admin" &&
+    command !== "model-auth"
       ? await import("./plugins")
       : undefined;
   const pluginSet = cliPluginsModule
@@ -102,6 +109,7 @@ export async function runMain(
     runAdmin,
     runServiceAccount: async (serviceAccountArgv) =>
       await runServiceAccount(serviceAccountArgv, pluginSet),
+    runModelAuth,
     runChat: async (chatArgv) => await runChat(chatArgv, pluginSet),
     runInit,
     runSnapshotCreate: async () => await runSnapshotCreate(pluginSet),

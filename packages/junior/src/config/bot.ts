@@ -2,7 +2,10 @@
 // applies `createApp({ limits })` over them.
 import * as z from "zod";
 import { toOptionalTrimmed } from "@/chat/optional-string";
-import { resolveGatewayModel } from "@/chat/pi/gateway-models";
+import {
+  isSubscriptionModelId,
+  resolveGatewayModel,
+} from "@/chat/pi/gateway-models";
 import {
   parseTurnReasoningLevel,
   TURN_REASONING_LEVELS,
@@ -274,10 +277,15 @@ function parseVisionModelId(rawValue: string | undefined) {
 /** Read the bot group from env. */
 export function readBotEnv(env: Env) {
   const reasoningLevel = toOptionalTrimmed(env["AI_REASONING_LEVEL"]);
+  const rawModelId = toOptionalTrimmed(env["AI_MODEL"]);
+  // An empty AI_FAST_MODEL does not fall back to AI_MODEL. Direct subscription
+  // models cannot run AI Gateway structured-output helpers, so fastModelId
+  // stays on the gateway default unless AI_FAST_MODEL is set explicitly.
+  const fallbackFastModel =
+    rawModelId && !isSubscriptionModelId(rawModelId) ? rawModelId : undefined;
   return {
-    modelId: toOptionalTrimmed(env["AI_MODEL"]),
-    // An empty AI_FAST_MODEL does not fall back to AI_MODEL.
-    fastModelId: toOptionalTrimmed(env["AI_FAST_MODEL"] ?? env["AI_MODEL"]),
+    modelId: rawModelId,
+    fastModelId: toOptionalTrimmed(env["AI_FAST_MODEL"] ?? fallbackFastModel),
     guardianModelId: toOptionalTrimmed(env["AI_GUARDIAN_MODEL"]),
     webSearchModelId: toOptionalTrimmed(env["AI_WEB_SEARCH_MODEL"]),
     refusalFallbackModelId: toOptionalTrimmed(env["AI_REFUSAL_FALLBACK_MODEL"]),
