@@ -268,6 +268,8 @@ function dashboardHostRoutePaths(
     "/api/cache-warming",
     "/api/cache-warming/*",
     "/api/gateway-providers",
+    "/api/model-subscriptions",
+    "/api/model-subscriptions/*",
     "/api/workspaces",
     "/api/workspaces/*",
     "/api/config",
