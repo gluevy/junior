@@ -18,7 +18,7 @@ export function isSubscriptionProvider(
   return provider === "anthropic" || provider === "openai-codex";
 }
 
-/** Parse `<provider>:<model>` into a direct subscription provider and model id. */
+/** Parse `<provider>:<model>` into a subscription provider and model id. */
 export function parseSubscriptionModelId(
   modelId: string,
 ): { provider: SubscriptionProviderId; modelId: string } | undefined {
@@ -34,7 +34,7 @@ export function parseSubscriptionModelId(
   return { provider, modelId: rawModelId };
 }
 
-/** True when a configured model id targets a direct OAuth subscription provider. */
+/** True when a model id targets a direct OAuth subscription provider. */
 export function isSubscriptionModelId(modelId: string): boolean {
   return parseSubscriptionModelId(modelId) !== undefined;
 }
@@ -165,7 +165,7 @@ const GATEWAY_MODEL_OVERRIDES: Readonly<Record<string, Model<Api>>> = {
     },
   },
 };
-/** Find a gateway or direct subscription model through local overrides, then Pi's bundled catalog. */
+/** Find a gateway or subscription model via overrides, then Pi's catalog. */
 export function findGatewayModel(modelId: string): Model<Api> | undefined {
   const subscription = parseSubscriptionModelId(modelId);
   if (subscription) {
@@ -181,7 +181,7 @@ export function findGatewayModel(modelId: string): Model<Api> | undefined {
   );
 }
 
-/** Resolve gateway or direct subscription models through local overrides, then Pi's bundled catalog. */
+/** Resolve a gateway or subscription model via overrides or Pi's catalog. */
 export function resolveGatewayModel(modelId: string): Model<Api> {
   const matched = findGatewayModel(modelId);
   if (!matched) {

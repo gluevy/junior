@@ -9,6 +9,7 @@ import { codeOperations } from "./code/operations";
 import { conversationOperations } from "../conversations/operations";
 import { todoOperations } from "../chat/todos/operations";
 import { gatewayProviderOperations } from "./gateway-providers/operations";
+import { modelSubscriptionOperations } from "./model-subscriptions/operations";
 import { inboxOperations } from "../inbox/operations";
 import { locationOperations } from "./locations/operations";
 import { notificationOperations } from "./notifications/operations";
@@ -37,6 +38,7 @@ export const operations: readonly SignedInOperation[] = [
   ...serviceAccountOperations,
   ...cacheWarmingOperations,
   ...gatewayProviderOperations,
+  ...modelSubscriptionOperations,
   ...personalTokenOperations,
   ...connectionOperations,
   ...userCustomizationOperations,

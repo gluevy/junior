@@ -1,13 +1,6 @@
-/**
- * Operator CLI for direct pi-ai OAuth model subscriptions (`anthropic` Claude
- * Pro/Max and `openai-codex` ChatGPT Plus/Pro).
- *
- * Credentials are saved to `~/.config/junior/model-auth.json` (0600) and, when
- * deployment state (`REDIS_URL` + `JUNIOR_ENCRYPTION_KEYS`) is configured, also
- * encrypted into Junior's StateAdapter so both local dev and hosted Vercel
- * deployments can use and auto-refresh them.
- */
+/** Operator CLI for direct pi-ai OAuth model subscriptions. */
 import readline from "node:readline";
+import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import {
   isSubscriptionProvider,
@@ -24,7 +17,7 @@ import {
   subscriptionOAuthCredentialSchema,
   type ModelAuthOverrides,
 } from "@/chat/pi/subscription-auth";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import { withCliAppContext } from "./context";
 
 const USAGE = [
@@ -251,10 +244,9 @@ async function runSyncState(
   }
 
   const fs = await import("node:fs");
-  const raw = JSON.parse(fs.readFileSync(filePath, "utf8")) as Record<
-    string,
-    unknown
-  >;
+  const raw = z
+    .record(z.string(), z.unknown())
+    .parse(JSON.parse(fs.readFileSync(filePath, "utf8")));
 
   await withOptionalStateApp(env, async (app) => {
     await mapBounded(localProviders, async (provider) => {

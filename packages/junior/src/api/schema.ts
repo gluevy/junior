@@ -356,6 +356,25 @@ export {
 } from "./schema/gateway-providers";
 export type { GatewayProviders } from "./schema/gateway-providers";
 export {
+  completeAnthropicSubscriptionBodySchema,
+  disconnectModelSubscriptionResponseSchema,
+  modelSubscriptionModelOptionSchema,
+  modelSubscriptionProviderParamsSchema,
+  modelSubscriptionProviderSchema,
+  modelSubscriptionProviderStatusSchema,
+  modelSubscriptionsResponseSchema,
+  pollOpenAICodexSubscriptionBodySchema,
+  pollOpenAICodexSubscriptionResponseSchema,
+  startModelSubscriptionAuthResponseSchema,
+  updateActiveModelBodySchema,
+} from "./schema/model-subscriptions";
+export type {
+  ModelSubscriptionProvider,
+  ModelSubscriptionProviderStatus,
+  ModelSubscriptionsResponse,
+  StartModelSubscriptionAuthResponse,
+} from "./schema/model-subscriptions";
+export {
   disconnectServiceAccountResponseSchema,
   serviceAccountListSchema,
   serviceAccountParamsSchema,

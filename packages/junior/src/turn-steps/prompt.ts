@@ -34,6 +34,8 @@ import {
   type PromptLayout,
 } from "@/core/prompt/layout";
 import type { UnreadInput } from "@/core/turn/inbox";
+import type { AppContext } from "@/app/context-types";
+import { readActiveModelOverride } from "@/chat/pi/subscription-auth";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { parseAuthWaitReason } from "./auth-gate";
 import { agentsInstructionsFragment } from "./agents-instructions";
@@ -329,9 +331,14 @@ export function turnPromptLayout(
 export function turnModelSettings({
   executor,
   bot,
-}: Pick<EngineContext, "executor"> & { bot: BotConfig }) {
+  state,
+}: Pick<EngineContext, "executor"> & {
+  bot: BotConfig;
+  state?: AppContext["state"];
+}) {
   return async (turn: ClaimedTurn): Promise<ModelSettings> => ({
-    id: bot.modelId,
+    id:
+      (state ? await readActiveModelOverride({ state }) : null) ?? bot.modelId,
     // As main (child-agents/parent-message.ts childAgentTurnOptions), each
     // Turn of a child agent keeps the reasoning level it started with.
     reasoning:

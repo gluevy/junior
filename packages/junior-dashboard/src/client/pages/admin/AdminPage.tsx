@@ -12,6 +12,7 @@ import {
 import { pluginUserPagePath } from "../user/pluginUserPageRoutes";
 import { CacheWarmingSection } from "./CacheWarmingSection";
 import { GatewayProvidersSection } from "./GatewayProvidersSection";
+import { ModelSubscriptionsSection } from "./ModelSubscriptionsSection";
 import {
   ServiceAccountsSection,
   useServiceAccounts,
@@ -44,6 +45,7 @@ export function AdminPage(props: { pages: PluginUserPageLink[] }) {
           title="Admin"
         />
         <ServiceAccountsSection accountsQuery={serviceAccounts} />
+        <ModelSubscriptionsSection />
         <CacheWarmingSection />
         <GatewayProvidersSection />
         {nothingToSet ? (

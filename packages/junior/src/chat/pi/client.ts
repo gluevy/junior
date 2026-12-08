@@ -156,7 +156,7 @@ export function modelServerAddress(baseUrl: string | undefined): string {
 export async function completeText(params: {
   /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
   gatewayApiKey: string | undefined;
-  /** Optional provider-aware credential resolver for direct subscription models. */
+  /** Optional provider-aware credential resolver for subscription models. */
   resolveApiKey?: (provider: string) => Promise<GatewayCredential>;
   modelId: string;
   system?: string | undefined;

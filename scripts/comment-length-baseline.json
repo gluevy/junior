@@ -837,7 +837,6 @@
     "packages/junior/src/chat/oauth-response.ts": 1,
     "packages/junior/src/chat/pi/client.ts": 4,
     "packages/junior/src/chat/pi/gateway-auth.ts": 1,
-    "packages/junior/src/chat/pi/gateway-models.ts": 1,
     "packages/junior/src/core/model/pi-messages.ts": 1,
     "packages/junior/src/chat/pi/transcript.ts": 6,
     "packages/junior/src/chat/plugins/auth/auth-token-placeholder.ts": 1,

@@ -143,6 +143,7 @@ export async function turnWakeConsumer(
   const modelSettings = turnModelSettings({
     executor: engineCtx.executor,
     bot,
+    state: app.state,
   });
   const telemetry = stepTelemetry({ executor: engineCtx.executor, app }, bot);
   const defaultClient = client((send) => send);

@@ -57,6 +57,7 @@ import {
 } from "@/chat/credentials/context";
 import { GEN_AI_PROVIDER_NAME, getProviderApiKey } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
+import { readActiveModelOverride } from "@/chat/pi/subscription-auth";
 import {
   readAgentHistory,
   type AgentRequestStreamFn,
@@ -462,7 +463,7 @@ async function executeAgentRunInPrivacyContext(
   const reasoningLevel = policy.reasoningLevel ?? bot.reasoningLevel;
   // A refusal fallback replaces this for the rest of the run slice, so
   // compaction limits and input support follow the model that runs.
-  let activeModelId = bot.modelId;
+  let activeModelId = (await readActiveModelOverride(app)) ?? bot.modelId;
   const actor = actorFromRun(run);
   const surface = surfaceFromRun(run);
   const runSource = routing.source;
@@ -1210,7 +1211,7 @@ async function executeAgentRunInPrivacyContext(
       await requestBackgroundCompactionAfterModelCall();
     };
     agent = new Agent({
-      // Resolve on every provider call so runtime OIDC and OAuth tokens stay fresh.
+      // Resolve on every call so runtime OIDC and OAuth tokens stay fresh.
       getApiKey: (provider) => getProviderApiKey(app, provider),
       // One AI Gateway session per Conversation, not a prompt fingerprint.
       // A fork continues its source's session.

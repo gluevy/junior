@@ -1,12 +1,4 @@
-/**
- * OAuth subscription credential storage and refresh for direct pi-ai providers
- * (`anthropic` Claude Pro/Max and `openai-codex` ChatGPT Plus/Pro).
- *
- * Resolution order:
- * 1. Explicit env token (`JUNIOR_ANTHROPIC_OAUTH_TOKEN` / `JUNIOR_OPENAI_CODEX_OAUTH_TOKEN`)
- * 2. Encrypted deployment state (`app.state`, e.g. Redis in dev and Vercel)
- * 3. Local CLI credential file (`~/.config/junior/model-auth.json`)
- */
+/** OAuth credential storage and refresh for direct pi-ai providers. */
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -20,13 +12,16 @@ import {
 } from "@/chat/encryption/state";
 import { toOptionalTrimmed } from "@/chat/optional-string";
 import {
+  findGatewayModel,
+  resolveGatewayModel,
   SUBSCRIPTION_PROVIDERS,
   type SubscriptionProviderId,
 } from "@/chat/pi/gateway-models";
 import { MUTATION_LOCK_TTL_MS, withLock } from "@/chat/state/locks";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 
 const STATE_KEY_PREFIX = "junior:model-auth";
+const ACTIVE_MODEL_OVERRIDE_KEY = `${STATE_KEY_PREFIX}:active_model`;
 const LONG_LIVED_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 const REFRESH_SKEW_MS = 2 * 60 * 1000;
 
@@ -195,7 +190,7 @@ async function writeStateCredential(
   await secrets.set(stateKey(provider), parsed, LONG_LIVED_TTL_MS);
 }
 
-/** Save OAuth credentials to encrypted state and (optionally) the local CLI file. */
+/** Save OAuth credentials to encrypted state and optional local CLI file. */
 export async function saveSubscriptionCredential(
   app: ModelAuthApp | undefined,
   provider: SubscriptionProviderId,
@@ -214,7 +209,7 @@ export async function saveSubscriptionCredential(
   }
 }
 
-/** Remove stored OAuth credentials from encrypted state and the local CLI file. */
+/** Remove stored OAuth credentials from state and local CLI file. */
 export async function deleteSubscriptionCredential(
   app: ModelAuthApp | undefined,
   provider: SubscriptionProviderId,
@@ -376,4 +371,33 @@ export async function resolveSubscriptionApiKey(
   throw new Error(
     `No OAuth subscription credentials found for "${provider}". Run \`junior model-auth login ${provider}\` to authenticate.`,
   );
+}
+
+/** Read the admin-configured active agent model override from state. */
+export async function readActiveModelOverride(
+  app: Pick<AppContext, "state">,
+): Promise<string | null> {
+  const stored = await app.state
+    .get<string>(ACTIVE_MODEL_OVERRIDE_KEY)
+    .catch(() => null);
+  const trimmed = typeof stored === "string" ? stored.trim() : "";
+  if (!trimmed || !findGatewayModel(trimmed)) {
+    return null;
+  }
+  return trimmed;
+}
+
+/** Save or clear the admin-configured active agent model override. */
+export async function saveActiveModelOverride(
+  app: Pick<AppContext, "state">,
+  modelId: string | null,
+): Promise<string | null> {
+  const trimmed = modelId?.trim() || null;
+  if (!trimmed) {
+    await app.state.delete(ACTIVE_MODEL_OVERRIDE_KEY);
+    return null;
+  }
+  resolveGatewayModel(trimmed);
+  await app.state.set(ACTIVE_MODEL_OVERRIDE_KEY, trimmed, LONG_LIVED_TTL_MS);
+  return trimmed;
 }
