@@ -96,4 +96,28 @@ describe("direct OAuth subscription model resolution", () => {
     expect(anthropic?.source).toBe("file");
     expect(anthropic?.expired).toBe(false);
   });
+
+  it("resolves openai-codex OAuth credentials through bundled pi-ai loaders", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "junior-model-auth-"));
+    tempDirs.push(dir);
+    const modelAuthFile = path.join(dir, "model-auth.json");
+
+    await saveSubscriptionCredential(
+      undefined,
+      "openai-codex",
+      {
+        type: "oauth",
+        access: "codex-test-access-token",
+        refresh: "codex-refresh-token",
+        expires: Date.now() + 3_600_000,
+        accountId: "acct_test",
+      },
+      { modelAuthFile },
+    );
+
+    const token = await resolveSubscriptionApiKey(undefined, "openai-codex", {
+      modelAuthFile,
+    });
+    expect(token).toBe("codex-test-access-token");
+  });
 });

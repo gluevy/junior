@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { registerBunOAuthFlows } from "@earendil-works/pi-ai/bun-oauth";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import * as z from "zod";
@@ -97,10 +98,26 @@ export type SubscriptionOAuthProvider = NonNullable<
   NonNullable<ReturnType<typeof anthropicProvider>["auth"]>["oauth"]
 >;
 
+let bundledOAuthFlowsRegistered = false;
+
+/**
+ * Register pi-ai's statically-bundled OAuth flows before calling any lazy
+ * provider auth hook. Without this, pi-ai falls back to a variable dynamic
+ * `import("./anthropic.ts")` that Nitro/Rolldown `.mjs` bundles cannot resolve.
+ */
+function ensureBundledOAuthFlowsRegistered(): void {
+  if (bundledOAuthFlowsRegistered) {
+    return;
+  }
+  registerBunOAuthFlows();
+  bundledOAuthFlowsRegistered = true;
+}
+
 /** Return pi-ai's built-in OAuth handler for a subscription provider. */
 export function getSubscriptionOAuthProvider(
   provider: SubscriptionProviderId,
 ): SubscriptionOAuthProvider {
+  ensureBundledOAuthFlowsRegistered();
   const oauth =
     provider === "anthropic"
       ? anthropicProvider().auth?.oauth
