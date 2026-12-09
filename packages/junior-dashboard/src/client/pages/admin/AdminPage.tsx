@@ -16,6 +16,10 @@ import {
   SentryToolboxSection,
 } from "../toolbox/SentryToolboxSection";
 import {
+  SlackStatusChips,
+  SlackToolboxSection,
+} from "../toolbox/SlackToolboxSection";
+import {
   toolboxErrorMessage,
   useToolboxOverview,
 } from "../toolbox/toolboxQueries";
@@ -36,7 +40,8 @@ import {
 
 /**
  * Set up the deployment as a Junior admin, on one page whose pane lists its
- * sections: setup left, GitHub, Sentry, Remote MCP, plugins, and models.
+ * sections: setup left, Slack, GitHub, Sentry, Remote MCP, plugins, and
+ * models.
  *
  * The server hides admin pages and service accounts from other viewers and
  * refuses their requests, so this page only arranges them.
@@ -75,6 +80,19 @@ export function AdminPage(props: { pages: PluginUserPageLink[] }) {
       >
         {withOverview((data) => (
           <AdminSetupChecklist steps={data.onboardingSteps} />
+        ))}
+      </AdminSection>
+      <AdminSection
+        page={NAV_PAGES.adminSlack}
+        aside={
+          overview.data ? (
+            <SlackStatusChips slack={overview.data.slack} />
+          ) : null
+        }
+        description={`The Slack app that ${agentName} answers in. Create it from a filled-in manifest, then connect it here.`}
+      >
+        {withOverview((data) => (
+          <SlackToolboxSection slack={data.slack} />
         ))}
       </AdminSection>
       <AdminSection

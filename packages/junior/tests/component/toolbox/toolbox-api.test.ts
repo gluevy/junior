@@ -1,5 +1,6 @@
 // Toolbox API paths that read Workspaces from the database: the overview and
 // every write that answers with it.
+import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toolboxOverviewSchema } from "@/api/schema";
 import {
@@ -24,6 +25,7 @@ import {
   TOOLBOX_ORIGIN,
   toolboxAppInput,
 } from "../../fixtures/toolbox-api";
+import { mswServer } from "../../msw/server";
 
 useDatabase();
 
@@ -34,6 +36,9 @@ const TOOLBOX_TEST_ENV_VARS = [
   "JUNIOR_VERCEL_TOKEN",
   "SENTRY_READ_TOKEN",
   "SENTRY_WEBHOOK_SECRET",
+  "SLACK_BOT_TOKEN",
+  "SLACK_BOT_USER_TOKEN",
+  "SLACK_SIGNING_SECRET",
   "VERCEL_OIDC_TOKEN",
   "VERCEL_WEBHOOK_SECRET",
 ] as const;
@@ -74,6 +79,7 @@ describe("buildToolboxOverview", () => {
     );
     expect(overview.presets).toBe(TOOLBOX_PRESETS);
     expect(overview.onboardingSteps.map((step) => step.key)).toEqual([
+      "slack",
       "model",
       "github_app",
       "workspaces",
@@ -162,6 +168,68 @@ describe("Toolbox API", () => {
     expect(
       overview.plugins.find((plugin) => plugin.name === "vercel-like"),
     ).toMatchObject({ status: "needs_setup", totalEnvCount: 3 });
+  });
+
+  it("saves Slack credentials and reports the workspace", async () => {
+    const app = testApp();
+    const request = createToolboxApi(app);
+    mswServer.use(
+      http.post("https://slack.com/api/auth.test", () =>
+        HttpResponse.json({
+          ok: true,
+          team: "Acme",
+          team_id: "T1",
+          user: "junior",
+          user_id: "U1",
+          bot_id: "B1",
+        }),
+      ),
+      http.post("https://slack.com/api/bots.info", () =>
+        HttpResponse.json({ ok: true, bot: { app_id: "A1" } }),
+      ),
+    );
+    const before = toolboxOverviewSchema.parse(
+      await (await request("/api/toolbox")).json(),
+    );
+    expect(before.slack).toMatchObject({
+      status: "not_configured",
+      source: "none",
+      webhookUrl: `${TOOLBOX_ORIGIN}/api/webhooks/slack`,
+      baseUrlReady: true,
+    });
+    expect(before.slack.createAppUrl).toMatch(
+      /^https:\/\/api\.slack\.com\/apps\?new_app=1&manifest_json=/,
+    );
+
+    const response = await request("/api/toolbox/slack", {
+      method: "PUT",
+      body: JSON.stringify({
+        signingSecret: "slack-signing-secret",
+        botToken: "xoxb-slack-bot-token",
+      }),
+    });
+    expect(response.status).toBe(200);
+    const overview = toolboxOverviewSchema.parse(await response.json());
+    expect(overview.slack).toMatchObject({
+      status: "connected",
+      source: "toolbox",
+      hasToolboxOverrides: true,
+      teamName: "Acme",
+      botName: "junior",
+      appSettingsUrl: "https://api.slack.com/apps/A1/general",
+    });
+    expect(
+      overview.onboardingSteps.find((step) => step.key === "slack")?.done,
+    ).toBe(true);
+    const json = JSON.stringify(overview);
+    expect(json).not.toContain("slack-signing-secret");
+    expect(json).not.toContain("xoxb-slack-bot-token");
+
+    const verify = await request("/api/toolbox/slack/verify", {
+      method: "POST",
+      body: "{}",
+    });
+    expect(await verify.json()).toMatchObject({ ok: true, teamName: "Acme" });
   });
 
   it("sets plugin env vars that the plugin declares under core prefixes", async () => {

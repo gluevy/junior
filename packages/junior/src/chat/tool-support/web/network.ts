@@ -10,7 +10,8 @@ import {
 } from "@/chat/tool-support/web/constants";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
-function isPrivateIpv4(ip: string): boolean {
+/** True for an IPv4 address that is private, reserved, or malformed. */
+export function isPrivateIpv4(ip: string): boolean {
   const parts = ip.split(".").map((chunk) => Number.parseInt(chunk, 10));
   const [first, second] = parts;
   if (
@@ -71,7 +72,8 @@ function ipv4FromGroups(high: number, low: number): string {
   return `${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`;
 }
 
-function isPrivateIpv6(ip: string): boolean {
+/** True for an IPv6 address that is private, reserved, or malformed. */
+export function isPrivateIpv6(ip: string): boolean {
   const groups = ipv6Groups(ip);
   if (!groups) return true;
   const [g0 = 0, g1 = 0, g2 = 0, g3 = 0, g4 = 0, g5 = 0, g6 = 0, g7 = 0] =

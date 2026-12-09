@@ -25,11 +25,18 @@ import {
   SENTRY_ENV_VARS,
   type SentrySetupGuide,
 } from "./sentry-setup";
+import { buildSlackAppSetup, type SlackAppSetup } from "./slack-manifest";
+import {
+  hydrateToolboxSlack,
+  readToolboxSlack,
+  slackDeploymentBaseline,
+} from "./slack-setup";
 import {
   hasToolboxMcpBearerToken,
   listToolboxMcpConnections,
   readToolboxGitHubApp,
   readToolboxSentryApp,
+  type ToolboxGitHubApp,
   type ToolboxMcpConnection,
 } from "./records";
 import {
@@ -67,7 +74,7 @@ export interface ToolboxPluginOverview {
 
 /** One step of the setup checklist. */
 export interface ToolboxOnboardingStep {
-  key: "model" | "github_app" | "workspaces" | "sentry" | "tools";
+  key: "slack" | "model" | "github_app" | "workspaces" | "sentry" | "tools";
   title: string;
   done: boolean;
 }
@@ -101,10 +108,35 @@ export interface ToolboxOverview {
     appSlug?: string;
     appName?: string;
     htmlUrl?: string;
+    /** The App settings page, where an Admin uploads its logo. */
+    settingsUrl?: string;
     accountLogin?: string;
     installationId?: string;
     envVars: EnvVarStatus[];
     workspaceCount: number;
+  };
+  slack: SlackAppSetup & {
+    status: "connected" | "partial" | "not_configured";
+    source: EnvSource;
+    /** The Toolbox stored Slack credentials, so Disconnect has work. */
+    hasToolboxOverrides: boolean;
+    signingSecretConfigured: boolean;
+    botTokenConfigured: boolean;
+    /** The deployment env sets the signing secret, so the Toolbox cannot. */
+    signingSecretFromEnv: boolean;
+    /** The deployment env sets the bot token, so the Toolbox cannot. */
+    botTokenFromEnv: boolean;
+    teamId?: string;
+    teamName?: string;
+    botUserId?: string;
+    botName?: string;
+    /** The Slack app settings page, once the app id is known. */
+    appSettingsUrl?: string;
+    /**
+     * Where the Admin verifies the Request URL after saving the signing
+     * secret: the app's Event Subscriptions page, or the app list.
+     */
+    eventSubscriptionsUrl: string;
   };
   sentry: {
     status: "connected" | "partial" | "not_configured";
@@ -223,6 +255,30 @@ function hasToolboxOverrides(
   return hasMetadata || envVars.some((env) => env.source === "toolbox");
 }
 
+/**
+ * The GitHub settings page of the App, built on github.com from its owner
+ * and slug, never from a stored URL. A record saved before the owner was
+ * kept has no settings page link.
+ */
+function gitHubAppSettingsUrl(
+  meta: ToolboxGitHubApp | undefined,
+): string | undefined {
+  if (!meta?.ownerLogin) return undefined;
+  const slug = encodeURIComponent(meta.appSlug);
+  return meta.ownerType === "Organization"
+    ? `https://github.com/organizations/${encodeURIComponent(meta.ownerLogin)}/settings/apps/${slug}`
+    : `https://github.com/settings/apps/${slug}`;
+}
+
+/** The public github.com page of the App, built from its slug. */
+function gitHubAppPageUrl(
+  meta: ToolboxGitHubApp | undefined,
+): string | undefined {
+  return meta
+    ? `https://github.com/apps/${encodeURIComponent(meta.appSlug)}`
+    : undefined;
+}
+
 async function buildGitHub(
   app: OverviewApp,
 ): Promise<ToolboxOverview["github"]> {
@@ -247,13 +303,62 @@ async function buildGitHub(
     hasToolboxOverrides: hasToolboxOverrides(envVars, meta !== undefined),
     appSlug: meta?.appSlug,
     appName: meta?.appName,
-    htmlUrl: meta?.htmlUrl,
+    htmlUrl: gitHubAppPageUrl(meta),
+    settingsUrl: gitHubAppSettingsUrl(meta),
     accountLogin: meta?.accountLogin,
     installationId: installationId || undefined,
     envVars,
     workspaceCount: workspaces.filter((workspace) =>
       workspace.repos.some((repo) => repo.provider === "github"),
     ).length,
+  };
+}
+
+async function buildSlack(
+  app: OverviewApp,
+  origin: string,
+): Promise<ToolboxOverview["slack"]> {
+  await hydrateToolboxSlack(app);
+  const baseline = slackDeploymentBaseline(app);
+  const stored = await readToolboxSlack(app);
+  const { botToken, signingSecret } = app.config.slack;
+  const envSetsBoth = Boolean(baseline.botToken && baseline.signingSecret);
+  const source: EnvSource =
+    envSetsBoth || (!stored && (baseline.botToken || baseline.signingSecret))
+      ? "env"
+      : stored
+        ? "toolbox"
+        : "none";
+  // Saved details describe the saved token. An env token wins over it.
+  const identity = stored && !baseline.botToken ? stored : undefined;
+  return {
+    ...buildSlackAppSetup({
+      origin,
+      botName: app.config.bot.name,
+      botDisplayName: app.config.bot.slackUserName,
+    }),
+    status:
+      botToken && signingSecret
+        ? "connected"
+        : botToken || signingSecret
+          ? "partial"
+          : "not_configured",
+    source,
+    hasToolboxOverrides: stored !== undefined,
+    signingSecretConfigured: Boolean(signingSecret),
+    botTokenConfigured: Boolean(botToken),
+    signingSecretFromEnv: Boolean(baseline.signingSecret),
+    botTokenFromEnv: Boolean(baseline.botToken),
+    teamId: identity?.teamId,
+    teamName: identity?.teamName,
+    botUserId: identity?.botUserId,
+    botName: identity?.botName,
+    appSettingsUrl: identity?.appId
+      ? `https://api.slack.com/apps/${encodeURIComponent(identity.appId)}/general`
+      : undefined,
+    eventSubscriptionsUrl: identity?.appId
+      ? `https://api.slack.com/apps/${encodeURIComponent(identity.appId)}/event-subscriptions`
+      : "https://api.slack.com/apps",
   };
 }
 
@@ -336,9 +441,10 @@ export async function buildToolboxOverview(
   origin: string,
 ): Promise<ToolboxOverview> {
   await hydrateToolboxPluginEnv(app);
-  const [model, github, plugins, mcpConnections] = await Promise.all([
+  const [model, github, slack, plugins, mcpConnections] = await Promise.all([
     buildModel(app),
     buildGitHub(app),
+    buildSlack(app, origin),
     buildPlugins(app),
     buildMcpConnections(app),
   ]);
@@ -363,11 +469,13 @@ export async function buildToolboxOverview(
   return {
     model,
     github,
+    slack,
     sentry,
     plugins,
     presets: TOOLBOX_PRESETS,
     mcpConnections,
     onboardingSteps: [
+      { key: "slack", title: "Slack app", done: slack.status === "connected" },
       { key: "model", title: "AI model", done: model.ready },
       {
         key: "github_app",

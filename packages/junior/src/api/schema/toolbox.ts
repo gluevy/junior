@@ -1,5 +1,5 @@
 // Toolbox API shapes: the Admin setup overview and the requests that connect
-// GitHub, Sentry, plugin env vars, and Remote MCP servers. No response
+// Slack, GitHub, Sentry, plugin env vars, and Remote MCP servers. No response
 // carries a secret value, only whether each secret is set.
 import * as z from "zod";
 
@@ -100,6 +100,35 @@ export const toolboxSentryGuideSchema = z
   })
   .strict();
 
+export const toolboxSlackSchema = z
+  .object({
+    status: z.enum(["connected", "partial", "not_configured"]),
+    source: toolboxEnvSourceSchema,
+    /** The Toolbox stored Slack credentials, so Disconnect has work. */
+    hasToolboxOverrides: z.boolean(),
+    signingSecretConfigured: z.boolean(),
+    botTokenConfigured: z.boolean(),
+    /** The deployment env sets the signing secret, so the Toolbox cannot. */
+    signingSecretFromEnv: z.boolean(),
+    /** The deployment env sets the bot token, so the Toolbox cannot. */
+    botTokenFromEnv: z.boolean(),
+    teamId: z.string().optional(),
+    teamName: z.string().optional(),
+    botUserId: z.string().optional(),
+    botName: z.string().optional(),
+    appSettingsUrl: z.string().optional(),
+    /** Where the Admin verifies the Request URL after saving the secret. */
+    eventSubscriptionsUrl: z.string(),
+    webhookUrl: z.string(),
+    /** Slack accepts only a public HTTPS request URL. */
+    baseUrlReady: z.boolean(),
+    manifestJson: z.string(),
+    manifestYaml: z.string(),
+    /** Opens Slack's new-app dialog with the manifest filled in. */
+    createAppUrl: z.string().optional(),
+  })
+  .strict();
+
 export const toolboxOverviewSchema = z
   .object({
     model: z
@@ -132,12 +161,15 @@ export const toolboxOverviewSchema = z
         appSlug: z.string().optional(),
         appName: z.string().optional(),
         htmlUrl: z.string().optional(),
+        /** The App settings page, where an Admin uploads its logo. */
+        settingsUrl: z.string().optional(),
         accountLogin: z.string().optional(),
         installationId: z.string().optional(),
         envVars: z.array(toolboxEnvVarStatusSchema),
         workspaceCount: z.number(),
       })
       .strict(),
+    slack: toolboxSlackSchema,
     sentry: z
       .object({
         status: z.enum(["connected", "partial", "not_configured"]),
@@ -166,7 +198,14 @@ export const toolboxOverviewSchema = z
     onboardingSteps: z.array(
       z
         .object({
-          key: z.enum(["model", "github_app", "workspaces", "sentry", "tools"]),
+          key: z.enum([
+            "slack",
+            "model",
+            "github_app",
+            "workspaces",
+            "sentry",
+            "tools",
+          ]),
           title: z.string(),
           done: z.boolean(),
         })
@@ -287,6 +326,30 @@ export const configureSentryBodySchema = z
   })
   .strict();
 
+/** An empty field keeps the value that the Toolbox saved. */
+export const saveSlackBodySchema = z
+  .object({
+    signingSecret: optionalSecret,
+    botToken: optionalSecret,
+    origin: z.string().max(2048).optional(),
+  })
+  .strict();
+
+/** A live `auth.test` of the bot token that this deployment uses now. */
+export const verifySlackResponseSchema = z.discriminatedUnion("ok", [
+  z
+    .object({
+      ok: z.literal(true),
+      teamId: z.string(),
+      teamName: z.string().optional(),
+      botUserId: z.string(),
+      botName: z.string().optional(),
+      appId: z.string().optional(),
+    })
+    .strict(),
+  z.object({ ok: z.literal(false), error: z.string() }).strict(),
+]);
+
 export const updatePluginEnvParamsSchema = z
   .object({ plugin: z.string().min(1).max(128) })
   .strict();
@@ -367,6 +430,8 @@ export type CreateGitHubWorkspacesResponse = z.infer<
   typeof createGitHubWorkspacesResponseSchema
 >;
 export type ConfigureSentryBody = z.input<typeof configureSentryBodySchema>;
+export type SaveSlackBody = z.input<typeof saveSlackBodySchema>;
+export type VerifySlackResponse = z.infer<typeof verifySlackResponseSchema>;
 export type UpdatePluginEnvBody = z.input<typeof updatePluginEnvBodySchema>;
 export type UpsertToolboxMcpConnectionBody = z.input<
   typeof upsertToolboxMcpConnectionBodySchema

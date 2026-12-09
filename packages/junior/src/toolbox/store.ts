@@ -4,6 +4,7 @@
  * deployment environment.
  */
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import {
@@ -11,7 +12,7 @@ import {
   readEncryptedState,
 } from "@/chat/encryption/state";
 import { logWarn } from "@/chat/logging";
-import { MUTATION_LOCK_TTL_MS, withLock } from "@/chat/state/locks";
+import { fenceLock, MUTATION_LOCK_TTL_MS, withLock } from "@/chat/state/locks";
 
 /** Prefix of every Toolbox state key. */
 export const TOOLBOX_KEY_PREFIX = "junior:toolbox";
@@ -108,6 +109,40 @@ const hostEnv = process.env;
  */
 export type ToolboxUnreadable = "missing" | "throw";
 
+/**
+ * Save a stale value again with the active key, under the Toolbox write lock,
+ * only while the store still holds that same stale value. A read runs outside
+ * the lock, so a Disconnect or a save can land between its read and this
+ * write; writing then would bring back the removed or replaced record. When a
+ * write holds the lock, skip: it saves with the active key, or the next read
+ * tries again.
+ */
+async function resaveStaleToolboxValue(
+  app: Pick<AppContext, "config" | "state">,
+  key: string,
+  value: unknown,
+): Promise<void> {
+  try {
+    await withLock(
+      app.state,
+      WRITE_LOCK_KEY,
+      async (lock) => {
+        const current = await readEncryptedState(app, app.state, key);
+        if (!current?.stale || !isDeepStrictEqual(current.value, value)) return;
+        await fenceLock(app.state, lock, MUTATION_LOCK_TTL_MS);
+        await writeToolboxValue(app, key, value);
+      },
+      { ttlMs: MUTATION_LOCK_TTL_MS, waitMs: 0 },
+    );
+  } catch (error) {
+    logWarn("toolbox.value.resave_skipped", {
+      "app.toolbox.key": key,
+      "exception.message":
+        error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
 /** Read and validate one encrypted Toolbox value, resaving stale ones. */
 export async function readToolboxValue<T>(
   app: Pick<AppContext, "config" | "state">,
@@ -118,7 +153,7 @@ export async function readToolboxValue<T>(
   const stored = await readEncryptedState(app, app.state, key);
   const parsed = stored ? schema.safeParse(stored.value) : undefined;
   if (stored && parsed?.success) {
-    if (stored.stale) await writeToolboxValue(app, key, parsed.data);
+    if (stored.stale) await resaveStaleToolboxValue(app, key, stored.value);
     return parsed.data;
   }
   // `readEncryptedState` reads an unreadable envelope as missing too.
@@ -329,13 +364,15 @@ export async function hydrateToolboxPluginEnv(
   }
 }
 
-/** Make the next hydration reread the stored env and MCP providers. */
+/** Make the next hydration reread the stored env, MCP, and Slack values. */
 export function invalidateToolboxHydration(app: ToolboxApp): void {
-  for (const current of [app.toolbox.env, app.toolbox.mcp]) {
+  const { env, mcp, slack } = app.toolbox;
+  for (const current of [env, mcp]) {
     if (!current) continue;
     current.checkedAtMs = 0;
     current.revision = null;
   }
+  if (slack) slack.checkedAtMs = 0;
 }
 
 /** Report whether each env var is set, and by whom, without its value. */

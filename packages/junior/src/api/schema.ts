@@ -384,6 +384,7 @@ export {
   githubInstallLinkResponseSchema,
   githubInstallationRepoSchema,
   githubInstallationRepositoriesResponseSchema,
+  saveSlackBodySchema,
   startGitHubManifestBodySchema,
   startGitHubManifestResponseSchema,
   startSentryMcpOAuthBodySchema,
@@ -397,9 +398,11 @@ export {
   toolboxOverviewSchema,
   toolboxPluginSchema,
   toolboxPresetSchema,
+  toolboxSlackSchema,
   updatePluginEnvBodySchema,
   updatePluginEnvParamsSchema,
   upsertToolboxMcpConnectionBodySchema,
+  verifySlackResponseSchema,
 } from "./schema/toolbox";
 export type {
   ConfigureSentryBody,
@@ -407,6 +410,7 @@ export type {
   CreateGitHubWorkspacesResponse,
   GitHubInstallationRepo,
   GitHubInstallationRepositoriesResponse,
+  SaveSlackBody,
   StartGitHubManifestResponse,
   StartToolboxMcpOAuthResponse,
   ToolboxEnvVarStatus,
@@ -416,6 +420,7 @@ export type {
   ToolboxPreset,
   UpdatePluginEnvBody,
   UpsertToolboxMcpConnectionBody,
+  VerifySlackResponse,
 } from "./schema/toolbox";
 export {
   disconnectServiceAccountResponseSchema,

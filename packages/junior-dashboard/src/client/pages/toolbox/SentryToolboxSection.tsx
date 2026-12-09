@@ -2,7 +2,6 @@ import { useState } from "react";
 import type { ToolboxOverview } from "@sentry/junior/api/schema";
 
 import { getDashboardAgentName } from "../../agentName";
-import { CopyButton } from "../../components/CopyButton";
 import { InlineError } from "../../components/InlineError";
 import { OutboundLink } from "../../components/OutboundLink";
 import { StatusChip } from "../../components/StatusChip";
@@ -12,12 +11,12 @@ import {
   Collapsible,
   CollapsibleContent,
 } from "../../components/ui/collapsible";
-import { Field, FieldDescription, FieldLabel } from "../../components/ui/field";
-import { Input } from "../../components/ui/input";
 import { formatRelativeTime } from "../../time";
 import {
+  CopyRow,
   DetailLine,
   DisclosureTrigger,
+  SecretField,
   SourceChip,
   ToolboxTag,
   toolboxInsetClass,
@@ -192,20 +191,6 @@ function SentryMcpPanel(props: { mcpOAuth: SentryMcpOAuth }) {
               : "Connect Sentry"}
           </Button>
         )}
-      </div>
-    </div>
-  );
-}
-
-function CopyRow(props: { label: string; value: string }) {
-  return (
-    <div className="grid gap-0.5">
-      <span className="text-xs text-dashboard-text-muted">{props.label}</span>
-      <div className="flex min-w-0 items-center gap-1">
-        <code className="min-w-0 flex-1 break-all font-mono text-xs text-dashboard-text">
-          {props.value}
-        </code>
-        <CopyButton getText={() => props.value} label={`Copy ${props.label}`} />
       </div>
     </div>
   );
@@ -387,32 +372,5 @@ function SentryCredentialsForm(props: {
         ) : null}
       </div>
     </form>
-  );
-}
-
-function SecretField(props: {
-  description?: string;
-  id: string;
-  label: string;
-  onChange(value: string): void;
-  /** Show the value, for identifiers that are not secret. */
-  plain?: boolean;
-  value: string;
-}) {
-  return (
-    <Field>
-      <FieldLabel htmlFor={props.id}>{props.label}</FieldLabel>
-      <Input
-        autoComplete="off"
-        className="font-mono"
-        id={props.id}
-        onValueChange={props.onChange}
-        type={props.plain ? "text" : "password"}
-        value={props.value}
-      />
-      {props.description ? (
-        <FieldDescription>{props.description}</FieldDescription>
-      ) : null}
-    </Field>
   );
 }

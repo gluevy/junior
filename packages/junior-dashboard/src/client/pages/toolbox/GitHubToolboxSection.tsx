@@ -5,11 +5,11 @@ import { InlineError } from "../../components/InlineError";
 import { OutboundLink } from "../../components/OutboundLink";
 import { StatusChip } from "../../components/StatusChip";
 import { Card } from "../../components/layout/Card";
-import { Button } from "../../components/ui/button";
+import { Button, buttonVariants } from "../../components/ui/button";
 import { Field, FieldLabel } from "../../components/ui/field";
 import { Input } from "../../components/ui/input";
 import { GitHubRepositoryPicker } from "./GitHubRepositoryPicker";
-import { DetailLine, SourceChip } from "./toolboxParts";
+import { DetailLine, LogoDownloadLink, SourceChip } from "./toolboxParts";
 import {
   toolboxErrorMessage,
   useDisconnectToolboxProvider,
@@ -138,6 +138,41 @@ function CreateGitHubAppForm() {
   );
 }
 
+/**
+ * GitHub takes an App logo only in its settings page, not in the manifest
+ * or the API, so offer the file and the page side by side.
+ */
+function GitHubAppLogo(props: {
+  settingsUrl: string | undefined;
+  appPageUrl: string | undefined;
+}) {
+  // An App saved before its owner was kept has no settings link. Its public
+  // page links on to the settings for the App's owner.
+  const link = props.settingsUrl
+    ? { href: props.settingsUrl, label: "App settings" }
+    : props.appPageUrl
+      ? { href: props.appPageUrl, label: "App page" }
+      : undefined;
+  return (
+    <div className="grid gap-1.5">
+      <div className="flex flex-wrap gap-2">
+        <LogoDownloadLink />
+        {link ? (
+          <OutboundLink
+            className={buttonVariants({ variant: "ghost" })}
+            href={link.href}
+          >
+            {link.label}
+          </OutboundLink>
+        ) : null}
+      </div>
+      <p className="m-0 text-xs text-dashboard-text-muted">
+        Upload the logo in the App settings under Display information.
+      </p>
+    </div>
+  );
+}
+
 function GitHubAppDetails(props: { github: GitHubStatus }) {
   const { github } = props;
   const disconnect = useDisconnectToolboxProvider("github");
@@ -190,6 +225,10 @@ function GitHubAppDetails(props: { github: GitHubStatus }) {
           <DetailLine label="Installation">{github.installationId}</DetailLine>
         ) : null}
       </dl>
+      <GitHubAppLogo
+        appPageUrl={github.htmlUrl}
+        settingsUrl={github.settingsUrl}
+      />
       {disconnect.isError ? (
         <InlineError>
           {toolboxErrorMessage(disconnect.error, "Could not disconnect.")}

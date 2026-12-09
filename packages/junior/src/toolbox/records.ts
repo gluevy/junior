@@ -24,6 +24,9 @@ export const toolboxGitHubAppSchema = z.object({
   appSlug: z.string().min(1),
   appName: z.string().min(1),
   htmlUrl: z.string().min(1),
+  /** The account that owns the App, where its settings live. */
+  ownerLogin: z.string().optional(),
+  ownerType: z.string().optional(),
   installationId: z.string().optional(),
   accountLogin: z.string().optional(),
   accountType: z.string().optional(),

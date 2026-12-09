@@ -38,6 +38,7 @@ import {
   type JuniorPluginSet,
 } from "./plugins";
 import { hydrateToolboxFailOpen } from "@/toolbox/hydrate";
+import { hydrateToolboxSlackForIngress } from "@/toolbox/slack-setup";
 import { createToolboxCallbackRoutes } from "@/api/toolbox/callbacks";
 import { GET as healthGET } from "@/handlers/health";
 import { GET as heartbeatGET } from "@/handlers/heartbeat";
@@ -927,7 +928,14 @@ async function mountApp({
     return autoArchiveGET(context, c.req.raw);
   });
 
-  app.post("/api/webhooks/slack", (c) => {
+  app.post("/api/webhooks/slack", async (c) => {
+    // The fail-open hydration above keeps a cached signing secret when the
+    // Toolbox store fails. Slack ingress must not trust one past its TTL.
+    if (!(await hydrateToolboxSlackForIngress(context))) {
+      return new Response("Slack credentials are unavailable", {
+        status: 503,
+      });
+    }
     return slackWebhookPOST(c.req.raw, waitUntil, slackWebhookServices);
   });
 

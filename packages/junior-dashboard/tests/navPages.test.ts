@@ -9,6 +9,7 @@ import {
 
 const ADMIN_SECTIONS = [
   NAV_PAGES.adminSetup,
+  NAV_PAGES.adminSlack,
   NAV_PAGES.adminGithub,
   NAV_PAGES.adminSentry,
   NAV_PAGES.adminRemoteMcp,
@@ -36,9 +37,10 @@ describe("paletteNavPages", () => {
 });
 
 describe("Admin area", () => {
-  it("lists the six Admin sections in nav order", () => {
+  it("lists the seven Admin sections in nav order", () => {
     expect(navAreaPages(NAV_PAGES.admin.to).map((page) => page.to)).toEqual([
       "/admin#setup",
+      "/admin#slack",
       "/admin#github",
       "/admin#sentry",
       "/admin#remote-mcp",

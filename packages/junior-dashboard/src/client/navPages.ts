@@ -96,6 +96,7 @@ export const NAV_PAGES = {
   plugins: { area: SYSTEM, label: "Plugins", to: systemPluginsPath },
   admin: { access: "admin", label: "Admin", to: ADMIN },
   adminSetup: section(ADMIN, "setup", "Setup"),
+  adminSlack: section(ADMIN, "slack", "Slack"),
   adminGithub: section(ADMIN, "github", "GitHub"),
   adminSentry: section(ADMIN, "sentry", "Sentry"),
   adminRemoteMcp: section(ADMIN, "remote-mcp", "Remote MCP"),

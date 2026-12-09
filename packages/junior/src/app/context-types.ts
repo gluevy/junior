@@ -77,7 +77,8 @@ export interface AppContext {
   clock: Clock;
   /**
    * The Slack adapter of this app. It is built from `config.slack` on first
-   * use, so an app without Slack config can start.
+   * use, so an app without Slack config can start, and again when the
+   * Toolbox changes the Slack credentials.
    */
   slackAdapter(): SlackAdapter;
   /** Slack workspace domains that this instance looked up. */

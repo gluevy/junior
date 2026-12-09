@@ -106,6 +106,10 @@ const manifestConversionSchema = z.object({
   pem: z.string().min(1),
   webhook_secret: z.string().nullable().optional(),
   html_url: z.string().min(1),
+  owner: z
+    .object({ login: z.string(), type: z.string().optional() })
+    .nullable()
+    .optional(),
 });
 
 const botUserSchema = z.object({ id: z.number() });
@@ -342,6 +346,8 @@ export async function completeGitHubAppManifest(
       appSlug: converted.slug,
       appName: converted.name,
       htmlUrl: converted.html_url,
+      ownerLogin: converted.owner?.login,
+      ownerType: converted.owner?.type,
       botName,
       botEmail,
       connectedAtMs: Date.now(),

@@ -1,7 +1,10 @@
 // Toolbox API paths that reach no database. The ones that read Workspaces,
 // such as the overview, are tested in tests/component/toolbox.
 import { describe, expect, it } from "vitest";
-import { startGitHubManifestResponseSchema } from "@/api/schema";
+import {
+  startGitHubManifestResponseSchema,
+  verifySlackResponseSchema,
+} from "@/api/schema";
 import { saveToolboxMcpConnection } from "@/toolbox/records";
 import { readPluginEnvOverrides, setPluginEnvOverrides } from "@/toolbox/store";
 import { useAppContext } from "../../fixtures/app-context";
@@ -13,7 +16,16 @@ import {
   toolboxAppInput,
 } from "../../fixtures/toolbox-api";
 
-const testApp = useAppContext(toolboxAppInput);
+const testApp = useAppContext(() => {
+  const input = toolboxAppInput();
+  // Slack credentials come from the Toolbox in these tests, not .env files.
+  const noSlack = {
+    SLACK_BOT_TOKEN: undefined,
+    SLACK_BOT_USER_TOKEN: undefined,
+    SLACK_SIGNING_SECRET: undefined,
+  };
+  return { ...input, env: { ...input.env, ...noSlack } };
+});
 restoreEnvAfterEach(["GITHUB_APP_ID", "SENTRY_READ_TOKEN"]);
 
 describe("Toolbox API without a database", () => {
@@ -31,6 +43,9 @@ describe("Toolbox API without a database", () => {
         { repos: [{ fullName: "a/b" }] },
       ],
       ["DELETE", "/api/toolbox/github", undefined],
+      ["PUT", "/api/toolbox/slack", {}],
+      ["POST", "/api/toolbox/slack/verify", {}],
+      ["DELETE", "/api/toolbox/slack", undefined],
       ["PUT", "/api/toolbox/sentry", {}],
       ["DELETE", "/api/toolbox/sentry", undefined],
       ["PUT", "/api/toolbox/plugins/vercel-like/env", { values: { A: "1" } }],
@@ -107,6 +122,37 @@ describe("Toolbox API without a database", () => {
       expect(await response.json()).toEqual({ disconnected: true });
     }
     expect(await readPluginEnvOverrides(app)).toEqual({});
+  });
+
+  it("checks Slack credentials before it saves them", async () => {
+    const app = testApp();
+    const request = createToolboxApi(app);
+    const save = (body: Record<string, string>) =>
+      request("/api/toolbox/slack", {
+        method: "PUT",
+        body: JSON.stringify(body),
+      });
+    const userToken = await save({ signingSecret: "s", botToken: "xoxp-1" });
+    expect(userToken.status).toBe(400);
+    expect(await userToken.json()).toEqual({
+      error:
+        "The bot token must start with xoxb-. Copy the Bot User OAuth Token from OAuth & Permissions.",
+    });
+    expect((await save({})).status).toBe(400);
+
+    const verify = await request("/api/toolbox/slack/verify", {
+      method: "POST",
+      body: "{}",
+    });
+    expect(verify.status).toBe(200);
+    expect(verifySlackResponseSchema.parse(await verify.json())).toEqual({
+      ok: false,
+      error: "No Slack bot token is set.",
+    });
+
+    const removed = await request("/api/toolbox/slack", { method: "DELETE" });
+    expect(removed.status).toBe(200);
+    expect(await removed.json()).toEqual({ disconnected: true });
   });
 
   it("rejects unsafe Remote MCP servers and removes saved ones", async () => {

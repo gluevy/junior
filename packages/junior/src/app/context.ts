@@ -45,7 +45,7 @@ export function createAppContext(input: AppContextInput): AppContext {
   const sql = createAppSql(input.config.sql);
   const state = createAppState(input.config);
   const conversationTitles = new Map<string, Promise<string | undefined>>();
-  let slackAdapter: SlackAdapter | undefined;
+  let slackAdapter: { key: string; adapter: SlackAdapter } | undefined;
   const sortedPlugins = [...plugins].sort((left, right) =>
     left.manifest.name.localeCompare(right.manifest.name),
   );
@@ -69,8 +69,22 @@ export function createAppContext(input: AppContextInput): AppContext {
     plugins: sortedPlugins,
     catalog,
     clock: { now: () => Date.now() },
-    slackAdapter: () =>
-      (slackAdapter ??= createAppSlackAdapter(input.config.slack)),
+    slackAdapter: () => {
+      // The Toolbox may set or change these credentials at runtime.
+      const slack = input.config.slack;
+      const key = [
+        slack.signingSecret,
+        slack.botToken,
+        slack.clientId,
+        slack.clientSecret,
+      ]
+        .map((value) => value ?? "")
+        .join("\0");
+      if (slackAdapter?.key !== key) {
+        slackAdapter = { key, adapter: createAppSlackAdapter(slack) };
+      }
+      return slackAdapter.adapter;
+    },
     slackTeamDomains: { entries: new Map(), inflight: new Map() },
     slackBotTeamIds: new Map(),
     slackUsers: new Map(),

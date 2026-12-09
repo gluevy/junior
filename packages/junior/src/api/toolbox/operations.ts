@@ -1,4 +1,4 @@
-/** Admin operations of the Toolbox: connect GitHub, Sentry, and tools. */
+/** Admin operations of the Toolbox: connect Slack, GitHub, Sentry, tools. */
 import * as z from "zod";
 import { logInfo } from "@/chat/logging";
 import {
@@ -44,6 +44,7 @@ import {
 } from "../schema/toolbox";
 import { assertAdmin } from "../viewer";
 import { toolboxMcpOperations } from "./mcp-operations";
+import { toolboxSlackOperations } from "./slack-operations";
 import {
   resolveToolboxOrigin,
   toolboxOverviewAfterWrite,
@@ -60,7 +61,7 @@ const disconnectAnnotations: OperationAnnotations = {
 export const getToolboxOverviewOperation = defineOperation({
   name: "getToolboxOverview",
   description:
-    "Show what this deployment has connected: model, GitHub App, Sentry, plugins, and Remote MCP servers.",
+    "Show what this deployment has connected: Slack app, model, GitHub App, Sentry, plugins, and Remote MCP servers.",
   input: toolboxOverviewQuerySchema,
   output: toolboxOverviewSchema,
   annotations: readAnnotations,
@@ -287,5 +288,6 @@ export const toolboxOperations: readonly SignedInOperation[] = [
   configureToolboxSentryOperation,
   disconnectToolboxSentryOperation,
   updateToolboxPluginEnvOperation,
+  ...toolboxSlackOperations,
   ...toolboxMcpOperations,
 ];

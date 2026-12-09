@@ -8,8 +8,10 @@ import {
   startGitHubManifestResponseSchema,
   startToolboxMcpOAuthResponseSchema,
   toolboxOverviewSchema,
+  verifySlackResponseSchema,
   type ConfigureSentryBody,
   type CreateGitHubWorkspacesBody,
+  type SaveSlackBody,
   type ToolboxOverview,
   type UpsertToolboxMcpConnectionBody,
 } from "@sentry/junior/api/schema";
@@ -159,8 +161,10 @@ export function useCreateGitHubWorkspaces() {
   });
 }
 
-/** Forget the GitHub App or the Sentry credentials that the Toolbox stored. */
-export function useDisconnectToolboxProvider(provider: "github" | "sentry") {
+/** Forget the GitHub App, Slack, or Sentry values that the Toolbox stored. */
+export function useDisconnectToolboxProvider(
+  provider: "github" | "slack" | "sentry",
+) {
   const queryClient = useQueryClient();
   const overview = useOverviewUpdate();
   return useMutation({
@@ -188,6 +192,27 @@ export function useConfigureSentry() {
         origin: dashboardOrigin(),
       }),
     onSuccess: overview.set,
+  });
+}
+
+/** Check the Slack bot token live and save the Slack credentials. */
+export function useSaveSlack() {
+  const overview = useOverviewUpdate();
+  return useMutation({
+    mutationFn: (body: Omit<SaveSlackBody, "origin">) =>
+      put(toolboxOverviewSchema, `${PATH}/slack`, {
+        ...body,
+        origin: dashboardOrigin(),
+      }),
+    onSuccess: overview.set,
+  });
+}
+
+/** Check the Slack bot token that the deployment uses now. */
+export function useVerifySlack() {
+  return useMutation({
+    mutationFn: () =>
+      post(verifySlackResponseSchema, `${PATH}/slack/verify`, {}),
   });
 }
 
