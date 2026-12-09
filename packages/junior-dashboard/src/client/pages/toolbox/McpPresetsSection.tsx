@@ -26,18 +26,27 @@ import {
 import {
   toolboxErrorMessage,
   useDeleteMcpConnection,
+  useDisconnectMcpOAuth,
+  useStartMcpOAuth,
   useUpsertMcpConnection,
 } from "./toolboxQueries";
 
 const ALL = "all";
+/**
+ * Sentry's hosted MCP server is managed in the Sentry section, so this list
+ * skips it. Only its preset key marks it: a custom server may have its id.
+ */
+const SENTRY_MCP_KEY = "sentry-mcp";
 
-/** The status of a saved server. OAuth servers cannot sign in yet. */
+/** The status of a saved server. An OAuth server needs an Admin sign-in. */
 function connectionChip(connection: ToolboxMcpConnection) {
   if (!connection.enabled) {
     return { label: "Disabled", tone: "neutral" } as const;
   }
   if (connection.authMode === "oauth") {
-    return { label: "Saved (OAuth pending)", tone: "warning" } as const;
+    return connection.oauthConnected
+      ? ({ label: "Connected", tone: "success" } as const)
+      : ({ label: "Sign in needed", tone: "warning" } as const);
   }
   return { label: "Enabled", tone: "success" } as const;
 }
@@ -67,8 +76,14 @@ export function McpPresetsSection(props: {
   const [draft, setDraft] = useState<McpDraft>();
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState(ALL);
-  const categories = [...new Set(props.presets.map((p) => p.category))].sort();
-  const shown = props.presets.filter((preset) =>
+  const presets = props.presets.filter(
+    (preset) => preset.key !== SENTRY_MCP_KEY,
+  );
+  const connections = props.connections.filter(
+    (connection) => connection.presetKey !== SENTRY_MCP_KEY,
+  );
+  const categories = [...new Set(presets.map((p) => p.category))].sort();
+  const shown = presets.filter((preset) =>
     presetMatches(preset, search, category),
   );
   const form = draft ? (
@@ -96,9 +111,9 @@ export function McpPresetsSection(props: {
       </p>
       <div className="grid gap-4">
         {draft && !draft.preset && !draft.id ? form : null}
-        {props.connections.length > 0 ? (
+        {connections.length > 0 ? (
           <div className="grid gap-2">
-            {props.connections.map((connection) =>
+            {connections.map((connection) =>
               draft?.id === connection.id ? (
                 <div key={connection.id}>{form}</div>
               ) : (
@@ -177,9 +192,22 @@ function SavedConnectionRow(props: {
   const { connection } = props;
   const upsert = useUpsertMcpConnection();
   const remove = useDeleteMcpConnection();
-  const busy = upsert.isPending || remove.isPending;
-  const error = upsert.error ?? remove.error;
+  const startOAuth = useStartMcpOAuth();
+  const disconnectOAuth = useDisconnectMcpOAuth();
+  // The browser leaves for the provider on success, so stay busy.
+  const signingIn = startOAuth.isPending || startOAuth.isSuccess;
+  const busy =
+    upsert.isPending ||
+    remove.isPending ||
+    signingIn ||
+    disconnectOAuth.isPending;
+  const error =
+    upsert.error ?? remove.error ?? startOAuth.error ?? disconnectOAuth.error;
   const chip = connectionChip(connection);
+  const oauth = connection.authMode === "oauth";
+  // A disabled server gives the agent no tools, so it connects only once
+  // enabled. Otherwise the sign-in would report tools that never come.
+  const canConnect = oauth && connection.enabled;
   return (
     <div className={toolboxRowClass}>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -196,8 +224,41 @@ function SavedConnectionRow(props: {
           <span className="break-all font-mono text-xs text-dashboard-text-muted">
             {connection.url}
           </span>
+          {oauth && connection.oauthConnected && connection.oauthConnectedBy ? (
+            <span className="text-xs text-dashboard-text-muted">
+              Connected by {connection.oauthConnectedBy}
+            </span>
+          ) : null}
         </div>
         <div className="flex flex-wrap gap-2">
+          {canConnect && !connection.oauthConnected ? (
+            <Button
+              disabled={busy}
+              onClick={() => startOAuth.mutate(connection.id)}
+            >
+              {signingIn ? "Opening sign-in…" : "Connect"}
+            </Button>
+          ) : null}
+          {oauth && connection.oauthConnected ? (
+            <>
+              {canConnect ? (
+                <Button
+                  disabled={busy}
+                  onClick={() => startOAuth.mutate(connection.id)}
+                  variant="outline"
+                >
+                  {signingIn ? "Opening sign-in…" : "Reconnect"}
+                </Button>
+              ) : null}
+              <Button
+                disabled={busy}
+                onClick={() => disconnectOAuth.mutate(connection.id)}
+                variant="outline"
+              >
+                Disconnect OAuth
+              </Button>
+            </>
+          ) : null}
           <Button
             disabled={busy}
             onClick={() =>

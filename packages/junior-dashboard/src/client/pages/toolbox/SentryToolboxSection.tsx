@@ -14,21 +14,27 @@ import {
 } from "../../components/ui/collapsible";
 import { Field, FieldDescription, FieldLabel } from "../../components/ui/field";
 import { Input } from "../../components/ui/input";
+import { formatRelativeTime } from "../../time";
 import {
   DetailLine,
   DisclosureTrigger,
   SourceChip,
+  ToolboxTag,
   toolboxHeadingClass,
   toolboxInsetClass,
+  toolboxRowClass,
 } from "./toolboxParts";
 import {
   toolboxErrorMessage,
   useConfigureSentry,
+  useDisconnectMcpOAuth,
   useDisconnectToolboxProvider,
+  useStartSentryMcpOAuth,
 } from "./toolboxQueries";
 
 type SentryStatus = ToolboxOverview["sentry"];
 type SentryGuide = SentryStatus["guide"];
+type SentryMcpOAuth = SentryStatus["mcpOAuth"];
 
 const STATUS_CHIP = {
   connected: { label: "Connected", tone: "success" },
@@ -47,13 +53,16 @@ function forOrg(url: string, orgSlug: string): string {
 }
 
 /**
- * Connect Sentry: show what to enter in a Sentry integration, then verify the
- * read token live and save the credentials.
+ * Connect Sentry in two steps: first one-click Sentry MCP OAuth so Junior can
+ * read errors and traces right away, then optional inbound webhooks and tokens
+ * with direct Sentry deep links for the full proactive alert flow.
  */
 export function SentryToolboxSection(props: { sentry: SentryStatus }) {
   const { sentry } = props;
   const chip = STATUS_CHIP[sentry.status];
   const [orgSlug, setOrgSlug] = useState(sentry.orgSlug ?? "");
+  const legacySource =
+    sentry.status !== "not_configured" && !sentry.mcpOAuth.connected;
   return (
     <Card as="section" padding="md">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -63,36 +72,137 @@ export function SentryToolboxSection(props: { sentry: SentryStatus }) {
           title="Sentry"
         />
         <div className="flex items-center gap-3">
-          {sentry.status === "not_configured" ? null : (
-            <SourceChip source={sentry.source} />
-          )}
+          {legacySource ? <SourceChip source={sentry.source} /> : null}
           <StatusChip tone={chip.tone}>{chip.label}</StatusChip>
         </div>
       </div>
       <p className="mt-1 mb-4 text-sm text-dashboard-text-muted">
-        Sentry lets the agent read issues and act on alerts.
+        Start with Sentry MCP so Junior can inspect errors, traces, and Seer
+        analysis in one click, then add an internal integration for proactive
+        issue and metric-alert webhooks.
       </p>
-      <div className="grid gap-4">
-        {sentry.orgSlug ? (
-          <dl className="m-0 grid gap-1">
-            <DetailLine label="Organization">
-              {sentry.orgName
-                ? `${sentry.orgName} (${sentry.orgSlug})`
-                : sentry.orgSlug}
-            </DetailLine>
-            {sentry.projectsCount === undefined ? null : (
-              <DetailLine label="Projects">{sentry.projectsCount}</DetailLine>
-            )}
-          </dl>
-        ) : null}
-        <SentryGuidePanel guide={sentry.guide} orgSlug={orgSlug} />
-        <SentryCredentialsForm
-          canDisconnect={sentry.hasToolboxOverrides}
-          onOrgSlugChange={setOrgSlug}
-          orgSlug={orgSlug}
-        />
+      <div className="grid gap-5">
+        <div className="grid gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="m-0 text-sm font-semibold text-dashboard-text">
+              1. Sentry MCP (see errors &amp; traces)
+            </h3>
+            <ToolboxTag>1-click OAuth</ToolboxTag>
+          </div>
+          <SentryMcpPanel mcpOAuth={sentry.mcpOAuth} />
+        </div>
+        <div className="grid gap-3 border-t border-dashboard-border-subtle pt-4">
+          <div className="grid gap-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="m-0 text-sm font-semibold text-dashboard-text">
+                2. Full Junior flow (inbound alerts &amp; CLI tokens)
+              </h3>
+              <ToolboxTag>Optional</ToolboxTag>
+            </div>
+            <p className="m-0 text-xs text-dashboard-text-muted">
+              Create a Sentry internal integration to let Sentry push new issues
+              and metric alerts into Junior automatically, or add an OAuth app
+              for per-user Sentry sign-in.
+            </p>
+          </div>
+          {sentry.orgSlug ? (
+            <dl className="m-0 grid gap-1">
+              <DetailLine label="Organization">
+                {sentry.orgName
+                  ? `${sentry.orgName} (${sentry.orgSlug})`
+                  : sentry.orgSlug}
+              </DetailLine>
+              {sentry.projectsCount === undefined ? null : (
+                <DetailLine label="Projects">{sentry.projectsCount}</DetailLine>
+              )}
+            </dl>
+          ) : null}
+          <SentryDeepLinksPanel guide={sentry.guide} orgSlug={orgSlug} />
+          <SentryCredentialsForm
+            canDisconnect={sentry.hasToolboxOverrides}
+            onOrgSlugChange={setOrgSlug}
+            orgSlug={orgSlug}
+          />
+        </div>
       </div>
     </Card>
+  );
+}
+
+/** The one-click Sentry MCP OAuth connection: connect, reconnect, or drop it. */
+function SentryMcpPanel(props: { mcpOAuth: SentryMcpOAuth }) {
+  const { mcpOAuth } = props;
+  const start = useStartSentryMcpOAuth();
+  const disconnect = useDisconnectMcpOAuth();
+  // The browser leaves for Sentry on success, so keep the button busy.
+  const busy = start.isPending || start.isSuccess || disconnect.isPending;
+  const error = start.error ?? disconnect.error;
+  const connectedBy = [
+    mcpOAuth.connectedBy ? `by ${mcpOAuth.connectedBy}` : undefined,
+    mcpOAuth.connectedAtMs === undefined
+      ? undefined
+      : formatRelativeTime(mcpOAuth.connectedAtMs),
+  ]
+    .filter(Boolean)
+    .join(", ");
+  return (
+    <div className={toolboxRowClass}>
+      {mcpOAuth.connected ? (
+        <div className="grid gap-1">
+          <span className="flex flex-wrap items-center gap-2">
+            <StatusChip tone="success">Connected</StatusChip>
+            <ToolboxTag>Sentry MCP</ToolboxTag>
+          </span>
+          {connectedBy ? (
+            <span className="text-xs text-dashboard-text-muted">
+              Connected {connectedBy}
+            </span>
+          ) : null}
+        </div>
+      ) : (
+        <p className="m-0 text-sm text-dashboard-text-muted">
+          Sign in to Sentry once. The agent uses this connection for the whole
+          team.
+        </p>
+      )}
+      {error ? (
+        <InlineError>
+          {toolboxErrorMessage(error, "Could not connect Sentry.")}
+        </InlineError>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        {mcpOAuth.connected ? (
+          <>
+            <Button
+              disabled={busy}
+              onClick={() => start.mutate()}
+              variant="outline"
+            >
+              {start.isPending || start.isSuccess
+                ? "Opening Sentry…"
+                : "Reconnect"}
+            </Button>
+            <Button
+              disabled={busy || !mcpOAuth.connectionId}
+              onClick={() => {
+                if (mcpOAuth.connectionId) {
+                  disconnect.mutate(mcpOAuth.connectionId);
+                }
+              }}
+              variant="destructive"
+            >
+              Disconnect
+            </Button>
+          </>
+        ) : (
+          <Button disabled={busy} onClick={() => start.mutate()}>
+            {start.isPending || start.isSuccess
+              ? "Opening Sentry…"
+              : "Connect Sentry"}
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -110,62 +220,61 @@ function CopyRow(props: { label: string; value: string }) {
   );
 }
 
-function SentryGuidePanel(props: { guide: SentryGuide; orgSlug: string }) {
+function SentryDeepLinksPanel(props: { guide: SentryGuide; orgSlug: string }) {
   const { guide } = props;
   const [callbackUrl, serviceAccountCallbackUrl] = guide.oauthCallbackUrls;
   return (
-    <Collapsible>
-      <DisclosureTrigger>Sentry integration guide</DisclosureTrigger>
-      <CollapsibleContent className={`${toolboxInsetClass} mt-3`}>
-        <p className="m-0 text-xs text-dashboard-text-muted">
-          Create an internal integration for the org read token and webhooks.
-          For per-user sign-in, also register an OAuth application. Enter these
-          values in Sentry.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <OutboundLink
-            className={buttonVariants({ variant: "outline" })}
-            href={forOrg(guide.internalIntegrationUrl, props.orgSlug)}
-          >
-            New internal integration
-          </OutboundLink>
-          <OutboundLink
-            className={buttonVariants({ variant: "outline" })}
-            href={guide.oauthApplicationUrl}
-          >
-            New OAuth application
-          </OutboundLink>
-        </div>
-        <CopyRow label="Webhook URL" value={guide.webhookUrl} />
-        {callbackUrl ? (
-          <CopyRow label="OAuth callback URL" value={callbackUrl} />
-        ) : null}
-        {serviceAccountCallbackUrl ? (
-          <CopyRow
-            label="Service account callback URL"
-            value={serviceAccountCallbackUrl}
-          />
-        ) : null}
-        <dl className="m-0 grid gap-1 text-xs">
-          <GuideList
-            label="Read token permissions"
-            values={guide.readTokenPermissions.map(
-              (permission) => `${permission.resource}: Read`,
-            )}
-          />
-          <GuideList label="Webhook events" values={guide.webhookEvents} />
-          <GuideList label="OAuth scopes" values={guide.oauthScopes} />
-        </dl>
-        <div className="grid gap-1 text-xs">
-          <span className="text-dashboard-text-muted">Metric alerts</span>
-          <ol className="m-0 grid gap-0.5 pl-4 text-dashboard-text">
-            {guide.metricAlertSteps.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
-        </div>
-      </CollapsibleContent>
-    </Collapsible>
+    <div className={toolboxInsetClass}>
+      <div className="flex flex-wrap gap-2">
+        <OutboundLink
+          className={buttonVariants({ variant: "outline" })}
+          href={forOrg(guide.internalIntegrationUrl, props.orgSlug)}
+        >
+          Create Sentry internal integration
+        </OutboundLink>
+        <OutboundLink
+          className={buttonVariants({ variant: "outline" })}
+          href={guide.oauthApplicationUrl}
+        >
+          Create Sentry OAuth app
+        </OutboundLink>
+      </div>
+      <CopyRow label="Webhook URL" value={guide.webhookUrl} />
+      <Collapsible>
+        <DisclosureTrigger>
+          Required permissions, callback URLs &amp; metric alerts
+        </DisclosureTrigger>
+        <CollapsibleContent className="mt-3 grid gap-3">
+          {callbackUrl ? (
+            <CopyRow label="OAuth callback URL" value={callbackUrl} />
+          ) : null}
+          {serviceAccountCallbackUrl ? (
+            <CopyRow
+              label="Service account callback URL"
+              value={serviceAccountCallbackUrl}
+            />
+          ) : null}
+          <dl className="m-0 grid gap-1 text-xs">
+            <GuideList
+              label="Read token permissions"
+              values={guide.readTokenPermissions.map(
+                (permission) => `${permission.resource}: Read`,
+              )}
+            />
+            <GuideList label="Webhook events" values={guide.webhookEvents} />
+            <GuideList label="OAuth scopes" values={guide.oauthScopes} />
+          </dl>
+          <div className="grid gap-1 text-xs">
+            <span className="text-dashboard-text-muted">Metric alerts</span>
+            <ol className="m-0 grid gap-0.5 pl-4 text-dashboard-text">
+              {guide.metricAlertSteps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
+    </div>
   );
 }
 

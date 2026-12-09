@@ -36,6 +36,9 @@ describe("Toolbox API without a database", () => {
       ["PUT", "/api/toolbox/plugins/vercel-like/env", { values: { A: "1" } }],
       ["PUT", "/api/toolbox/mcp", mcp],
       ["DELETE", "/api/toolbox/mcp/docs", undefined],
+      ["POST", "/api/toolbox/mcp/docs/oauth/start", {}],
+      ["POST", "/api/toolbox/mcp/docs/oauth/disconnect", {}],
+      ["POST", "/api/toolbox/sentry/mcp/start", {}],
     ] as const) {
       const response = await member(path, {
         method,

@@ -1,7 +1,7 @@
 /**
- * The GitHub App callbacks of the Toolbox. GitHub sends the Admin's browser
- * here, so each one answers with a redirect or an HTML page, which an
- * operation cannot express. They run as dashboard-authenticated host routes:
+ * The browser callbacks of the Toolbox: the GitHub App setup and the Remote
+ * MCP OAuth sign-in. A provider sends the Admin's browser here, so each one
+ * answers with a redirect or an HTML page, which an operation cannot express. They run as dashboard-authenticated host routes:
  * a signed-out Admin signs in and comes back to the same callback.
  */
 import type { User } from "@sentry/junior-plugin-api";
@@ -17,14 +17,19 @@ import {
   TOOLBOX_GITHUB_INSTALL_CALLBACK_PATH,
   TOOLBOX_GITHUB_MANIFEST_CALLBACK_PATH,
 } from "@/toolbox/github-manifest";
+import {
+  completeToolboxMcpOAuth,
+  TOOLBOX_MCP_OAUTH_CALLBACK_PATH,
+} from "@/toolbox/mcp-oauth";
 import { ToolboxSetupError } from "@/toolbox/store";
 
 export {
   TOOLBOX_GITHUB_INSTALL_CALLBACK_PATH,
   TOOLBOX_GITHUB_MANIFEST_CALLBACK_PATH,
+  TOOLBOX_MCP_OAUTH_CALLBACK_PATH,
 };
 
-type ToolboxApp = Pick<AppContext, "config" | "state" | "toolbox">;
+type ToolboxApp = Pick<AppContext, "catalog" | "config" | "state" | "toolbox">;
 
 const manifestCallbackSchema = z.object({
   code: z.string().trim().min(1).max(256),
@@ -71,7 +76,8 @@ function query(request: Request): Record<string, string> {
 
 type FailureEvent =
   | "dashboard.toolbox.github_app_creation.failed"
-  | "dashboard.toolbox.github_app_installation.failed";
+  | "dashboard.toolbox.github_app_installation.failed"
+  | "dashboard.toolbox.mcp_oauth.failed";
 
 /** Run one callback step for an Admin, and show a setup error as a page. */
 async function adminCallback(
@@ -93,7 +99,7 @@ async function adminCallback(
 }
 
 /**
- * Create the Admin-only GitHub App callbacks of the Toolbox. `basePath` is
+ * Create the Admin-only browser callbacks of the Toolbox. `basePath` is
  * the dashboard's, so setup returns to its Toolbox page.
  */
 export function createToolboxCallbackRoutes(
@@ -111,6 +117,10 @@ export function createToolboxCallbackRoutes(
   const installFailure = {
     title: "GitHub App installation failed",
     event: "dashboard.toolbox.github_app_installation.failed",
+  } as const;
+  const mcpOAuthFailure = {
+    title: "Remote MCP sign-in failed",
+    event: "dashboard.toolbox.mcp_oauth.failed",
   } as const;
   return [
     {
@@ -155,6 +165,23 @@ export function createToolboxCallbackRoutes(
             "app.toolbox.github_account": result.accountLogin ?? "",
           });
           return redirect(`${target.toolboxPath}?github=connected`);
+        }),
+    },
+    {
+      method: "GET",
+      path: TOOLBOX_MCP_OAUTH_CALLBACK_PATH,
+      handler: (request, user) =>
+        adminCallback(target, user, mcpOAuthFailure, async () => {
+          const result = await completeToolboxMcpOAuth(app, {
+            callback: new URL(request.url).searchParams,
+            viewerEmail: user.email,
+          });
+          logInfo("dashboard.toolbox.mcp_oauth_connected", {
+            "app.toolbox.mcp_connection_id": result.connectionId,
+          });
+          return redirect(
+            `${target.toolboxPath}?mcp=connected&id=${encodeURIComponent(result.connectionId)}`,
+          );
         }),
     },
   ];

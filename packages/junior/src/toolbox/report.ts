@@ -3,6 +3,7 @@
  * It reports only whether each credential is set, never its value.
  */
 import type { AppContext } from "@/app/context-types";
+import { getMcpServiceAccountCredentials } from "@/chat/mcp/service-account";
 import { resolveGatewayCredential } from "@/chat/pi/gateway-auth";
 import {
   isSubscriptionProvider,
@@ -16,6 +17,8 @@ import type { PluginManifest } from "@/chat/plugins/types";
 import { mapBounded } from "@/fan-out";
 import { listWorkspaces } from "@/workspaces/store";
 import { GITHUB_APP_ENV_VARS } from "./github-manifest";
+import { SENTRY_MCP_PRESET_KEY } from "./mcp-oauth";
+import { isToolboxMcpProviderOf, toolboxMcpProviderName } from "./mcp-runtime";
 import { TOOLBOX_PRESETS, type ToolboxPreset } from "./presets";
 import {
   buildSentrySetupGuide,
@@ -69,6 +72,15 @@ export interface ToolboxOnboardingStep {
   done: boolean;
 }
 
+/** One saved Remote MCP server, with what is stored for it. */
+export type ToolboxMcpConnectionOverview = ToolboxMcpConnection & {
+  hasBearerToken: boolean;
+  /** An Admin connected the shared OAuth grant of an `oauth` server. */
+  oauthConnected: boolean;
+  oauthConnectedAtMs?: number;
+  oauthConnectedBy?: string;
+};
+
 /** The whole Toolbox overview. */
 export interface ToolboxOverview {
   model: {
@@ -103,10 +115,17 @@ export interface ToolboxOverview {
     projectsCount?: number;
     envVars: EnvVarStatus[];
     guide: SentrySetupGuide;
+    /** Sentry's hosted MCP server, connected with one-click OAuth. */
+    mcpOAuth: {
+      connected: boolean;
+      connectionId?: string;
+      connectedAtMs?: number;
+      connectedBy?: string;
+    };
   };
   plugins: ToolboxPluginOverview[];
   presets: readonly ToolboxPreset[];
-  mcpConnections: Array<ToolboxMcpConnection & { hasBearerToken: boolean }>;
+  mcpConnections: ToolboxMcpConnectionOverview[];
   onboardingSteps: ToolboxOnboardingStep[];
 }
 
@@ -238,18 +257,40 @@ async function buildGitHub(
   };
 }
 
+function sentryMcpOAuth(
+  connections: readonly ToolboxMcpConnectionOverview[],
+): ToolboxOverview["sentry"]["mcpOAuth"] {
+  // Only the preset key marks Sentry's hosted server. A custom server may
+  // have any id, so it never completes the Sentry step.
+  const connection = connections.find(
+    (entry) => entry.presetKey === SENTRY_MCP_PRESET_KEY,
+  );
+  if (!connection) return { connected: false };
+  return {
+    connected: connection.enabled && connection.oauthConnected,
+    connectionId: connection.id,
+    ...(connection.oauthConnectedAtMs === undefined
+      ? undefined
+      : { connectedAtMs: connection.oauthConnectedAtMs }),
+    ...(connection.oauthConnectedBy
+      ? { connectedBy: connection.oauthConnectedBy }
+      : undefined),
+  };
+}
+
 async function buildSentry(
   app: OverviewApp,
   origin: string,
+  connections: readonly ToolboxMcpConnectionOverview[],
 ): Promise<ToolboxOverview["sentry"]> {
   const [envVars, meta] = await Promise.all([
     getEnvVarStatuses(app, SENTRY_ENV_VARS),
     readToolboxSentryApp(app),
   ]);
-  // Org read access and webhooks are the org-wide setup. User OAuth is extra.
-  const connected =
-    isSet(envVars, "SENTRY_READ_TOKEN") &&
-    isSet(envVars, "SENTRY_WEBHOOK_SECRET");
+  // Sentry MCP OAuth or an org read token gives the agent Sentry. Webhooks
+  // and user OAuth are extra.
+  const mcpOAuth = sentryMcpOAuth(connections);
+  const connected = mcpOAuth.connected || isSet(envVars, "SENTRY_READ_TOKEN");
   const anySet = envVars.some((env) => env.configured);
   return {
     status: connected ? "connected" : anySet ? "partial" : "not_configured",
@@ -260,7 +301,33 @@ async function buildSentry(
     projectsCount: meta?.projectsCount,
     envVars,
     guide: buildSentrySetupGuide(origin, meta?.orgSlug),
+    mcpOAuth,
   };
+}
+
+async function buildMcpConnections(
+  app: OverviewApp,
+): Promise<ToolboxMcpConnectionOverview[]> {
+  const connections = await listToolboxMcpConnections(app);
+  return await mapBounded(connections, async (connection) => {
+    // An installed plugin owns its name, and its service account with it.
+    const provider = toolboxMcpProviderName(connection.id);
+    const grant =
+      connection.authMode === "oauth" && isToolboxMcpProviderOf(app, provider)
+        ? await getMcpServiceAccountCredentials(app, provider)
+        : undefined;
+    return {
+      ...connection,
+      hasBearerToken:
+        connection.authMode === "bearer" &&
+        (await hasToolboxMcpBearerToken(app, connection.id)),
+      oauthConnected: grant !== undefined,
+      ...(grant ? { oauthConnectedAtMs: grant.connectedAtMs } : undefined),
+      ...(grant?.connectedBy
+        ? { oauthConnectedBy: grant.connectedBy }
+        : undefined),
+    };
+  });
 }
 
 /** Build the Toolbox overview and its setup checklist from live state. */
@@ -269,25 +336,23 @@ export async function buildToolboxOverview(
   origin: string,
 ): Promise<ToolboxOverview> {
   await hydrateToolboxPluginEnv(app);
-  const [model, github, sentry, plugins, connections] = await Promise.all([
+  const [model, github, plugins, mcpConnections] = await Promise.all([
     buildModel(app),
     buildGitHub(app),
-    buildSentry(app, origin),
     buildPlugins(app),
-    listToolboxMcpConnections(app),
+    buildMcpConnections(app),
   ]);
-  const mcpConnections = await mapBounded(connections, async (connection) => ({
-    ...connection,
-    hasBearerToken:
-      connection.authMode === "bearer" &&
-      (await hasToolboxMcpBearerToken(app, connection.id)),
-  }));
-  // A saved OAuth server cannot sign in yet, so it gives the agent no tools.
+  const sentry = await buildSentry(app, origin, mcpConnections);
+  // An OAuth server gives the agent tools once an Admin connected it. Sentry
+  // MCP counts for the Sentry step instead.
   const toolsConnected =
     mcpConnections.some(
       (connection) =>
         connection.enabled &&
-        (connection.authMode === "none" || connection.hasBearerToken),
+        connection.presetKey !== SENTRY_MCP_PRESET_KEY &&
+        (connection.authMode === "none" ||
+          connection.hasBearerToken ||
+          connection.oauthConnected),
     ) ||
     plugins.some(
       (plugin) =>

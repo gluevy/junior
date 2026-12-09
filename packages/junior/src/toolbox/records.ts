@@ -131,6 +131,24 @@ export async function deleteToolboxSentryApp(app: ToolboxApp): Promise<void> {
   });
 }
 
+const MAX_CONNECTION_ID_LENGTH = 64;
+
+/**
+ * Return `base`, or `base-2`, `base-3`, and so on: the first id that is not
+ * in `taken`. Each stays within the connection id length.
+ */
+export function uniqueToolboxMcpConnectionId(
+  base: string,
+  taken: ReadonlySet<string>,
+): string {
+  if (!taken.has(base)) return base;
+  for (let suffix = 2; ; suffix += 1) {
+    const tail = `-${suffix}`;
+    const candidate = `${base.slice(0, MAX_CONNECTION_ID_LENGTH - tail.length)}${tail}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+}
+
 /** List the Remote MCP connections that Admins added in the Toolbox. */
 export async function listToolboxMcpConnections(
   app: ToolboxApp,

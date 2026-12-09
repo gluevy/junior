@@ -6,6 +6,7 @@ import {
   githubInstallLinkResponseSchema,
   githubInstallationRepositoriesResponseSchema,
   startGitHubManifestResponseSchema,
+  startToolboxMcpOAuthResponseSchema,
   toolboxOverviewSchema,
   type ConfigureSentryBody,
   type CreateGitHubWorkspacesBody,
@@ -230,5 +231,81 @@ export function useDeleteMcpConnection() {
         `${PATH}/mcp/${encodeURIComponent(id)}`,
       ),
     onSuccess: () => void overview.refresh(),
+  });
+}
+
+/** Send the Admin's browser to a provider sign-in page. */
+function goToSignIn({ authorizationUrl }: { authorizationUrl: string }) {
+  window.location.assign(authorizationUrl);
+}
+
+/** Start the one-click OAuth sign-in of a saved OAuth server. */
+function startMcpOAuth(id: string) {
+  return post(
+    startToolboxMcpOAuthResponseSchema,
+    `${PATH}/mcp/${encodeURIComponent(id)}/oauth/start`,
+    { origin: dashboardOrigin() },
+  );
+}
+
+/**
+ * Connect a saved OAuth Remote MCP server for the whole team: start its
+ * sign-in and go to the provider.
+ */
+export function useStartMcpOAuth() {
+  return useMutation({
+    mutationFn: startMcpOAuth,
+    onSuccess: goToSignIn,
+  });
+}
+
+/**
+ * Save an OAuth Remote MCP server, then start its sign-in at once. The save
+ * returns the id it saved, and `onSaved` gets it before the sign-in starts,
+ * so a retry after a failed start updates that server instead of adding
+ * another one.
+ */
+export function useSaveAndConnectMcp(onSaved: (id: string) => void) {
+  const overview = useOverviewUpdate();
+  return useMutation({
+    mutationFn: async (
+      body: Omit<UpsertToolboxMcpConnectionBody, "origin">,
+    ) => {
+      const saved = await put(toolboxOverviewSchema, `${PATH}/mcp`, {
+        ...body,
+        origin: dashboardOrigin(),
+      });
+      overview.set(saved);
+      const id = saved.savedConnectionId;
+      if (!id) throw new Error("The saved server was not found.");
+      onSaved(id);
+      return await startMcpOAuth(id);
+    },
+    onSuccess: goToSignIn,
+  });
+}
+
+/** Forget the OAuth grant of a saved server. The server stays saved. */
+export function useDisconnectMcpOAuth() {
+  const overview = useOverviewUpdate();
+  return useMutation({
+    mutationFn: (id: string) =>
+      post(
+        toolboxOverviewSchema,
+        `${PATH}/mcp/${encodeURIComponent(id)}/oauth/disconnect`,
+        { origin: dashboardOrigin() },
+      ),
+    onSuccess: overview.set,
+  });
+}
+
+/** Add Sentry's hosted MCP server if needed and go to its sign-in. */
+export function useStartSentryMcpOAuth() {
+  return useMutation({
+    mutationFn: () =>
+      post(startToolboxMcpOAuthResponseSchema, `${PATH}/sentry/mcp/start`, {
+        origin: dashboardOrigin(),
+      }),
+    onSuccess: goToSignIn,
   });
 }

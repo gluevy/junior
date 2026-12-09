@@ -11,6 +11,8 @@ import {
   buildSentrySetupGuide,
   configureSentryIntegration,
 } from "@/toolbox/sentry-setup";
+import { SENTRY_MCP_PRESET_KEY, SENTRY_MCP_URL } from "@/toolbox/mcp-oauth";
+import { findToolboxPreset, TOOLBOX_PRESETS } from "@/toolbox/presets";
 import { readToolboxGitHubApp, readToolboxSentryApp } from "@/toolbox/records";
 import {
   getEnvVarStatuses,
@@ -329,6 +331,21 @@ describe("GitHub App manifest flow", () => {
     expect(await getEnvVarStatuses(app, ["GITHUB_INSTALLATION_ID"])).toEqual([
       { name: "GITHUB_INSTALLATION_ID", configured: false, source: "none" },
     ]);
+  });
+});
+
+describe("Toolbox presets", () => {
+  it("connects OAuth presets in one click, with Sentry MCP at Sentry's server", () => {
+    expect(findToolboxPreset(SENTRY_MCP_PRESET_KEY)).toMatchObject({
+      authMode: "oauth",
+      sourceUrl: SENTRY_MCP_URL,
+    });
+    for (const preset of TOOLBOX_PRESETS) {
+      if (preset.authMode !== "oauth") continue;
+      expect(preset.connectionGuide?.steps.join(" ")).toContain(
+        "Save & Connect",
+      );
+    }
   });
 });
 

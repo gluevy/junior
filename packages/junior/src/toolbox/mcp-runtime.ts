@@ -1,15 +1,24 @@
 // Turn enabled Toolbox Remote MCP connections into MCP providers beside the
 // plugin ones. `McpToolManager` is built synchronously, so each app keeps the
-// last hydrated providers in `app.toolbox`. Only `bearer` and `none` servers
-// become providers: MCP OAuth finds its provider in the plugin catalog, so an
-// `oauth` server cannot finish sign-in yet.
+// last hydrated providers in `app.toolbox`. `bearer` and `none` servers send
+// their own header. An `oauth` server becomes a provider only after an Admin
+// connected it from the Toolbox, and then it uses that one shared grant.
+import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import type { AppContext } from "@/app/context-types";
 import { logWarn } from "@/chat/logging";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
+import { McpAuthorizationRequiredError } from "@/chat/mcp/client";
 import {
   getMcpAwareTelemetryMessage,
   getMcpProviderErrorAttributes,
+  McpToolError,
 } from "@/chat/mcp/errors";
+import {
+  createMcpServiceAccountClientProvider,
+  deleteMcpServiceAccountCredentials,
+  getMcpServiceAccountCredentials,
+  type McpServiceAccountCredentials,
+} from "@/chat/mcp/service-account";
 import type { McpToolManagerOptions } from "@/chat/mcp/tool-manager";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { mapBounded } from "@/fan-out";
@@ -20,6 +29,7 @@ import {
   readToolboxMcpBearerToken,
   type ToolboxMcpConnection,
 } from "./records";
+import type { ToolboxMcpHydration } from "./runtime-state";
 import { readToolboxRevision, TOOLBOX_HYDRATION_TTL_MS } from "./store";
 
 type ToolboxApp = Pick<AppContext, "catalog" | "config" | "state" | "toolbox">;
@@ -40,13 +50,16 @@ export function isToolboxMcpProvider(provider: string): boolean {
 /**
  * Build the provider definition of one connection. A bearer token goes in a
  * static `Authorization` header. It must not hold a `${NAME}` env ref,
- * because the MCP client resolves those in header values.
+ * because the MCP client resolves those in header values. An `oauth`
+ * connection needs `oauthConnected`: an Admin connected its shared grant.
  */
 export function toolboxMcpDefinition(
   connection: ToolboxMcpConnection,
   bearerToken?: string,
+  oauthConnected = false,
 ): PluginDefinition | undefined {
-  if (!connection.enabled || connection.authMode === "oauth") return undefined;
+  if (!connection.enabled) return undefined;
+  if (connection.authMode === "oauth" && !oauthConnected) return undefined;
   if (!connection.url.startsWith("https://")) return undefined;
   if (connection.authMode === "bearer") {
     if (!bearerToken || bearerToken.includes("${")) return undefined;
@@ -96,21 +109,134 @@ export function isToolboxMcpDefinition(
 }
 
 /**
+ * Return true when `stored` is still the grant that the last hydration
+ * loaded. A reconnect saves a new grant with a new `connectedAtMs`.
+ */
+function isHydratedGrant(
+  stored: McpServiceAccountCredentials | undefined,
+  hydrated: McpServiceAccountCredentials,
+): stored is McpServiceAccountCredentials {
+  return (
+    stored !== undefined &&
+    stored.connectedAtMs === hydrated.connectedAtMs &&
+    stored.redirectUrl === hydrated.redirectUrl
+  );
+}
+
+type GrantField = "clientInformation" | "discoveryState" | "tokens";
+
+/**
+ * The OAuth provider of a connected Toolbox `oauth` server. A turn uses the
+ * provider definition, and so the URL, of the last hydration. It may use
+ * only the grant that the same hydration loaded: after an Admin edits the
+ * URL and reconnects, the new grant is for the new URL, so this turn fails
+ * instead of sending its tokens to the old one. A lost grant fails the call
+ * with a message for the model instead of asking the person to sign in: only
+ * an Admin can reconnect it, from the Toolbox.
+ */
+function toolboxOAuthProvider(
+  app: Pick<AppContext, "config" | "state">,
+  provider: string,
+  hydrated: McpServiceAccountCredentials,
+  displayName: string,
+): OAuthClientProvider {
+  const base = createMcpServiceAccountClientProvider(app, provider, hydrated);
+  const notConnected = () =>
+    new McpToolError(
+      `${displayName} is not connected anymore. An admin must reconnect it in the Toolbox.`,
+    );
+  const stored = () => getMcpServiceAccountCredentials(app, provider);
+  // Read first, then check. The store never returns to an older grant, so a
+  // value read before a passing check came from the hydrated grant.
+  const read =
+    <T>(get: () => T | Promise<T>) =>
+    async (): Promise<T> => {
+      const value = await get();
+      if (!isHydratedGrant(await stored(), hydrated)) throw notConnected();
+      return value;
+    };
+  const save =
+    <K extends GrantField>(
+      field: K,
+      put: (value: NonNullable<McpServiceAccountCredentials[K]>) => unknown,
+    ) =>
+    async (value: NonNullable<McpServiceAccountCredentials[K]>) => {
+      if (!isHydratedGrant(await stored(), hydrated)) throw notConnected();
+      try {
+        await put(value);
+      } catch (error) {
+        if (!isHydratedGrant(await stored(), hydrated)) throw notConnected();
+        throw error;
+      }
+      // A reconnect may land between the check and the save, which then
+      // patches the new grant with this one's value. Drop that grant, so
+      // the new URL never gets a value meant for the old one.
+      const after = await stored();
+      if (
+        after !== undefined &&
+        !isHydratedGrant(after, hydrated) &&
+        JSON.stringify(after[field]) === JSON.stringify(value)
+      ) {
+        await deleteMcpServiceAccountCredentials(app, provider);
+        throw notConnected();
+      }
+    };
+  return {
+    ...base,
+    clientInformation: read(() => base.clientInformation()),
+    saveClientInformation: save("clientInformation", (value) =>
+      base.saveClientInformation?.(value),
+    ),
+    tokens: read(() => base.tokens()),
+    saveTokens: save("tokens", (value) => base.saveTokens(value)),
+    discoveryState: read(() => base.discoveryState?.()),
+    saveDiscoveryState: save("discoveryState", (value) =>
+      base.saveDiscoveryState?.(value),
+    ),
+    redirectToAuthorization: async (url) => {
+      if (!isHydratedGrant(await stored(), hydrated)) throw notConnected();
+      try {
+        await base.redirectToAuthorization(url);
+      } catch (error) {
+        if (error instanceof McpAuthorizationRequiredError) {
+          throw notConnected();
+        }
+        throw error;
+      }
+    },
+  };
+}
+
+/**
  * `McpToolManager` options for Toolbox providers: no per-person OAuth, and a
- * `fetch` that checks the host again on each request. Other providers keep
- * `authProviderFactory` and the manager's `fetch`.
+ * `fetch` that checks the host again on each request. A connected `oauth`
+ * server uses the Admin's shared grant from the last hydration. Other
+ * providers keep `authProviderFactory` and the manager's `fetch`.
  */
 export function toolboxMcpClientOptions(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<AppContext, "catalog" | "config" | "state" | "toolbox">,
   authProviderFactory: NonNullable<
     McpToolManagerOptions["authProviderFactory"]
   >,
 ): Pick<McpToolManagerOptions, "authProviderFactory" | "fetchForProvider"> {
   const toolboxFetch = createToolboxMcpFetch(fetch, systemHostnameLookup);
+  const toolboxAuth = (plugin: PluginDefinition) => {
+    const connected = app.toolbox.mcp?.oauthCredentials.get(
+      plugin.manifest.name,
+    );
+    return connected
+      ? toolboxOAuthProvider(
+          app,
+          plugin.manifest.name,
+          connected,
+          plugin.manifest.displayName,
+        )
+      : undefined;
+  };
   return {
     authProviderFactory: (plugin) =>
       isToolboxMcpDefinition(app, plugin)
-        ? undefined
+        ? toolboxAuth(plugin)
         : authProviderFactory(plugin),
     fetchForProvider: (plugin) =>
       isToolboxMcpDefinition(app, plugin) ? toolboxFetch : undefined,
@@ -144,8 +270,11 @@ export function mcpProvidersWithToolbox(
   return [...app.catalog.getMcpProviders(), ...toolboxMcpProviders(app)];
 }
 
-async function loadDefinitions(app: ToolboxApp): Promise<PluginDefinition[]> {
+async function loadDefinitions(
+  app: ToolboxApp,
+): Promise<Pick<ToolboxMcpHydration, "definitions" | "oauthCredentials">> {
   const connections = await listToolboxMcpConnections(app);
+  const oauthCredentials = new Map<string, McpServiceAccountCredentials>();
   const definitions = await mapBounded(connections, async (connection) => {
     const name = toolboxMcpProviderName(connection.id);
     if (app.catalog.getDefinition(name)) {
@@ -157,9 +286,22 @@ async function loadDefinitions(app: ToolboxApp): Promise<PluginDefinition[]> {
       connection.enabled && connection.authMode === "bearer"
         ? await readToolboxMcpBearerToken(app, connection.id)
         : undefined;
-    return toolboxMcpDefinition(connection, token);
+    const grant =
+      connection.enabled && connection.authMode === "oauth"
+        ? await getMcpServiceAccountCredentials(app, name)
+        : undefined;
+    const definition = toolboxMcpDefinition(
+      connection,
+      token,
+      grant !== undefined,
+    );
+    if (definition && grant) oauthCredentials.set(name, grant);
+    return definition;
   });
-  return definitions.filter((definition) => definition !== undefined);
+  return {
+    definitions: definitions.filter((definition) => definition !== undefined),
+    oauthCredentials,
+  };
 }
 
 /**
@@ -186,7 +328,7 @@ export async function hydrateToolboxMcpProviders(
   }
   app.toolbox.mcp = {
     checkedAtMs: now,
-    definitions: await loadDefinitions(app),
+    ...(await loadDefinitions(app)),
     revision,
   };
 }

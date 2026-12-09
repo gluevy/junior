@@ -3,6 +3,7 @@
  * plugin env and of the Remote MCP providers, and the deployment values that
  * the Toolbox overrode. `createAppContext` creates it once per app.
  */
+import type { McpServiceAccountCredentials } from "@/chat/mcp/service-account";
 import type { PluginDefinition } from "@/chat/plugins/types";
 
 /** The last plugin env hydration of one app. */
@@ -17,6 +18,11 @@ export interface ToolboxEnvHydration {
 export interface ToolboxMcpHydration {
   checkedAtMs: number;
   definitions: PluginDefinition[];
+  /**
+   * Stored OAuth grants of the `oauth` providers in `definitions`, by
+   * provider name, so the MCP client options can stay synchronous.
+   */
+  oauthCredentials: Map<string, McpServiceAccountCredentials>;
   revision: string | null;
 }
 

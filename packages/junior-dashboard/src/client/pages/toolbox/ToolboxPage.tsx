@@ -45,6 +45,9 @@ export function ToolboxPage() {
           title="Toolbox"
         />
         <GitHubConnectedNotice />
+        <McpConnectedNotice
+          sentryConnectionId={overview.data?.sentry.mcpOAuth.connectionId}
+        />
         {overview.data ? (
           <>
             <SetupChecklist steps={overview.data.onboardingSteps} />
@@ -75,20 +78,55 @@ export function ToolboxPage() {
 
 /** Confirm the GitHub App install that sent the admin back here. */
 function GitHubConnectedNotice() {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   if (params.get("github") !== "connected") return null;
+  return (
+    <ConnectedNotice
+      label="GitHub App installed"
+      message="Pick repositories below to make them Workspaces."
+      params={["github"]}
+    />
+  );
+}
+
+/**
+ * Confirm the Remote MCP OAuth sign-in that sent the admin back here. The
+ * overview names the id of Sentry's hosted server: a custom server may have
+ * the id `sentry-mcp` too.
+ */
+function McpConnectedNotice(props: { sentryConnectionId?: string }) {
+  const [params] = useSearchParams();
+  if (params.get("mcp") !== "connected") return null;
+  const id = params.get("id");
+  const sentry = id !== null && id === props.sentryConnectionId;
+  return (
+    <ConnectedNotice
+      label={sentry ? "Sentry MCP connected" : "Remote MCP connected"}
+      message="The agent can use its tools from the next turn."
+      params={["mcp", "id"]}
+    />
+  );
+}
+
+/** A dismissible success notice. Dismiss drops its query `params`. */
+function ConnectedNotice(props: {
+  label: string;
+  message: string;
+  params: readonly string[];
+}) {
+  const [params, setParams] = useSearchParams();
   return (
     <Card padding="sm" variant="raised">
       <div className="flex items-center gap-3">
-        <StatusChip tone="success">GitHub App installed</StatusChip>
+        <StatusChip tone="success">{props.label}</StatusChip>
         <p className="m-0 min-w-0 flex-1 text-sm text-dashboard-text-muted">
-          Pick repositories below to make them Workspaces.
+          {props.message}
         </p>
         <Button
           aria-label="Dismiss"
           onClick={() => {
             const next = new URLSearchParams(params);
-            next.delete("github");
+            for (const name of props.params) next.delete(name);
             setParams(next, { replace: true });
           }}
           size="icon"

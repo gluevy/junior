@@ -2,6 +2,10 @@
 // every write that answers with it.
 import { describe, expect, it } from "vitest";
 import { toolboxOverviewSchema } from "@/api/schema";
+import {
+  deleteMcpServiceAccountCredentials,
+  putMcpServiceAccountCredentials,
+} from "@/chat/mcp/service-account";
 import { toolboxMcpProviders } from "@/toolbox/mcp-runtime";
 import { TOOLBOX_PRESETS } from "@/toolbox/presets";
 import {
@@ -50,9 +54,11 @@ describe("buildToolboxOverview", () => {
       source: "toolbox",
       workspaceCount: 0,
     });
+    // An org read token alone gives the agent Sentry.
     expect(overview.sentry).toMatchObject({
-      status: "partial",
+      status: "connected",
       source: "toolbox",
+      mcpOAuth: { connected: false },
     });
     expect(overview.sentry.guide.webhookUrl).toBe(
       `${TOOLBOX_ORIGIN}/api/webhooks/sentry`,
@@ -99,7 +105,7 @@ describe("buildToolboxOverview Disconnect and checklist", () => {
     });
   });
 
-  it("does not count a saved OAuth server as a team tool", async () => {
+  it("counts a saved OAuth server as a team tool only once connected", async () => {
     const app = testApp();
     const server = {
       title: "People",
@@ -118,6 +124,16 @@ describe("buildToolboxOverview Disconnect and checklist", () => {
         (step) => step.key === "tools",
       )?.done;
     expect(await tools()).toBe(false);
+
+    // Once an Admin connects it, it counts.
+    await putMcpServiceAccountCredentials(app, "toolbox-people", {
+      clientInformation: { client_id: "client" },
+      connectedAtMs: 1,
+      redirectUrl: `${TOOLBOX_ORIGIN}/_junior/toolbox/mcp/oauth/callback`,
+      tokens: { access_token: "access", token_type: "Bearer" },
+    });
+    expect(await tools()).toBe(true);
+    await deleteMcpServiceAccountCredentials(app, "toolbox-people");
 
     await saveToolboxMcpConnection(app, {
       ...server,
@@ -184,6 +200,7 @@ describe("Toolbox API", () => {
         authMode: "bearer",
         enabled: true,
         hasBearerToken: true,
+        oauthConnected: false,
         connectedBy: TOOLBOX_ADMIN.email,
       }),
     ]);

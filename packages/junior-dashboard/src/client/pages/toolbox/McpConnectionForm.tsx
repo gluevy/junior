@@ -12,7 +12,11 @@ import { Input } from "../../components/ui/input";
 import { NativeSelect } from "../../components/ui/native-select";
 import { dashboardInlineLinkClass } from "../../styles";
 import { toolboxInsetClass } from "./toolboxParts";
-import { toolboxErrorMessage, useUpsertMcpConnection } from "./toolboxQueries";
+import {
+  toolboxErrorMessage,
+  useSaveAndConnectMcp,
+  useUpsertMcpConnection,
+} from "./toolboxQueries";
 
 type AuthMode = ToolboxMcpConnection["authMode"];
 
@@ -81,7 +85,31 @@ export function McpConnectionForm(props: { draft: McpDraft; onDone(): void }) {
   const [url, setUrl] = useState(draft.url);
   const [authMode, setAuthMode] = useState<AuthMode>(draft.authMode);
   const [bearerToken, setBearerToken] = useState("");
+  // The id of the server once saved. A failed sign-in start leaves the
+  // server saved, so the next submit updates it instead of adding another.
+  const [savedId, setSavedId] = useState(draft.id);
   const upsert = useUpsertMcpConnection();
+  const saveAndConnect = useSaveAndConnectMcp(setSavedId);
+  // The browser leaves for the provider on success, so stay busy.
+  const busy =
+    upsert.isPending || saveAndConnect.isPending || saveAndConnect.isSuccess;
+  const error = upsert.error ?? saveAndConnect.error;
+  const body = () => ({
+    id: savedId,
+    presetKey: draft.preset?.key,
+    title: title.trim(),
+    description: draft.description,
+    url: url.trim(),
+    authMode,
+    enabled: draft.enabled,
+    // Without a new token, the saved one stays.
+    bearerToken:
+      authMode === "bearer" && bearerToken.trim()
+        ? bearerToken.trim()
+        : undefined,
+  });
+  const save = () => upsert.mutate(body(), { onSuccess: props.onDone });
+  const connects = authMode === "oauth" && draft.enabled;
   const guide = draft.preset?.connectionGuide;
   const editing = draft.id !== undefined;
   // A saved token belongs to its host. Moving the server elsewhere needs
@@ -101,23 +129,10 @@ export function McpConnectionForm(props: { draft: McpDraft; onDone(): void }) {
       className={toolboxInsetClass}
       onSubmit={(event) => {
         event.preventDefault();
-        upsert.mutate(
-          {
-            id: draft.id,
-            presetKey: draft.preset?.key,
-            title: title.trim(),
-            description: draft.description,
-            url: url.trim(),
-            authMode,
-            enabled: draft.enabled,
-            // Without a new token, the saved one stays.
-            bearerToken:
-              authMode === "bearer" && bearerToken.trim()
-                ? bearerToken.trim()
-                : undefined,
-          },
-          { onSuccess: props.onDone },
-        );
+        // Submitting an enabled OAuth server saves it and starts its
+        // sign-in. A disabled one gives no tools, so it only saves.
+        if (connects) saveAndConnect.mutate(body());
+        else save();
       }}
     >
       <p className="m-0 text-sm font-medium text-dashboard-text">
@@ -205,18 +220,41 @@ export function McpConnectionForm(props: { draft: McpDraft; onDone(): void }) {
       ) : null}
       <p className="m-0 text-xs text-dashboard-text-muted">
         {authMode === "oauth"
-          ? "Saved in the Toolbox. Per-person OAuth sign-in for custom servers comes next."
+          ? "Sign in once as an Admin. Junior registers its own OAuth client, and the agent uses this connection for the whole team."
           : "Active from the next agent turn."}
       </p>
-      {upsert.isError ? (
+      {error ? (
         <InlineError>
-          {toolboxErrorMessage(upsert.error, "Could not save the server.")}
+          {toolboxErrorMessage(error, "Could not save the server.")}
         </InlineError>
       ) : null}
-      <div className="flex gap-2">
-        <Button disabled={upsert.isPending} type="submit">
-          {editing ? "Save" : "Add server"}
-        </Button>
+      <div className="flex flex-wrap gap-2">
+        {connects ? (
+          <>
+            <Button disabled={busy} type="submit">
+              {saveAndConnect.isPending || saveAndConnect.isSuccess
+                ? "Opening sign-in…"
+                : "Save & Connect"}
+            </Button>
+            <Button
+              disabled={busy}
+              onClick={(event) => {
+                // Check the required fields as a submit would.
+                if (event.currentTarget.form?.reportValidity() !== false) {
+                  save();
+                }
+              }}
+              type="button"
+              variant="outline"
+            >
+              Save only
+            </Button>
+          </>
+        ) : (
+          <Button disabled={busy} type="submit">
+            {editing ? "Save" : "Add server"}
+          </Button>
+        )}
         <Button onClick={props.onDone} type="button" variant="ghost">
           Cancel
         </Button>

@@ -62,6 +62,10 @@ export const toolboxMcpConnectionSchema = z
     connectedAtMs: z.number(),
     connectedBy: z.string(),
     hasBearerToken: z.boolean(),
+    /** An Admin connected the shared OAuth grant of an `oauth` server. */
+    oauthConnected: z.boolean(),
+    oauthConnectedAtMs: z.number().optional(),
+    oauthConnectedBy: z.string().optional(),
   })
   .strict();
 
@@ -145,6 +149,15 @@ export const toolboxOverviewSchema = z
         projectsCount: z.number().optional(),
         envVars: z.array(toolboxEnvVarStatusSchema),
         guide: toolboxSentryGuideSchema,
+        /** Sentry's hosted MCP server, connected with one-click OAuth. */
+        mcpOAuth: z
+          .object({
+            connected: z.boolean(),
+            connectionId: z.string().optional(),
+            connectedAtMs: z.number().optional(),
+            connectedBy: z.string().optional(),
+          })
+          .strict(),
       })
       .strict(),
     plugins: z.array(toolboxPluginSchema),
@@ -159,6 +172,11 @@ export const toolboxOverviewSchema = z
         })
         .strict(),
     ),
+    /**
+     * The id of the Remote MCP server that this request saved. Only the
+     * save response has it, so a client can connect that exact server.
+     */
+    savedConnectionId: z.string().optional(),
   })
   .strict();
 
@@ -308,6 +326,26 @@ export const toolboxMcpConnectionParamsSchema = z
 export const deleteToolboxMcpConnectionResponseSchema =
   disconnectToolboxProviderResponseSchema;
 
+/**
+ * Start or disconnect OAuth for one saved server. `origin` names the
+ * dashboard origin. Only a deployment origin is used.
+ */
+export const toolboxMcpOAuthBodySchema = z
+  .object({
+    id: z.string().regex(MCP_CONNECTION_ID),
+    origin: z.string().max(2048).optional(),
+  })
+  .strict();
+
+export const startSentryMcpOAuthBodySchema = z
+  .object({ origin: z.string().max(2048).optional() })
+  .strict();
+
+/** The provider sign-in page to send the Admin's browser to. */
+export const startToolboxMcpOAuthResponseSchema = z
+  .object({ authorizationUrl: z.string().url() })
+  .strict();
+
 export type ToolboxOverview = z.infer<typeof toolboxOverviewSchema>;
 export type ToolboxEnvVarStatus = z.infer<typeof toolboxEnvVarStatusSchema>;
 export type ToolboxPreset = z.infer<typeof toolboxPresetSchema>;
@@ -332,4 +370,7 @@ export type ConfigureSentryBody = z.input<typeof configureSentryBodySchema>;
 export type UpdatePluginEnvBody = z.input<typeof updatePluginEnvBodySchema>;
 export type UpsertToolboxMcpConnectionBody = z.input<
   typeof upsertToolboxMcpConnectionBodySchema
+>;
+export type StartToolboxMcpOAuthResponse = z.infer<
+  typeof startToolboxMcpOAuthResponseSchema
 >;

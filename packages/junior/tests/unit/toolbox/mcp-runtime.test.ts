@@ -51,7 +51,22 @@ describe("toolboxMcpDefinition", () => {
     ).toBeUndefined();
   });
 
-  it("skips disabled, OAuth, tokenless, and templated connections", () => {
+  it("builds a connected OAuth server without a static header", () => {
+    const definition = toolboxMcpDefinition(
+      { ...BASE, id: "people", authMode: "oauth" },
+      undefined,
+      true,
+    );
+    expect(definition?.manifest).toMatchObject({
+      name: "toolbox-people",
+      mcp: { transport: "http", url: BASE.url },
+    });
+    expect(definition?.manifest.mcp?.headers).toBeUndefined();
+    // The runtime provider uses the Toolbox grant, not a plugin service account.
+    expect(definition?.manifest.accounts).toBeUndefined();
+  });
+
+  it("skips disabled, unconnected OAuth, tokenless, and templated connections", () => {
     expect(
       toolboxMcpDefinition({
         ...BASE,
@@ -91,9 +106,11 @@ describe("hydrateToolboxMcpProviders", () => {
     expect(toolboxMcpProviders(app)).toEqual([]);
 
     await hydrateToolboxMcpProviders(app);
+    // An OAuth server that no Admin connected gives the agent nothing.
     expect(toolboxMcpProviders(app).map((p) => p.manifest.name)).toEqual([
       "toolbox-docs",
     ]);
+    expect(app.toolbox.mcp?.oauthCredentials.size).toBe(0);
     const all = mcpProvidersWithToolbox(app);
     expect(all.at(-1)?.manifest.name).toBe("toolbox-docs");
     expect(all.length).toBe(app.catalog.getMcpProviders().length + 1);

@@ -31,7 +31,8 @@ import { fenceLock, MUTATION_LOCK_TTL_MS, withLock } from "@/chat/state/locks";
 
 const SERVICE_ACCOUNT_KEY_PREFIX = "junior:mcp_service_account";
 const SIGN_IN_KEY_PREFIX = "junior:mcp_service_account_sign_in";
-const SIGN_IN_TTL_MS = 10 * 60 * 1000;
+/** How long a pending service account sign-in stays valid. */
+export const MCP_SERVICE_ACCOUNT_SIGN_IN_TTL_MS = 10 * 60 * 1000;
 const UPDATE_LOCK_WAIT_MS = 5_000;
 
 /** Stored OAuth state for one plugin's service account. */
@@ -411,6 +412,8 @@ function requireServiceAccountMcp(plugin: PluginDefinition) {
 export async function startMcpServiceAccountSignIn(
   app: Pick<AppContext, "config" | "state">,
   input: {
+    /** The `fetch` for discovery and registration, such as a host-pinned one. */
+    fetchFn?: typeof fetch;
     plugin: PluginDefinition;
     redirectUrl: string;
     startedBy?: string;
@@ -420,7 +423,11 @@ export async function startMcpServiceAccountSignIn(
   const provider = input.plugin.manifest.name;
   const state = randomUUID();
   const signIn = signInProvider(app, { redirectUrl: input.redirectUrl, state });
-  if ((await auth(signIn.provider, { serverUrl: mcp.url })) !== "REDIRECT") {
+  const started = await auth(signIn.provider, {
+    serverUrl: mcp.url,
+    ...(input.fetchFn ? { fetchFn: input.fetchFn } : undefined),
+  });
+  if (started !== "REDIRECT") {
     throw new Error(`${provider} did not start an OAuth sign-in`);
   }
   const { authorizationUrl, clientInformation, codeVerifier, discoveryState } =
@@ -438,7 +445,7 @@ export async function startMcpServiceAccountSignIn(
       redirectUrl: input.redirectUrl,
       ...(input.startedBy ? { startedBy: input.startedBy } : undefined),
     } satisfies McpServiceAccountSignIn,
-    SIGN_IN_TTL_MS,
+    MCP_SERVICE_ACCOUNT_SIGN_IN_TTL_MS,
   );
   return { authorizationUrl };
 }
@@ -454,6 +461,8 @@ export async function finishMcpServiceAccountSignIn(
   input: {
     callback: URLSearchParams;
     connectedBy?: string;
+    /** The `fetch` for the token exchange, such as a host-pinned one. */
+    fetchFn?: typeof fetch;
     plugin: PluginDefinition;
   },
 ): Promise<McpServiceAccountSignInResult> {
@@ -495,7 +504,11 @@ export async function finishMcpServiceAccountSignIn(
     pending,
     redirectUrl: pending.redirectUrl,
   });
-  await auth(signIn.provider, { serverUrl: mcp.url, authorizationCode });
+  await auth(signIn.provider, {
+    serverUrl: mcp.url,
+    authorizationCode,
+    ...(input.fetchFn ? { fetchFn: input.fetchFn } : undefined),
+  });
   const { clientInformation, discoveryState, tokens } = signIn.captured;
   if (!clientInformation || !tokens) {
     throw new Error(`${provider} did not issue tokens`);

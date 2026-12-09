@@ -35,8 +35,9 @@ export interface ToolboxPreset {
 }
 
 const OAUTH_STEPS = [
-  "Add the server.",
-  "Each person connects their own account the first time it is used.",
+  "Click Save & Connect.",
+  "Sign in and approve access. Junior registers its own OAuth client, so there is nothing to create first.",
+  "The agent uses this one connection for the whole team.",
 ];
 
 /** The built-in Toolbox presets, sorted by title. */
