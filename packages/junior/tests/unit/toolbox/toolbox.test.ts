@@ -192,8 +192,8 @@ describe("GitHub App manifest flow", () => {
       ],
     });
     expect(manifest.default_permissions.pull_requests).toBe("write");
-    expect(manifest.default_permissions.email_addresses).toBe("read");
-    expect(manifest.default_permissions).not.toHaveProperty("emails");
+    expect(manifest.default_permissions.emails).toBe("read");
+    expect(manifest.default_permissions).not.toHaveProperty("email_addresses");
     expect(manifest.default_events).toContain("check_suite");
     expect(manifest.default_events).toContain("repository");
   });

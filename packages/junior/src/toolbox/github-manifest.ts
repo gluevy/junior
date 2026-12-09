@@ -54,7 +54,8 @@ export const GITHUB_APP_PERMISSIONS = {
   metadata: "read",
   pull_requests: "write",
   workflows: "write",
-  email_addresses: "read",
+  // Manifests require GitHub's internal `emails` key (not REST's `email_addresses`).
+  emails: "read",
 } as const;
 
 /** GitHub App webhook events that the Junior GitHub plugin reads. */
