@@ -69,6 +69,7 @@ import {
 } from "./prompt";
 import type { HostEngineContext } from "./engine-context";
 import type { ScriptCallObserver } from "./script-pipeline";
+import { hydrateToolboxFailOpen } from "@/toolbox/hydrate";
 import { engineTracer } from "./tracer";
 
 // A step that fails this many times fails its Turn, as main gives a
@@ -169,6 +170,9 @@ export async function turnWakeConsumer(
     return true;
   };
   const run: RunWake = async (message) => {
+    // A wake can land on a cold instance. Plugin credentials and Remote MCP
+    // servers set in the Toolbox must apply before the Turn's tools are built.
+    await hydrateToolboxFailOpen(app);
     // Each step's Slack status, which its compaction also shows.
     const statuses = new WeakMap<ClaimedTurn, StepStatus>();
     const cacheWarming = compat__cacheWarmingWake(

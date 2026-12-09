@@ -90,6 +90,7 @@ export const NAV_PAGES = {
   },
   plugins: { area: SYSTEM, label: "Plugins", to: systemPluginsPath },
   admin: { access: "admin", label: "Admin", to: "/admin" },
+  toolbox: { access: "admin", label: "Toolbox", to: "/toolbox" },
   settings: { access: "account", label: "Settings", to: SETTINGS },
   settingsGeneral: section(SETTINGS, "general", "General"),
   settingsInterface: section(SETTINGS, "interface", "Interface"),

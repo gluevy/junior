@@ -16,6 +16,7 @@ import type {
   SandboxProviderServices,
 } from "@/chat/sandbox/provider";
 import { createAppState } from "@/chat/state/adapter";
+import { createToolboxRuntimeState } from "@/toolbox/runtime-state";
 
 export type { AppContext, AppPaths } from "@/app/context-types";
 
@@ -77,6 +78,7 @@ export function createAppContext(input: AppContextInput): AppContext {
     gatewayProviderCopies: createGatewayProviderCopies(),
     conversationTitles,
     stepToolPlans: new WeakMap(),
+    toolbox: createToolboxRuntimeState(),
     close: async () => {
       // Title work runs in the background and writes with this pool.
       await Promise.allSettled(conversationTitles.values());

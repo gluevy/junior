@@ -20,6 +20,12 @@ import {
   McpServiceAccountRequiredError,
 } from "@/chat/mcp/errors";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
+import {
+  isToolboxMcpProviderOf,
+  logToolboxRestoreFailure,
+  mcpProvidersWithToolbox,
+  toolboxMcpClientOptions,
+} from "@/toolbox/mcp-runtime";
 import type { PluginHookRunner } from "@/chat/plugins/hooks/runner";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
@@ -95,12 +101,13 @@ export function openTurnMcp(
   });
   let restoreSignIn: string | undefined;
   const signInProviders = new Set<string>();
-  const manager = new McpToolManager(app, app.catalog.getMcpProviders(), {
+  const manager = new McpToolManager(app, mcpProvidersWithToolbox(app), {
     registrations: app.plugins,
     auditAttributes: credentialAuditAttributes(
       credentialAuditSource(requester.source),
     ),
-    authProviderFactory: mcpAuth.authProviderFactory,
+    // A Toolbox MCP server sends its own header, with no per-person OAuth.
+    ...toolboxMcpClientOptions(app, mcpAuth.authProviderFactory),
     serviceAccountProviderFactory: mcpAuth.serviceAccountProviderFactory,
     onAuthorizationRequired: async (provider, _error, context) => {
       const handled = await mcpAuth.onAuthorizationRequired(provider, context);
@@ -147,7 +154,11 @@ export function openTurnMcp(
         } catch (error) {
           // As on main, a provider that lost its service account stays off.
           // So does one that needs a sign-in, in a Turn that cannot wait.
-          if (
+          // An Admin's Toolbox server that is down stays off too, instead
+          // of failing every Turn that used it before.
+          if (isToolboxMcpProviderOf(app, provider)) {
+            logToolboxRestoreFailure(provider, error, conversationPrivacy);
+          } else if (
             !(error instanceof McpServiceAccountRequiredError) &&
             !(error instanceof AuthorizationFlowDisabledError)
           ) {

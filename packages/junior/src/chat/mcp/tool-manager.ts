@@ -131,6 +131,8 @@ export interface McpToolManagerOptions {
   /** Run attributes, such as the Source, for each tool call audit event. */
   auditAttributes?: Record<string, string>;
   fetch?: typeof fetch;
+  /** Return the `fetch` of one provider's client, over `fetch`. */
+  fetchForProvider?: (plugin: PluginDefinition) => typeof fetch | undefined;
   onAuthorizationRequired?: (
     provider: string,
     error: McpAuthorizationRequiredError,
@@ -445,9 +447,10 @@ export class McpToolManager {
     }
     const authProvider =
       serviceAccount ?? (await this.options.authProviderFactory?.(plugin));
+    const fetch = this.options.fetchForProvider?.(plugin) ?? this.options.fetch;
     return new PluginMcpClient(this.app, plugin, {
       ...(authProvider ? { authProvider } : undefined),
-      ...(this.options.fetch ? { fetch: this.options.fetch } : undefined),
+      ...(fetch ? { fetch } : undefined),
     });
   }
 

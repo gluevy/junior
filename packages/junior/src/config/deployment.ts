@@ -18,6 +18,8 @@ export const deploymentSchema = z
     /** Vercel hostnames, for the base URL when none is configured. */
     vercelProductionUrl: z.string().optional(),
     vercelUrl: z.string().optional(),
+    /** Vercel environment: `production`, `preview`, or `development`. */
+    vercelEnv: z.string().optional(),
     /** Timezone for people whose timezone Junior does not know. */
     timezone: z.string().default(DEFAULT_TIMEZONE),
     /** Sentry org slug for links to Sentry. */
@@ -42,6 +44,7 @@ export function readDeploymentEnv(env: Env) {
       env["VERCEL_PROJECT_PRODUCTION_URL"],
     ),
     vercelUrl: toOptionalTrimmed(env["VERCEL_URL"]),
+    vercelEnv: toOptionalTrimmed(env["VERCEL_ENV"]),
     timezone: toOptionalTrimmed(env["JUNIOR_TIMEZONE"]),
     sentryOrgSlug: toOptionalTrimmed(env["SENTRY_ORG_SLUG"]),
   };
@@ -58,6 +61,14 @@ export function deriveDeployment(
       deployment.configuredBaseUrl ??
       (vercelUrl ? withHttps(vercelUrl) : undefined),
     configuredBaseUrl: deployment.configuredBaseUrl,
+    /**
+     * This preview deployment's own URL. Unset outside a Vercel preview,
+     * where `baseUrl` names production instead.
+     */
+    previewUrl:
+      deployment.vercelEnv === "preview" && deployment.vercelUrl
+        ? withHttps(deployment.vercelUrl)
+        : undefined,
     commitSha: deployment.commitSha,
     id: deployment.id,
     timezone: deployment.timezone,

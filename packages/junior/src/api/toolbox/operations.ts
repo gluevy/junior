@@ -1,0 +1,291 @@
+/** Admin operations of the Toolbox: connect GitHub, Sentry, and tools. */
+import * as z from "zod";
+import { logInfo } from "@/chat/logging";
+import {
+  GITHUB_APP_ENV_VARS,
+  startGitHubAppInstall,
+  startGitHubAppManifest,
+} from "@/toolbox/github-manifest";
+import {
+  createWorkspacesFromGitHubRepos,
+  listGitHubInstallationRepositories,
+} from "@/toolbox/github-repos";
+import {
+  deleteToolboxGitHubApp,
+  deleteToolboxSentryApp,
+  readToolboxGitHubApp,
+} from "@/toolbox/records";
+import { buildToolboxOverview, pluginEnvVarNames } from "@/toolbox/report";
+import {
+  configureSentryIntegration,
+  SENTRY_ENV_VARS,
+} from "@/toolbox/sentry-setup";
+import { setPluginEnvOverrides } from "@/toolbox/store";
+import {
+  defineOperation,
+  readAnnotations,
+  writeAnnotations,
+  type OperationAnnotations,
+  type SignedInOperation,
+} from "../operation";
+import { throwApiError } from "../http";
+import {
+  configureSentryBodySchema,
+  createGitHubWorkspacesBodySchema,
+  createGitHubWorkspacesResponseSchema,
+  disconnectToolboxProviderResponseSchema,
+  githubInstallLinkResponseSchema,
+  githubInstallationRepositoriesResponseSchema,
+  startGitHubManifestBodySchema,
+  startGitHubManifestResponseSchema,
+  toolboxOverviewQuerySchema,
+  toolboxOverviewSchema,
+  updatePluginEnvBodySchema,
+} from "../schema/toolbox";
+import { assertAdmin } from "../viewer";
+import { toolboxMcpOperations } from "./mcp-operations";
+import {
+  resolveToolboxOrigin,
+  toolboxOverviewAfterWrite,
+  toolboxStep,
+} from "./setup-step";
+
+const disconnectAnnotations: OperationAnnotations = {
+  destructiveHint: true,
+  idempotentHint: true,
+  readOnlyHint: false,
+};
+
+/** Read the Toolbox overview and setup checklist. */
+export const getToolboxOverviewOperation = defineOperation({
+  name: "getToolboxOverview",
+  description:
+    "Show what this deployment has connected: model, GitHub App, Sentry, plugins, and Remote MCP servers.",
+  input: toolboxOverviewQuerySchema,
+  output: toolboxOverviewSchema,
+  annotations: readAnnotations,
+  run: async (viewer, { origin }, { app }) => {
+    assertAdmin(viewer);
+    return await toolboxStep(() =>
+      buildToolboxOverview(app, resolveToolboxOrigin(app, origin)),
+    );
+  },
+  api: { method: "GET", path: "/api/toolbox" },
+});
+
+/** Start the GitHub App manifest flow. */
+export const startToolboxGitHubManifestOperation = defineOperation({
+  name: "startToolboxGitHubManifest",
+  description:
+    "Build the GitHub App manifest form that creates this deployment's GitHub App.",
+  input: startGitHubManifestBodySchema,
+  output: startGitHubManifestResponseSchema,
+  annotations: writeAnnotations,
+  run: async (viewer, { org, appName, origin }, { app }) => {
+    assertAdmin(viewer);
+    return await toolboxStep(() =>
+      startGitHubAppManifest(app, {
+        origin: resolveToolboxOrigin(app, origin),
+        org,
+        appName,
+        startedBy: viewer.email,
+      }),
+    );
+  },
+  api: { method: "POST", path: "/api/toolbox/github/manifest/start" },
+});
+
+/** Start an installation of the connected GitHub App. */
+export const startToolboxGitHubInstallOperation = defineOperation({
+  name: "startToolboxGitHubInstall",
+  description:
+    "Build a one-time GitHub link that installs this deployment's GitHub App on an account.",
+  input: z.object({}),
+  output: githubInstallLinkResponseSchema,
+  annotations: { ...writeAnnotations, idempotentHint: false },
+  run: async (viewer, _input, { app }) => {
+    assertAdmin(viewer);
+    return await toolboxStep(async () => {
+      const { installUrl } = await startGitHubAppInstall(app, {
+        startedBy: viewer.email,
+      });
+      return { installUrl };
+    });
+  },
+  api: { method: "POST", path: "/api/toolbox/github/install-link" },
+});
+
+/** List the repositories of the GitHub App installation. */
+export const listToolboxGitHubRepositoriesOperation = defineOperation({
+  name: "listToolboxGitHubRepositories",
+  description:
+    "List the repositories that the Toolbox GitHub App installation can reach.",
+  input: z.object({}),
+  output: githubInstallationRepositoriesResponseSchema,
+  annotations: readAnnotations,
+  run: async (viewer, _input, { app }) => {
+    assertAdmin(viewer);
+    return await toolboxStep(async () => {
+      const [listed, meta] = await Promise.all([
+        listGitHubInstallationRepositories(app),
+        readToolboxGitHubApp(app),
+      ]);
+      const installationId =
+        app.config.pluginEnv["GITHUB_INSTALLATION_ID"]?.trim() || undefined;
+      return {
+        repositories: listed.repositories,
+        totalCount: listed.totalCount,
+        hasMore: listed.hasMore,
+        accountLogin: meta?.accountLogin,
+        installationId,
+      };
+    });
+  },
+  api: { method: "GET", path: "/api/toolbox/github/repositories" },
+});
+
+/** Create one Workspace per chosen repository. */
+export const createToolboxGitHubWorkspacesOperation = defineOperation({
+  name: "createToolboxGitHubWorkspaces",
+  description:
+    "Create a Workspace for each chosen GitHub repository that no Workspace includes yet.",
+  input: createGitHubWorkspacesBodySchema,
+  output: createGitHubWorkspacesResponseSchema,
+  annotations: { ...writeAnnotations, idempotentHint: false },
+  run: async (viewer, { repos }, { app }) => {
+    assertAdmin(viewer);
+    const result = await toolboxStep(() =>
+      createWorkspacesFromGitHubRepos(app, repos),
+    );
+    logInfo("dashboard.toolbox.workspaces_created", {
+      "app.toolbox.created_count": result.created.length,
+      "app.toolbox.skipped_count": result.skipped.length,
+    });
+    return result;
+  },
+  api: { method: "POST", path: "/api/toolbox/github/workspaces" },
+});
+
+/** Forget the GitHub App that the Toolbox connected. */
+export const disconnectToolboxGitHubOperation = defineOperation({
+  name: "disconnectToolboxGitHub",
+  description:
+    "Remove the GitHub App credentials and metadata that the Toolbox stored. Deployment env vars stay.",
+  input: z.object({}),
+  output: disconnectToolboxProviderResponseSchema,
+  annotations: disconnectAnnotations,
+  run: async (viewer, _input, { app }) => {
+    assertAdmin(viewer);
+    await toolboxStep(async () => {
+      await setPluginEnvOverrides(
+        app,
+        Object.fromEntries(GITHUB_APP_ENV_VARS.map((name) => [name, null])),
+      );
+      await deleteToolboxGitHubApp(app);
+    });
+    logInfo("dashboard.toolbox.disconnected", {
+      "app.credential.provider": "github",
+    });
+    return { disconnected: true as const };
+  },
+  api: { method: "DELETE", path: "/api/toolbox/github" },
+});
+
+/** Verify and save the Sentry credentials that the Admin entered. */
+export const configureToolboxSentryOperation = defineOperation({
+  name: "configureToolboxSentry",
+  description:
+    "Check a Sentry read token live, then save the Sentry credentials for the Sentry plugin.",
+  input: configureSentryBodySchema,
+  output: toolboxOverviewSchema,
+  annotations: writeAnnotations,
+  run: async (viewer, { origin, ...input }, { app }) => {
+    assertAdmin(viewer);
+    const callbackOrigin = resolveToolboxOrigin(app, origin);
+    return await toolboxStep(async () => {
+      await configureSentryIntegration(app, {
+        ...input,
+        connectedBy: viewer.email,
+      });
+      logInfo("dashboard.toolbox.connected", {
+        "app.credential.provider": "sentry",
+      });
+      return await toolboxOverviewAfterWrite(app, callbackOrigin);
+    });
+  },
+  api: { method: "PUT", path: "/api/toolbox/sentry" },
+});
+
+/** Forget the Sentry credentials that the Toolbox stored. */
+export const disconnectToolboxSentryOperation = defineOperation({
+  name: "disconnectToolboxSentry",
+  description:
+    "Remove the Sentry credentials and metadata that the Toolbox stored. Deployment env vars stay.",
+  input: z.object({}),
+  output: disconnectToolboxProviderResponseSchema,
+  annotations: disconnectAnnotations,
+  run: async (viewer, _input, { app }) => {
+    assertAdmin(viewer);
+    await toolboxStep(async () => {
+      await setPluginEnvOverrides(
+        app,
+        Object.fromEntries(SENTRY_ENV_VARS.map((name) => [name, null])),
+      );
+      await deleteToolboxSentryApp(app);
+    });
+    logInfo("dashboard.toolbox.disconnected", {
+      "app.credential.provider": "sentry",
+    });
+    return { disconnected: true as const };
+  },
+  api: { method: "DELETE", path: "/api/toolbox/sentry" },
+});
+
+/** Set or clear env vars that one installed plugin's manifest declares. */
+export const updateToolboxPluginEnvOperation = defineOperation({
+  name: "updateToolboxPluginEnv",
+  description:
+    "Set or clear Toolbox values for env vars that an installed plugin declares. A cleared value falls back to the deployment env.",
+  input: updatePluginEnvBodySchema,
+  output: toolboxOverviewSchema,
+  annotations: writeAnnotations,
+  run: async (viewer, { plugin, values, origin }, { app }) => {
+    assertAdmin(viewer);
+    const definition = app.catalog.getDefinition(plugin);
+    if (!definition) throwApiError(404, "Plugin not found.");
+    const declared = new Set(pluginEnvVarNames(definition.manifest));
+    const undeclared = Object.keys(values).filter(
+      (name) => !declared.has(name),
+    );
+    if (undeclared.length > 0) {
+      throwApiError(
+        400,
+        `${definition.manifest.displayName} does not declare ${undeclared.join(", ")}.`,
+      );
+    }
+    const callbackOrigin = resolveToolboxOrigin(app, origin);
+    return await toolboxStep(async () => {
+      await setPluginEnvOverrides(app, values, { allowedNames: declared });
+      logInfo("dashboard.toolbox.plugin_env_updated", {
+        "app.plugin.name": plugin,
+        "app.toolbox.env_count": Object.keys(values).length,
+      });
+      return await toolboxOverviewAfterWrite(app, callbackOrigin);
+    });
+  },
+  api: { method: "PUT", path: "/api/toolbox/plugins/:plugin/env" },
+});
+
+/** Every Admin operation of the Toolbox. */
+export const toolboxOperations: readonly SignedInOperation[] = [
+  getToolboxOverviewOperation,
+  startToolboxGitHubManifestOperation,
+  startToolboxGitHubInstallOperation,
+  listToolboxGitHubRepositoriesOperation,
+  createToolboxGitHubWorkspacesOperation,
+  disconnectToolboxGitHubOperation,
+  configureToolboxSentryOperation,
+  disconnectToolboxSentryOperation,
+  updateToolboxPluginEnvOperation,
+  ...toolboxMcpOperations,
+];

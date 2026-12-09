@@ -40,6 +40,12 @@ import {
 } from "@/chat/plugins/hooks/runner";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import {
+  isToolboxMcpProviderOf,
+  logToolboxRestoreFailure,
+  mcpProvidersWithToolbox,
+  toolboxMcpClientOptions,
+} from "@/toolbox/mcp-runtime";
+import {
   getMcpAwareTelemetryMessage,
   getMcpProviderErrorAttributes,
   McpServiceAccountRequiredError,
@@ -477,29 +483,26 @@ export async function wireAgentTools(
 
   const { app } = args;
   const db = app.sql.db();
-  const mcpToolManager = new McpToolManager(
-    app,
-    app.catalog.getMcpProviders(),
-    {
-      registrations: app.plugins,
-      auditAttributes: credentialAuditAttributes(auditSource),
-      authProviderFactory: mcpAuth.authProviderFactory,
-      serviceAccountProviderFactory: mcpAuth.serviceAccountProviderFactory,
-      onAuthorizationRequired: (provider, _error, context) =>
-        mcpAuth.onAuthorizationRequired(provider, context),
-      beforeToolCall: async (input) =>
-        await pluginHooks.beforeMcpTool({
-          ...input,
-          conversationId: args.run.conversationId,
-        }),
-      onToolSuccess: async (input) => {
-        return await pluginHooks.afterMcpTool({
-          ...input,
-          conversationId: args.run.conversationId,
-        });
-      },
+  const mcpToolManager = new McpToolManager(app, mcpProvidersWithToolbox(app), {
+    registrations: app.plugins,
+    auditAttributes: credentialAuditAttributes(auditSource),
+    // A Toolbox MCP server sends its own header, with no per-person OAuth.
+    ...toolboxMcpClientOptions(app, mcpAuth.authProviderFactory),
+    serviceAccountProviderFactory: mcpAuth.serviceAccountProviderFactory,
+    onAuthorizationRequired: (provider, _error, context) =>
+      mcpAuth.onAuthorizationRequired(provider, context),
+    beforeToolCall: async (input) =>
+      await pluginHooks.beforeMcpTool({
+        ...input,
+        conversationId: args.run.conversationId,
+      }),
+    onToolSuccess: async (input) => {
+      return await pluginHooks.afterMcpTool({
+        ...input,
+        conversationId: args.run.conversationId,
+      });
     },
-  );
+  });
   const getPendingAuthPause = () =>
     pluginAuth.getPendingPause() ?? mcpAuth.getPendingPause();
 
@@ -699,7 +702,10 @@ export async function wireAgentTools(
       } catch (error) {
         // An Admin disconnected a required service account since the last
         // turn. Leave the provider off; searchMcpTools reports why on use.
-        if (!(error instanceof McpServiceAccountRequiredError)) {
+        // A Toolbox server that is down stays off too, and is logged.
+        if (isToolboxMcpProviderOf(app, provider)) {
+          logToolboxRestoreFailure(provider, error, args.conversationPrivacy);
+        } else if (!(error instanceof McpServiceAccountRequiredError)) {
           throw error;
         }
       }

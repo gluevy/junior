@@ -126,6 +126,10 @@ export function dashboardPagePaths(
       nested: true,
       path: basePath === "/" ? "/plugins" : `${basePath}/plugins`,
     },
+    {
+      nested: true,
+      path: basePath === "/" ? "/toolbox" : `${basePath}/toolbox`,
+    },
   ];
 }
 

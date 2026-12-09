@@ -1,9 +1,10 @@
-import { Boxes, ChevronRight } from "lucide-react";
+import { Boxes, ChevronRight, Wrench } from "lucide-react";
 import { Link } from "react-router";
 import type { PluginUserPageLink } from "@sentry/junior-plugin-api";
 
 import { Card } from "../../components/layout/Card";
 import { PageHeader } from "../../components/layout/PageHeader";
+import { NAV_PAGES } from "../../navPages";
 import {
   dashboardContainerClass,
   cn,
@@ -44,6 +45,28 @@ export function AdminPage(props: { pages: PluginUserPageLink[] }) {
           }
           title="Admin"
         />
+        <Link className="no-underline" to={NAV_PAGES.toolbox.to}>
+          <Card padding="md">
+            <div className="flex items-center gap-4">
+              <div className={cn(dashboardIconTileClass, "size-10")}>
+                <Wrench aria-hidden="true" size={17} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2 className="m-0 font-display text-base font-medium text-dashboard-text">
+                  {NAV_PAGES.toolbox.label}
+                </h2>
+                <p className="mt-1 mb-0 text-sm text-dashboard-text-muted">
+                  Connect GitHub, Sentry, plugins, and Remote MCP servers.
+                </p>
+              </div>
+              <ChevronRight
+                aria-hidden="true"
+                className="shrink-0 text-dashboard-text-muted"
+                size={16}
+              />
+            </div>
+          </Card>
+        </Link>
         <ServiceAccountsSection accountsQuery={serviceAccounts} />
         <ModelSubscriptionsSection />
         <CacheWarmingSection />

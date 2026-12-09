@@ -37,6 +37,8 @@ import {
   pluginRuntimeRegistrationsFromPluginSet,
   type JuniorPluginSet,
 } from "./plugins";
+import { hydrateToolboxFailOpen } from "@/toolbox/hydrate";
+import { createToolboxCallbackRoutes } from "@/api/toolbox/callbacks";
 import { GET as healthGET } from "@/handlers/health";
 import { GET as heartbeatGET } from "@/handlers/heartbeat";
 import { GET as retentionGET } from "@/handlers/retention";
@@ -689,6 +691,9 @@ async function mountApp({
             path: ACP_AUTHORIZATION_PATH,
           },
           ...(mcpEnabled ? [mcpConsentRoute] : []),
+          ...createToolboxCallbackRoutes(context, {
+            basePath: dashboard.basePath,
+          }),
         ]
       : [];
   validateDashboardRouteOwnership({
@@ -715,6 +720,14 @@ async function mountApp({
   app.onError((err, c) => {
     logException(err, "route.unhandled.exception");
     return c.text("Internal Server Error", 500);
+  });
+
+  // Toolbox env vars and Remote MCP servers that an Admin set apply to
+  // every route, such as plugin webhooks and OAuth callbacks, and to the
+  // sandbox egress credentials below. A store error keeps the deployment env.
+  app.use("*", async function toolboxHydration(_c, next) {
+    await hydrateToolboxFailOpen(context);
+    await next();
   });
 
   app.use("*", async function sandboxEgress(c, next) {

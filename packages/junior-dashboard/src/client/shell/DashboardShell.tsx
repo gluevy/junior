@@ -187,6 +187,11 @@ const AdminPage = lazy(() =>
     default: module.AdminPage,
   })),
 );
+const ToolboxPage = lazy(() =>
+  import("../pages/toolbox/ToolboxPage").then((module) => ({
+    default: module.ToolboxPage,
+  })),
+);
 
 const dashboardNoise = {
   backgroundImage:
@@ -854,6 +859,18 @@ function Shell() {
                   )
                 }
                 path="/admin"
+              />
+              <Route
+                element={
+                  loading ? (
+                    <LoadingView label="Loading Toolbox" />
+                  ) : loggedIn && data!.me.user.isAdmin ? (
+                    <ToolboxPage />
+                  ) : (
+                    <Navigate replace to="/" />
+                  )
+                }
+                path={NAV_PAGES.toolbox.to}
               />
               <Route element={<Navigate replace to="/" />} path="*" />
             </TracedRoutes>

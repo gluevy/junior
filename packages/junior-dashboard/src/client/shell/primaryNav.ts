@@ -9,6 +9,7 @@ const AUTH_PRIMARY_NAV_PREFIXES = [
   "/automations",
   "/memories",
   "/settings",
+  "/toolbox",
   "/plugins/",
 ] as const;
 

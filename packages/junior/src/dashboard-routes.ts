@@ -171,6 +171,15 @@ function normalizeDashboardPath(
   return stripTrailingSlashes(withSlash);
 }
 
+/** The path of one dashboard page, such as `toolbox`, under `basePath`. */
+export function dashboardPagePath(
+  basePath: string | undefined,
+  page: string,
+): string {
+  const base = normalizeDashboardPath(basePath, "/");
+  return base === "/" ? `/${page}` : `${base}/${page}`;
+}
+
 /** List every route path core forwards to the dashboard app and reserves from plugin routes. */
 function dashboardHostRoutePaths(
   dashboard: JuniorDashboardOptions,
@@ -207,6 +216,8 @@ function dashboardHostRoutePaths(
     `${pagePath("plugins")}/*`,
     pagePath("settings"),
     `${pagePath("settings")}/*`,
+    pagePath("toolbox"),
+    `${pagePath("toolbox")}/*`,
     `${pagePath("spaces")}/*`,
   ];
   const loginPath = basePath === "/" ? "/auth/login" : `${basePath}/auth/login`;
@@ -270,6 +281,8 @@ function dashboardHostRoutePaths(
     "/api/gateway-providers",
     "/api/model-subscriptions",
     "/api/model-subscriptions/*",
+    "/api/toolbox",
+    "/api/toolbox/*",
     "/api/workspaces",
     "/api/workspaces/*",
     "/api/config",

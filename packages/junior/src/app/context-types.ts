@@ -20,6 +20,7 @@ import type { SlackUserCache } from "@/chat/slack/user";
 import type { AppState } from "@/chat/state/adapter";
 import type { ClaimedTurn } from "@/core/turn/state";
 import type { JuniorSqlExecutor } from "@/db/db";
+import type { ToolboxRuntimeState } from "@/toolbox/runtime-state";
 
 /** Directories that a host keeps its app content in. */
 export interface JuniorAppPaths {
@@ -96,6 +97,8 @@ export interface AppContext {
    * reads the tools and active MCP catalogs that the step built. A step
    * attempt gets a new claim.
    */
+  /** What this app hydrated from the Toolbox. */
+  toolbox: ToolboxRuntimeState;
   stepToolPlans: WeakMap<
     ClaimedTurn,
     ToolPlan & {

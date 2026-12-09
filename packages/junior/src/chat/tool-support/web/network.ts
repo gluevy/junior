@@ -27,52 +27,72 @@ function isPrivateIpv4(ip: string): boolean {
   if (first === 172 && second >= 16 && second <= 31) return true;
   if (first === 192 && second === 168) return true;
   if (first === 0) return true;
+  // Carrier-grade NAT, 100.64.0.0/10.
+  if (first === 100 && second >= 64 && second <= 127) return true;
+  // Benchmarking, 198.18.0.0/15.
+  if (first === 198 && (second === 18 || second === 19)) return true;
+  // Multicast and reserved, 224.0.0.0/3, with broadcast.
+  if (first >= 224) return true;
   return false;
 }
 
-function parseMappedIpv4FromIpv6(mapped: string): string | undefined {
-  if (net.isIP(mapped) === 4) {
-    return mapped;
+/** Expand an IPv6 address to its eight 16-bit groups, or `undefined`. */
+function ipv6Groups(ip: string): number[] | undefined {
+  let address = ip.toLowerCase().split("%")[0] ?? "";
+  // A trailing dotted IPv4 part fills the last two groups.
+  const dotted = address.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/);
+  if (dotted) {
+    const octets = (dotted[2] ?? "").split(".").map(Number);
+    if (octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+      return undefined;
+    }
+    const [a = 0, b = 0, c = 0, d = 0] = octets;
+    address = `${dotted[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
   }
+  const halves = address.split("::");
+  if (halves.length > 2) return undefined;
+  const parse = (part: string | undefined) =>
+    part ? part.split(":").map((group) => Number.parseInt(group, 16)) : [];
+  const head = parse(halves[0]);
+  const tail = parse(halves[1]);
+  const fill = 8 - head.length - tail.length;
+  if (halves.length === 1 ? fill !== 0 : fill < 1) return undefined;
+  const groups = [
+    ...head,
+    ...Array<number>(Math.max(fill, 0)).fill(0),
+    ...tail,
+  ];
+  return groups.every((group) => Number.isInteger(group) && group <= 0xffff)
+    ? groups
+    : undefined;
+}
 
-  const hexMatch = mapped.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
-  const [, highHex, lowHex] = hexMatch ?? [];
-  if (!highHex || !lowHex) {
-    return undefined;
-  }
-
-  const high = Number.parseInt(highHex, 16);
-  const low = Number.parseInt(lowHex, 16);
-  return `${(high >> 8) & 0xff}.${high & 0xff}.${(low >> 8) & 0xff}.${low & 0xff}`;
+function ipv4FromGroups(high: number, low: number): string {
+  return `${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`;
 }
 
 function isPrivateIpv6(ip: string): boolean {
-  const normalized = ip.toLowerCase();
-  if (
-    normalized === "::1" ||
-    normalized.startsWith("fc") ||
-    normalized.startsWith("fd")
-  ) {
+  const groups = ipv6Groups(ip);
+  if (!groups) return true;
+  const [g0 = 0, g1 = 0, g2 = 0, g3 = 0, g4 = 0, g5 = 0, g6 = 0, g7 = 0] =
+    groups;
+  const zeroPrefix = g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0;
+  // Unspecified `::` and loopback `::1`.
+  if (zeroPrefix && g5 === 0 && g6 === 0 && (g7 === 0 || g7 === 1)) {
     return true;
   }
-
-  // Link-local unicast is fe80::/10, not only fe80::/16.
-  if (normalized.startsWith("fe")) {
-    const third = normalized[2];
-    if (third === "8" || third === "9" || third === "a" || third === "b") {
-      return true;
-    }
+  // Unique local fc00::/7, link-local fe80::/10, and multicast ff00::/8.
+  if ((g0 & 0xfe00) === 0xfc00) return true;
+  if ((g0 & 0xffc0) === 0xfe80) return true;
+  if ((g0 & 0xff00) === 0xff00) return true;
+  // IPv4-mapped ::ffff:0:0/96 and IPv4-compatible ::/96 embed an IPv4.
+  if (zeroPrefix && (g5 === 0xffff || g5 === 0)) {
+    return isPrivateIpv4(ipv4FromGroups(g6, g7));
   }
-
-  // IPv4-mapped IPv6 loopback/private ranges must be treated as private.
-  if (normalized.startsWith("::ffff:")) {
-    const mapped = normalized.slice("::ffff:".length);
-    const mappedIpv4 = parseMappedIpv4FromIpv6(mapped);
-    if (mappedIpv4 && isPrivateIpv4(mappedIpv4)) {
-      return true;
-    }
-  }
-
+  // NAT64 64:ff9b::/96 can reach any IPv4 address, private ones too.
+  if (g0 === 0x64 && g1 === 0xff9b) return true;
+  // 6to4 2002::/16 tunnels to the IPv4 address in the next two groups.
+  if (g0 === 0x2002) return true;
   return false;
 }
 

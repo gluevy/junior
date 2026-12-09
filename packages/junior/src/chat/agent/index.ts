@@ -13,6 +13,7 @@ import { Agent, type AgentEvent } from "@earendil-works/pi-agent-core";
 import type { FileUpload } from "chat";
 import { recordAgentsInstructionsUpdated } from "@/conversations/agents-instructions-events";
 import type { AppContext } from "@/app/context-types";
+import { hydrateToolboxFailOpen } from "@/toolbox/hydrate";
 import {
   extractGenAiUsageAttributes,
   logException,
@@ -254,6 +255,9 @@ export async function executeAgentRun(
   if (!run.destination) {
     throw new TypeError("Assistant reply generation requires a destination");
   }
+  // A queued run can start on a cold instance. Plugin credentials and Remote
+  // MCP servers set in the Toolbox must apply before tools are built.
+  await hydrateToolboxFailOpen(app);
   // A child reads the visibility of its root.
   const conversation = await app.stores.conversations.get({
     conversationId: run.conversationId,
