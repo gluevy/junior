@@ -1,11 +1,11 @@
 import { useState } from "react";
 import type { ToolboxOverview } from "@sentry/junior/api/schema";
 
+import { getDashboardAgentName } from "../../agentName";
 import { CopyButton } from "../../components/CopyButton";
 import { InlineError } from "../../components/InlineError";
 import { OutboundLink } from "../../components/OutboundLink";
 import { StatusChip } from "../../components/StatusChip";
-import { AnchorHeading } from "../../components/layout/AnchorHeading";
 import { Card } from "../../components/layout/Card";
 import { Button, buttonVariants } from "../../components/ui/button";
 import {
@@ -20,7 +20,6 @@ import {
   DisclosureTrigger,
   SourceChip,
   ToolboxTag,
-  toolboxHeadingClass,
   toolboxInsetClass,
   toolboxRowClass,
 } from "./toolboxParts";
@@ -52,35 +51,31 @@ function forOrg(url: string, orgSlug: string): string {
     : url;
 }
 
-/**
- * Connect Sentry in two steps: first one-click Sentry MCP OAuth so Junior can
- * read errors and traces right away, then optional inbound webhooks and tokens
- * with direct Sentry deep links for the full proactive alert flow.
- */
-export function SentryToolboxSection(props: { sentry: SentryStatus }) {
+/** How far Sentry setup got, and where older credentials come from. */
+export function SentryStatusChips(props: { sentry: SentryStatus }) {
   const { sentry } = props;
   const chip = STATUS_CHIP[sentry.status];
-  const [orgSlug, setOrgSlug] = useState(sentry.orgSlug ?? "");
   const legacySource =
     sentry.status !== "not_configured" && !sentry.mcpOAuth.connected;
   return (
-    <Card as="section" padding="md">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <AnchorHeading
-          anchor="sentry"
-          className={toolboxHeadingClass}
-          title="Sentry"
-        />
-        <div className="flex items-center gap-3">
-          {legacySource ? <SourceChip source={sentry.source} /> : null}
-          <StatusChip tone={chip.tone}>{chip.label}</StatusChip>
-        </div>
-      </div>
-      <p className="mt-1 mb-4 text-sm text-dashboard-text-muted">
-        Start with Sentry MCP so Junior can inspect errors, traces, and Seer
-        analysis in one click, then add an internal integration for proactive
-        issue and metric-alert webhooks.
-      </p>
+    <>
+      {legacySource ? <SourceChip source={sentry.source} /> : null}
+      <StatusChip tone={chip.tone}>{chip.label}</StatusChip>
+    </>
+  );
+}
+
+/**
+ * Connect Sentry in two steps: first one-click Sentry MCP OAuth so the agent
+ * can read errors and traces right away, then optional inbound webhooks and
+ * tokens with direct Sentry deep links for the full proactive alert flow.
+ */
+export function SentryToolboxSection(props: { sentry: SentryStatus }) {
+  const { sentry } = props;
+  const [orgSlug, setOrgSlug] = useState(sentry.orgSlug ?? "");
+  const agentName = getDashboardAgentName();
+  return (
+    <Card padding="md">
       <div className="grid gap-5">
         <div className="grid gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -95,14 +90,14 @@ export function SentryToolboxSection(props: { sentry: SentryStatus }) {
           <div className="grid gap-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="m-0 text-sm font-semibold text-dashboard-text">
-                2. Full Junior flow (inbound alerts &amp; CLI tokens)
+                2. Full {agentName} flow (inbound alerts &amp; CLI tokens)
               </h3>
               <ToolboxTag>Optional</ToolboxTag>
             </div>
             <p className="m-0 text-xs text-dashboard-text-muted">
               Create a Sentry internal integration to let Sentry push new issues
-              and metric alerts into Junior automatically, or add an OAuth app
-              for per-user Sentry sign-in.
+              and metric alerts into {agentName} automatically, or add an OAuth
+              app for per-user Sentry sign-in.
             </p>
           </div>
           {sentry.orgSlug ? (
@@ -122,6 +117,9 @@ export function SentryToolboxSection(props: { sentry: SentryStatus }) {
             canDisconnect={sentry.hasToolboxOverrides}
             onOrgSlugChange={setOrgSlug}
             orgSlug={orgSlug}
+            // Connecting Sentry MCP comes first, so it holds the one
+            // primary action until it is done.
+            primary={sentry.mcpOAuth.connected}
           />
         </div>
       </div>
@@ -137,6 +135,7 @@ function SentryMcpPanel(props: { mcpOAuth: SentryMcpOAuth }) {
   // The browser leaves for Sentry on success, so keep the button busy.
   const busy = start.isPending || start.isSuccess || disconnect.isPending;
   const error = start.error ?? disconnect.error;
+  const sharedNote = `${getDashboardAgentName()} uses this connection for the whole team.`;
   const connectedBy = [
     mcpOAuth.connectedBy ? `by ${mcpOAuth.connectedBy}` : undefined,
     mcpOAuth.connectedAtMs === undefined
@@ -148,21 +147,13 @@ function SentryMcpPanel(props: { mcpOAuth: SentryMcpOAuth }) {
   return (
     <div className={toolboxRowClass}>
       {mcpOAuth.connected ? (
-        <div className="grid gap-1">
-          <span className="flex flex-wrap items-center gap-2">
-            <StatusChip tone="success">Connected</StatusChip>
-            <ToolboxTag>Sentry MCP</ToolboxTag>
-          </span>
-          {connectedBy ? (
-            <span className="text-xs text-dashboard-text-muted">
-              Connected {connectedBy}
-            </span>
-          ) : null}
-        </div>
+        // The section's status chip already says Connected.
+        <p className="m-0 text-sm text-dashboard-text-muted">
+          {connectedBy ? `Connected ${connectedBy}. ${sharedNote}` : sharedNote}
+        </p>
       ) : (
         <p className="m-0 text-sm text-dashboard-text-muted">
-          Sign in to Sentry once. The agent uses this connection for the whole
-          team.
+          Sign in to Sentry once. {sharedNote}
         </p>
       )}
       {error ? (
@@ -293,6 +284,8 @@ function SentryCredentialsForm(props: {
   canDisconnect: boolean;
   onOrgSlugChange(value: string): void;
   orgSlug: string;
+  /** Show Save as the view's primary action. */
+  primary: boolean;
 }) {
   const [readToken, setReadToken] = useState("");
   const [webhookSecret, setWebhookSecret] = useState("");
@@ -375,7 +368,11 @@ function SentryCredentialsForm(props: {
         </InlineError>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        <Button disabled={configure.isPending} type="submit">
+        <Button
+          disabled={configure.isPending}
+          type="submit"
+          variant={props.primary ? "default" : "outline"}
+        >
           {configure.isPending ? "Verifying…" : "Save and verify"}
         </Button>
         {props.canDisconnect ? (

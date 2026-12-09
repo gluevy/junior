@@ -143,7 +143,7 @@ function toolboxOAuthProvider(
   const base = createMcpServiceAccountClientProvider(app, provider, hydrated);
   const notConnected = () =>
     new McpToolError(
-      `${displayName} is not connected anymore. An admin must reconnect it in the Toolbox.`,
+      `${displayName} is not connected anymore. An admin must reconnect it in Admin.`,
     );
   const stored = () => getMcpServiceAccountCredentials(app, provider);
   // Read first, then check. The store never returns to an older grant, so a

@@ -1,16 +1,31 @@
-import { Boxes, ChevronRight, Wrench } from "lucide-react";
-import { Link } from "react-router";
+import type { ReactNode } from "react";
+import type { ToolboxOverview } from "@sentry/junior/api/schema";
 import type { PluginUserPageLink } from "@sentry/junior-plugin-api";
 
-import { Card } from "../../components/layout/Card";
-import { PageHeader } from "../../components/layout/PageHeader";
+import { getDashboardAgentName } from "../../agentName";
+import { InlineError } from "../../components/InlineError";
 import { NAV_PAGES } from "../../navPages";
 import {
-  dashboardContainerClass,
-  cn,
-  dashboardIconTileClass,
-} from "../../styles";
-import { pluginUserPagePath } from "../user/pluginUserPageRoutes";
+  GitHubStatusChips,
+  GitHubToolboxSection,
+} from "../toolbox/GitHubToolboxSection";
+import { McpPresetsSection } from "../toolbox/McpPresetsSection";
+import { PluginsToolboxSection } from "../toolbox/PluginsToolboxSection";
+import {
+  SentryStatusChips,
+  SentryToolboxSection,
+} from "../toolbox/SentryToolboxSection";
+import {
+  toolboxErrorMessage,
+  useToolboxOverview,
+} from "../toolbox/toolboxQueries";
+import {
+  GitHubConnectedNotice,
+  McpConnectedNotice,
+} from "./AdminConnectedNotices";
+import { AdminPageLayout, AdminSection } from "./AdminPageLayout";
+import { AdminPluginPages } from "./AdminPluginPages";
+import { AdminSetupChecklist } from "./AdminSetupChecklist";
 import { CacheWarmingSection } from "./CacheWarmingSection";
 import { GatewayProvidersSection } from "./GatewayProvidersSection";
 import { ModelSubscriptionsSection } from "./ModelSubscriptionsSection";
@@ -20,101 +35,116 @@ import {
 } from "./ServiceAccountsSection";
 
 /**
- * Show service accounts, cache warming, enabled providers, and admin-only
- * plugin pages to a Junior admin.
+ * Set up the deployment as a Junior admin, on one page whose pane lists its
+ * sections: setup left, GitHub, Sentry, Remote MCP, plugins, and models.
  *
  * The server hides admin pages and service accounts from other viewers and
  * refuses their requests, so this page only arranges them.
  */
 export function AdminPage(props: { pages: PluginUserPageLink[] }) {
+  const agentName = getDashboardAgentName();
   const adminPages = props.pages.filter((page) => page.navigation === "admin");
   const serviceAccounts = useServiceAccounts();
-  const nothingToSet =
-    adminPages.length === 0 &&
-    serviceAccounts.data?.serviceAccounts.length === 0;
+  const overview = useToolboxOverview();
+  // Each Toolbox section waits on the one overview read.
+  const withOverview = (render: (data: ToolboxOverview) => ReactNode) =>
+    overview.data ? (
+      render(overview.data)
+    ) : overview.isError ? (
+      <InlineError>
+        {toolboxErrorMessage(overview.error, "Could not load this section.")}
+      </InlineError>
+    ) : (
+      <p className="m-0 text-sm text-dashboard-text-muted">Loading…</p>
+    );
+  const sentryConnectionId = overview.data?.sentry.mcpOAuth.connectionId;
+
   return (
-    <div className={`${dashboardContainerClass} px-4 py-8 md:px-8`}>
-      <section className="mx-auto grid w-full max-w-3xl gap-6">
-        <PageHeader
-          description={
-            <>
-              Setup that only admins can see. Change who is an admin with{" "}
-              <code>junior admin grant &lt;email&gt;</code> and{" "}
-              <code>junior admin revoke &lt;email&gt;</code>.
-            </>
-          }
-          title="Admin"
-        />
-        <Link className="no-underline" to={NAV_PAGES.toolbox.to}>
-          <Card padding="md">
-            <div className="flex items-center gap-4">
-              <div className={cn(dashboardIconTileClass, "size-10")}>
-                <Wrench aria-hidden="true" size={17} />
-              </div>
-              <div className="min-w-0 flex-1">
-                <h2 className="m-0 font-display text-base font-medium text-dashboard-text">
-                  {NAV_PAGES.toolbox.label}
-                </h2>
-                <p className="mt-1 mb-0 text-sm text-dashboard-text-muted">
-                  Connect GitHub, Sentry, plugins, and Remote MCP servers.
-                </p>
-              </div>
-              <ChevronRight
-                aria-hidden="true"
-                className="shrink-0 text-dashboard-text-muted"
-                size={16}
-              />
-            </div>
-          </Card>
-        </Link>
+    <AdminPageLayout
+      description={
+        <>
+          Setup that only admins can see. Change who is an admin with{" "}
+          <code>junior admin grant &lt;email&gt;</code> and{" "}
+          <code>junior admin revoke &lt;email&gt;</code>.
+        </>
+      }
+    >
+      <AdminSection
+        page={NAV_PAGES.adminSetup}
+        description={`What is left before ${agentName} can work for your team. Each step links to its section.`}
+      >
+        {withOverview((data) => (
+          <AdminSetupChecklist steps={data.onboardingSteps} />
+        ))}
+      </AdminSection>
+      <AdminSection
+        page={NAV_PAGES.adminGithub}
+        aside={
+          overview.data ? (
+            <GitHubStatusChips github={overview.data.github} />
+          ) : null
+        }
+        description={`A GitHub App lets ${agentName} read code, open pull requests, and work in Workspaces for the repositories you pick.`}
+      >
+        <GitHubConnectedNotice />
+        {withOverview((data) => (
+          <GitHubToolboxSection github={data.github} />
+        ))}
+      </AdminSection>
+      <AdminSection
+        page={NAV_PAGES.adminSentry}
+        aside={
+          overview.data ? (
+            <SentryStatusChips sentry={overview.data.sentry} />
+          ) : null
+        }
+        description={`Connect Sentry MCP so ${agentName} can inspect errors, traces, and Seer analysis, then add an internal integration for proactive alerts.`}
+      >
+        {withOverview((data) => (
+          <>
+            <McpConnectedNotice
+              section="sentry"
+              sentryConnectionId={sentryConnectionId}
+            />
+            <SentryToolboxSection sentry={data.sentry} />
+          </>
+        ))}
+      </AdminSection>
+      <AdminSection
+        page={NAV_PAGES.adminRemoteMcp}
+        description={`Give ${agentName} tools from any Remote MCP server, from the catalog or by URL.`}
+      >
+        {withOverview((data) => (
+          <>
+            <McpConnectedNotice
+              section="remote-mcp"
+              sentryConnectionId={sentryConnectionId}
+            />
+            <McpPresetsSection
+              connections={data.mcpConnections}
+              presets={data.presets}
+            />
+          </>
+        ))}
+      </AdminSection>
+      <AdminSection
+        page={NAV_PAGES.adminPlugins}
+        description="Credentials, shared accounts, and setup pages of installed plugins."
+      >
+        {withOverview((data) => (
+          <PluginsToolboxSection plugins={data.plugins} />
+        ))}
         <ServiceAccountsSection accountsQuery={serviceAccounts} />
+        <AdminPluginPages pages={adminPages} />
+      </AdminSection>
+      <AdminSection
+        page={NAV_PAGES.adminModels}
+        description={`The models ${agentName} runs on, the providers AI Gateway may use, and cache warming.`}
+      >
         <ModelSubscriptionsSection />
-        <CacheWarmingSection />
         <GatewayProvidersSection />
-        {nothingToSet ? (
-          <Card padding="md">
-            <div className="flex items-center gap-4">
-              <div className={cn(dashboardIconTileClass, "size-10")}>
-                <Boxes aria-hidden="true" size={17} />
-              </div>
-              <p className="m-0 text-sm text-dashboard-text-muted">
-                No plugin has admin setup.
-              </p>
-            </div>
-          </Card>
-        ) : adminPages.length === 0 ? null : (
-          <div className="grid gap-3">
-            {adminPages.map((page) => (
-              <Link
-                className="no-underline"
-                key={`${page.pluginName}:${page.id}`}
-                to={pluginUserPagePath(page.pluginName, page.id)}
-              >
-                <Card padding="md">
-                  <div className="flex items-center gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="font-sans font-medium text-xs text-dashboard-text-muted">
-                        {page.pluginDisplayName}
-                      </div>
-                      <h2 className="mt-1 mb-0 font-display text-base font-medium text-dashboard-text">
-                        {page.label}
-                      </h2>
-                      <p className="mt-1 mb-0 text-sm text-dashboard-text-muted">
-                        {page.description}
-                      </p>
-                    </div>
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="shrink-0 text-dashboard-text-muted"
-                      size={16}
-                    />
-                  </div>
-                </Card>
-              </Link>
-            ))}
-          </div>
-        )}
-      </section>
-    </div>
+        <CacheWarmingSection />
+      </AdminSection>
+    </AdminPageLayout>
   );
 }

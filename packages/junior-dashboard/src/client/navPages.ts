@@ -27,12 +27,17 @@ export type NavPage = {
   to: string;
 };
 
+const ADMIN = "/admin";
 const AUTOMATIONS = "/automations";
 const MEMORIES = pluginUserPagePath("memory", "memories");
 const SETTINGS = "/settings";
 const SYSTEM = "/system";
 
-function section(root: string, anchor: string, label: string): NavPage {
+function section(
+  root: string,
+  anchor: string,
+  label: string,
+): NavPage & { anchor: string } {
   return { anchor, area: root, label, to: `${root}#${anchor}` };
 }
 
@@ -89,8 +94,13 @@ export const NAV_PAGES = {
     to: `${SYSTEM}/workspaces`,
   },
   plugins: { area: SYSTEM, label: "Plugins", to: systemPluginsPath },
-  admin: { access: "admin", label: "Admin", to: "/admin" },
-  toolbox: { access: "admin", label: "Toolbox", to: "/toolbox" },
+  admin: { access: "admin", label: "Admin", to: ADMIN },
+  adminSetup: section(ADMIN, "setup", "Setup"),
+  adminGithub: section(ADMIN, "github", "GitHub"),
+  adminSentry: section(ADMIN, "sentry", "Sentry"),
+  adminRemoteMcp: section(ADMIN, "remote-mcp", "Remote MCP"),
+  adminPlugins: section(ADMIN, "plugins", "Plugins"),
+  adminModels: section(ADMIN, "models", "Models & runtime"),
   settings: { access: "account", label: "Settings", to: SETTINGS },
   settingsGeneral: section(SETTINGS, "general", "General"),
   settingsInterface: section(SETTINGS, "interface", "Interface"),

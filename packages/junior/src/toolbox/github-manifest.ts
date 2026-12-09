@@ -282,7 +282,7 @@ export async function startGitHubAppInstall(
   const meta = await readToolboxGitHubApp(app);
   if (!meta || meta.appId !== credentials.appId) {
     throw new ToolboxSetupError(
-      "The GitHub App was not created in the Toolbox. Install it from GitHub.",
+      "The GitHub App was not created in Admin. Install it from GitHub.",
       409,
     );
   }
@@ -380,7 +380,7 @@ async function checkInstallState(
     const current = app.config.pluginEnv["GITHUB_INSTALLATION_ID"]?.trim();
     if (current && current !== input.installationId) {
       throw new ToolboxSetupError(
-        "GitHub did not confirm that this install started in the Toolbox. Install the App again from the Toolbox.",
+        "GitHub did not confirm that this install started in Admin. Install the App again from Admin.",
         403,
       );
     }
@@ -393,7 +393,7 @@ async function checkInstallState(
   );
   if (!stored.success || stored.data.state !== input.state) {
     throw new ToolboxSetupError(
-      "GitHub App installation expired or is invalid. Install the App again from the Toolbox.",
+      "GitHub App installation expired or is invalid. Install the App again from Admin.",
     );
   }
   if (!sameEmail(stored.data.startedBy, input.viewerEmail)) {
@@ -404,7 +404,7 @@ async function checkInstallState(
   }
   if (stored.data.appId !== input.appId) {
     throw new ToolboxSetupError(
-      "The GitHub App changed since this install started. Install it again from the Toolbox.",
+      "The GitHub App changed since this install started. Install it again from Admin.",
       409,
     );
   }

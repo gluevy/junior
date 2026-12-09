@@ -4,13 +4,12 @@ import type { ToolboxOverview } from "@sentry/junior/api/schema";
 import { InlineError } from "../../components/InlineError";
 import { OutboundLink } from "../../components/OutboundLink";
 import { StatusChip } from "../../components/StatusChip";
-import { AnchorHeading } from "../../components/layout/AnchorHeading";
 import { Card } from "../../components/layout/Card";
 import { Button } from "../../components/ui/button";
 import { Field, FieldLabel } from "../../components/ui/field";
 import { Input } from "../../components/ui/input";
 import { GitHubRepositoryPicker } from "./GitHubRepositoryPicker";
-import { DetailLine, SourceChip, toolboxHeadingClass } from "./toolboxParts";
+import { DetailLine, SourceChip } from "./toolboxParts";
 import {
   toolboxErrorMessage,
   useDisconnectToolboxProvider,
@@ -40,32 +39,28 @@ const STATUS_CHIP = {
   not_configured: { label: "Not connected", tone: "neutral" },
 } as const;
 
+/** Where the GitHub App comes from and how far its setup got. */
+export function GitHubStatusChips(props: { github: GitHubStatus }) {
+  const { github } = props;
+  const chip = STATUS_CHIP[github.status];
+  return (
+    <>
+      {github.status === "not_configured" ? null : (
+        <SourceChip source={github.source} />
+      )}
+      <StatusChip tone={chip.tone}>{chip.label}</StatusChip>
+    </>
+  );
+}
+
 /**
  * Create the deployment's GitHub App in one click, install it on an org, and
  * turn the org's repositories into Workspaces.
  */
 export function GitHubToolboxSection(props: { github: GitHubStatus }) {
   const { github } = props;
-  const chip = STATUS_CHIP[github.status];
   return (
-    <Card as="section" padding="md">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <AnchorHeading
-          anchor="github"
-          className={toolboxHeadingClass}
-          title="GitHub"
-        />
-        <div className="flex items-center gap-3">
-          {github.status === "not_configured" ? null : (
-            <SourceChip source={github.source} />
-          )}
-          <StatusChip tone={chip.tone}>{chip.label}</StatusChip>
-        </div>
-      </div>
-      <p className="mt-1 mb-4 text-sm text-dashboard-text-muted">
-        A GitHub App lets the agent read code, open pull requests, and work in
-        Workspaces for the repositories you pick.
-      </p>
+    <Card padding="md">
       {github.status === "not_configured" ? (
         <CreateGitHubAppForm />
       ) : (

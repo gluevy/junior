@@ -552,7 +552,7 @@ describe("Toolbox OAuth providers at runtime", () => {
 
     await disconnectToolboxMcpOAuth(app, "docs");
     await expect(auth?.tokens()).rejects.toThrow(
-      "Docs is not connected anymore. An admin must reconnect it in the Toolbox.",
+      "Docs is not connected anymore. An admin must reconnect it in Admin.",
     );
     await expect(
       auth?.saveTokens({ access_token: "refreshed", token_type: "Bearer" }),
@@ -838,13 +838,35 @@ describe("Toolbox MCP OAuth callback", () => {
     expect(await response.text()).toContain("Only admins can do this.");
   });
 
-  it("redirects to the Toolbox when the sign-in finishes", async () => {
+  it("redirects to the Admin Remote MCP section when the sign-in finishes", async () => {
     useServiceAccountMcpServer();
     const { state } = await startDocs();
     const response = await route()(callback(state).toString());
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe(
-      "/toolbox?mcp=connected&id=docs",
+      "/admin?mcp=connected&id=docs#remote-mcp",
+    );
+  });
+
+  it("redirects a Sentry MCP sign-in to the Admin Sentry section", async () => {
+    useServiceAccountMcpServer();
+    const app = testApp();
+    await saveToolboxMcpConnection(app, {
+      ...DOCS,
+      id: SENTRY_MCP_PRESET_KEY,
+      presetKey: SENTRY_MCP_PRESET_KEY,
+    });
+    const { authorizationUrl } = await startToolboxMcpOAuth(app, {
+      id: SENTRY_MCP_PRESET_KEY,
+      origin: TOOLBOX_ORIGIN,
+      startedBy: TOOLBOX_ADMIN.email,
+    });
+    const response = await route()(
+      callback(stateOf(authorizationUrl)).toString(),
+    );
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe(
+      `/admin?mcp=connected&id=${SENTRY_MCP_PRESET_KEY}#sentry`,
     );
   });
 

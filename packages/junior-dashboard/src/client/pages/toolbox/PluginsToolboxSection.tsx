@@ -3,7 +3,6 @@ import type { ToolboxPlugin } from "@sentry/junior/api/schema";
 
 import { InlineError } from "../../components/InlineError";
 import { StatusChip } from "../../components/StatusChip";
-import { AnchorHeading } from "../../components/layout/AnchorHeading";
 import { Card } from "../../components/layout/Card";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -30,12 +29,8 @@ const STATUS_CHIP = {
 /** List installed plugins and let an admin set the env vars each declares. */
 export function PluginsToolboxSection(props: { plugins: ToolboxPlugin[] }) {
   return (
-    <Card as="section" padding="md">
-      <AnchorHeading
-        anchor="plugins"
-        className={toolboxHeadingClass}
-        title="Plugins"
-      />
+    <Card padding="md">
+      <h3 className={toolboxHeadingClass}>Credentials</h3>
       <p className="mt-1 mb-4 text-sm text-dashboard-text-muted">
         A value set here overrides the deployment env. Clear it to fall back.
       </p>

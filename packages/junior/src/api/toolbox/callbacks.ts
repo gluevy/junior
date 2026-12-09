@@ -19,6 +19,7 @@ import {
 } from "@/toolbox/github-manifest";
 import {
   completeToolboxMcpOAuth,
+  SENTRY_MCP_PRESET_KEY,
   TOOLBOX_MCP_OAUTH_CALLBACK_PATH,
 } from "@/toolbox/mcp-oauth";
 import { ToolboxSetupError } from "@/toolbox/store";
@@ -47,11 +48,12 @@ const installCallbackSchema = z.object({
 
 interface CallbackPage {
   botName: string;
-  toolboxPath: string;
+  /** The dashboard's Admin page, where Toolbox setup lives. */
+  adminPath: string;
 }
 
 function page(
-  { botName, toolboxPath }: CallbackPage,
+  { botName, adminPath }: CallbackPage,
   title: string,
   message: string,
   status = 400,
@@ -59,7 +61,7 @@ function page(
   return htmlCallbackResponse(escapeHtml(title), escapeHtml(message), status, {
     botName,
     // oxlint-disable-next-line junior/no-hand-built-prompt-tags -- HTML page markup, not a prompt tag.
-    footerMessage: `<a href="${escapeHtml(toolboxPath)}">Return to the Toolbox</a> and start again.`,
+    footerMessage: `<a href="${escapeHtml(adminPath)}">Return to Admin</a> and start again.`,
   });
 }
 
@@ -100,7 +102,8 @@ async function adminCallback(
 
 /**
  * Create the Admin-only browser callbacks of the Toolbox. `basePath` is
- * the dashboard's, so setup returns to its Toolbox page.
+ * the dashboard's, so setup returns to the section of its Admin page that
+ * started it.
  */
 export function createToolboxCallbackRoutes(
   app: ToolboxApp,
@@ -108,7 +111,7 @@ export function createToolboxCallbackRoutes(
 ): AuthenticatedRoute[] {
   const target: CallbackPage = {
     botName: app.config.bot.name,
-    toolboxPath: dashboardPagePath(options.basePath, "toolbox"),
+    adminPath: dashboardPagePath(options.basePath, "admin"),
   };
   const manifestFailure = {
     title: "GitHub App setup failed",
@@ -131,7 +134,7 @@ export function createToolboxCallbackRoutes(
           const input = manifestCallbackSchema.safeParse(query(request));
           if (!input.success) {
             throw new ToolboxSetupError(
-              "GitHub did not return a setup code. Start again from the Toolbox.",
+              "GitHub did not return a setup code. Start again from Admin.",
             );
           }
           const result = await completeGitHubAppManifest(app, {
@@ -153,7 +156,7 @@ export function createToolboxCallbackRoutes(
           const input = installCallbackSchema.safeParse(query(request));
           if (!input.success) {
             throw new ToolboxSetupError(
-              "GitHub did not return an installation id. Install the App again from the Toolbox.",
+              "GitHub did not return an installation id. Install the App again from Admin.",
             );
           }
           const result = await completeGitHubAppInstallation(app, {
@@ -164,7 +167,7 @@ export function createToolboxCallbackRoutes(
           logInfo("dashboard.toolbox.github_app_installed", {
             "app.toolbox.github_account": result.accountLogin ?? "",
           });
-          return redirect(`${target.toolboxPath}?github=connected`);
+          return redirect(`${target.adminPath}?github=connected#github`);
         }),
     },
     {
@@ -179,8 +182,13 @@ export function createToolboxCallbackRoutes(
           logInfo("dashboard.toolbox.mcp_oauth_connected", {
             "app.toolbox.mcp_connection_id": result.connectionId,
           });
+          // Sentry's hosted server is set up in the Sentry section.
+          const section =
+            result.presetKey === SENTRY_MCP_PRESET_KEY
+              ? "sentry"
+              : "remote-mcp";
           return redirect(
-            `${target.toolboxPath}?mcp=connected&id=${encodeURIComponent(result.connectionId)}`,
+            `${target.adminPath}?mcp=connected&id=${encodeURIComponent(result.connectionId)}#${section}`,
           );
         }),
     },

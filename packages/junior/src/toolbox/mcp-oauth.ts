@@ -314,11 +314,11 @@ export async function startSentryMcpOAuth(
 export async function completeToolboxMcpOAuth(
   app: ToolboxApp,
   input: { callback: URLSearchParams; viewerEmail: string },
-): Promise<{ connectionId: string; title: string }> {
+): Promise<{ connectionId: string; presetKey?: string; title: string }> {
   const state = input.callback.get("state")?.trim();
   if (!state || state.length > 256) {
     throw new ToolboxSetupError(
-      "The sign-in did not return a state. Start it again from the Toolbox.",
+      "The sign-in did not return a state. Start it again from Admin.",
     );
   }
   const stored = oauthStateSchema.safeParse(
@@ -326,7 +326,7 @@ export async function completeToolboxMcpOAuth(
   );
   if (!stored.success) {
     throw new ToolboxSetupError(
-      "This sign-in expired or did not start here. Start it again from the Toolbox.",
+      "This sign-in expired or did not start here. Start it again from Admin.",
     );
   }
   const pending = stored.data;
@@ -341,7 +341,7 @@ export async function completeToolboxMcpOAuth(
   const connection = await findConnection(app, pending.connectionId);
   if (connection.url !== pending.url) {
     throw new ToolboxSetupError(
-      `${connection.title} changed during the sign-in. Start it again from the Toolbox.`,
+      `${connection.title} changed during the sign-in. Start it again from Admin.`,
       409,
     );
   }
@@ -362,7 +362,7 @@ export async function completeToolboxMcpOAuth(
       "exception.message": errorMessage(error),
     });
     throw new ToolboxSetupError(
-      `${connection.title} did not issue tokens. Start the sign-in again from the Toolbox.`,
+      `${connection.title} did not issue tokens. Start the sign-in again from Admin.`,
       502,
     );
   }
@@ -382,7 +382,7 @@ export async function completeToolboxMcpOAuth(
       ).find((entry) => entry.id === connection.id);
       if (current?.authMode !== "oauth" || current.url !== connection.url) {
         throw new ToolboxSetupError(
-          `${connection.title} changed during the sign-in. Start it again from the Toolbox.`,
+          `${connection.title} changed during the sign-in. Start it again from Admin.`,
           409,
         );
       }
@@ -392,7 +392,11 @@ export async function completeToolboxMcpOAuth(
     await deleteMcpServiceAccountCredentials(app, signInProvider);
   }
   await hydrateToolbox(app, { force: true });
-  return { connectionId: connection.id, title: connection.title };
+  return {
+    connectionId: connection.id,
+    presetKey: connection.presetKey,
+    title: connection.title,
+  };
 }
 
 /**

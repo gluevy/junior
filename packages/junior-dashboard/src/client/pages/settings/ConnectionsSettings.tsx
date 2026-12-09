@@ -99,8 +99,8 @@ export function ConnectionsSettings() {
       anchor="identities"
       description={
         <>
-          Connect an account so {getDashboardAgentName()} can act as you in
-          conversations you start here.
+          Your own accounts. Connect one so {getDashboardAgentName()} can act as
+          you in conversations you start here. Only you use them.
         </>
       }
       title="Identities"

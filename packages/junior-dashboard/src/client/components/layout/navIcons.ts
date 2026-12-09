@@ -11,7 +11,6 @@ import {
   Settings,
   ShieldCheck,
   UserRound,
-  Wrench,
   Zap,
   type LucideIcon,
 } from "lucide-react";
@@ -30,7 +29,6 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   settings: Settings,
   snoozed: Clock3,
   system: Gauge,
-  toolbox: Wrench,
 };
 
 /** Return the icon for a nav item key. */

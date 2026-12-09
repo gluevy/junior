@@ -15,8 +15,8 @@ function sectionItems(root: string) {
 
 /**
  * Name the area outside the tabs that a path is in, with the pages its pane
- * lists: Settings lists the sections of its one page; System and Memories
- * list their pages, and the Memories Overview its sections; plugin
+ * lists: Settings and Admin list the sections of their one page; System and
+ * Memories list their pages, and the Memories Overview its sections; plugin
  * pages list each other. Any other page lists every area, so the pane is
  * never empty. Tab paths have no area.
  */
@@ -27,6 +27,7 @@ export function areaForPath(
     profile: readonly DashboardHeaderNavItem[];
   },
   isTabPath: boolean,
+  isAdmin = false,
 ): Area | undefined {
   // A Space page keeps the Conversations pane, where its Space row lists.
   if (isTabPath || under(pathname, "/spaces")) return undefined;
@@ -35,6 +36,12 @@ export function areaForPath(
       items: sectionItems(NAV_PAGES.settings.to),
       label: NAV_PAGES.settings.label,
       root: NAV_PAGES.settings.to,
+    };
+  if (isAdmin && under(pathname, NAV_PAGES.admin.to))
+    return {
+      items: sectionItems(NAV_PAGES.admin.to),
+      label: NAV_PAGES.admin.label,
+      root: NAV_PAGES.admin.to,
     };
   if (under(pathname, "/system"))
     return { items: systemNavigationItems, label: "System", root: "/system" };

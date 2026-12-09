@@ -187,11 +187,6 @@ const AdminPage = lazy(() =>
     default: module.AdminPage,
   })),
 );
-const ToolboxPage = lazy(() =>
-  import("../pages/toolbox/ToolboxPage").then((module) => ({
-    default: module.ToolboxPage,
-  })),
-);
 
 const dashboardNoise = {
   backgroundImage:
@@ -203,6 +198,14 @@ const dashboardNoise = {
 function LegacySettingsRedirect(props: { anchor: string }) {
   const { search } = useLocation();
   return <Navigate replace to={`/settings${search}#${props.anchor}`} />;
+}
+
+// The Toolbox merged into Admin. Old links and in-flight setup returns keep
+// their query, such as `?github=connected`, and their section.
+function LegacyToolboxRedirect() {
+  const { hash, search } = useLocation();
+  const section = hash === "#mcp-catalog" ? "#remote-mcp" : hash;
+  return <Navigate replace to={`${NAV_PAGES.admin.to}${search}${section}`} />;
 }
 
 const legacySettingsPaths = [
@@ -317,6 +320,7 @@ function Shell() {
     location.pathname,
     { primary: primaryNavItems, profile: profileNavItems },
     paneRowForPath(location, primaryNavItems, undefined) !== undefined,
+    Boolean(loggedIn && data?.me.user.isAdmin),
   );
   const areaListed =
     area !== undefined && Boolean(area.root) && areaListsPages(area);
@@ -860,18 +864,7 @@ function Shell() {
                 }
                 path="/admin"
               />
-              <Route
-                element={
-                  loading ? (
-                    <LoadingView label="Loading Toolbox" />
-                  ) : loggedIn && data!.me.user.isAdmin ? (
-                    <ToolboxPage />
-                  ) : (
-                    <Navigate replace to="/" />
-                  )
-                }
-                path={NAV_PAGES.toolbox.to}
-              />
+              <Route element={<LegacyToolboxRedirect />} path="/toolbox" />
               <Route element={<Navigate replace to="/" />} path="*" />
             </TracedRoutes>
           )}

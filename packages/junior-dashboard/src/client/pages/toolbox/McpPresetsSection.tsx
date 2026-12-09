@@ -7,7 +7,6 @@ import type {
 import { InlineError } from "../../components/InlineError";
 import { SearchInput } from "../../components/SearchInput";
 import { StatusChip } from "../../components/StatusChip";
-import { AnchorHeading } from "../../components/layout/AnchorHeading";
 import { Card } from "../../components/layout/Card";
 import { Button } from "../../components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group";
@@ -18,11 +17,7 @@ import {
   draftFromPreset,
   type McpDraft,
 } from "./McpConnectionForm";
-import {
-  ToolboxTag,
-  toolboxHeadingClass,
-  toolboxRowClass,
-} from "./toolboxParts";
+import { ToolboxTag, toolboxRowClass } from "./toolboxParts";
 import {
   toolboxErrorMessage,
   useDeleteMcpConnection,
@@ -95,22 +90,8 @@ export function McpPresetsSection(props: {
   ) : null;
 
   return (
-    <Card as="section" padding="md">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <AnchorHeading
-          anchor="mcp-catalog"
-          className={toolboxHeadingClass}
-          title="Remote MCP servers"
-        />
-        <Button onClick={() => setDraft(EMPTY_MCP_DRAFT)} variant="outline">
-          Add custom Remote MCP
-        </Button>
-      </div>
-      <p className="mt-1 mb-4 text-sm text-dashboard-text-muted">
-        Give the agent tools from any Remote MCP server.
-      </p>
+    <Card padding="md">
       <div className="grid gap-4">
-        {draft && !draft.preset && !draft.id ? form : null}
         {connections.length > 0 ? (
           <div className="grid gap-2">
             {connections.map((connection) =>
@@ -128,12 +109,19 @@ export function McpPresetsSection(props: {
             )}
           </div>
         ) : null}
-        <SearchInput
-          label="Filter catalog"
-          onChange={setSearch}
-          placeholder="Filter catalog"
-          value={search}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchInput
+            className="min-w-48 flex-1"
+            label="Filter catalog"
+            onChange={setSearch}
+            placeholder="Filter catalog"
+            value={search}
+          />
+          <Button onClick={() => setDraft(EMPTY_MCP_DRAFT)} variant="outline">
+            Add by URL
+          </Button>
+        </div>
+        {draft && !draft.preset && !draft.id ? form : null}
         <ToggleGroup
           aria-label="Category"
           className="flex-wrap"

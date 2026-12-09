@@ -5,7 +5,6 @@ import {
   Settings,
   ShieldCheck,
   UserRound,
-  Wrench,
 } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -350,16 +349,10 @@ export function ProfileMenu({
         );
       })}
       {identity.user.isAdmin ? (
-        <>
-          <DropdownMenuLinkItem render={<Link to={NAV_PAGES.admin.to} />}>
-            <ShieldCheck aria-hidden="true" />
-            {NAV_PAGES.admin.label}
-          </DropdownMenuLinkItem>
-          <DropdownMenuLinkItem render={<Link to={NAV_PAGES.toolbox.to} />}>
-            <Wrench aria-hidden="true" />
-            {NAV_PAGES.toolbox.label}
-          </DropdownMenuLinkItem>
-        </>
+        <DropdownMenuLinkItem render={<Link to={NAV_PAGES.admin.to} />}>
+          <ShieldCheck aria-hidden="true" />
+          {NAV_PAGES.admin.label}
+        </DropdownMenuLinkItem>
       ) : null}
       <DropdownMenuLinkItem render={<Link to={NAV_PAGES.settings.to} />}>
         <Settings aria-hidden="true" />
@@ -419,14 +412,9 @@ export function ProfileMenu({
           </Link>
         ))}
         {identity.user.isAdmin ? (
-          <>
-            <Link className={sheetItemClass} to={NAV_PAGES.admin.to}>
-              {NAV_PAGES.admin.label}
-            </Link>
-            <Link className={sheetItemClass} to={NAV_PAGES.toolbox.to}>
-              {NAV_PAGES.toolbox.label}
-            </Link>
-          </>
+          <Link className={sheetItemClass} to={NAV_PAGES.admin.to}>
+            {NAV_PAGES.admin.label}
+          </Link>
         ) : null}
         <Link className={sheetItemClass} to={NAV_PAGES.settings.to}>
           {NAV_PAGES.settings.label}

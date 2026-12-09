@@ -141,14 +141,15 @@ describe("Toolbox GitHub callbacks", () => {
     expect(other.status).toBe(400);
     const otherPage = await other.text();
     expect(otherPage).toContain("different GitHub App");
-    expect(otherPage).toContain('href="/dashboard/toolbox"');
+    expect(otherPage).toContain('href="/dashboard/admin"');
+    expect(otherPage).toContain("Return to Admin");
 
     const response = await router.request(
       "/_junior/toolbox/github/install/callback?installation_id=777&setup_action=install",
     );
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe(
-      "/dashboard/toolbox?github=connected",
+      "/dashboard/admin?github=connected#github",
     );
     expect(app.config.pluginEnv["GITHUB_INSTALLATION_ID"]).toBe("777");
     expect(await readToolboxGitHubApp(app)).toBeUndefined();
