@@ -1,6 +1,6 @@
 // Toolbox API paths that read Workspaces from the database: the overview and
 // every write that answers with it.
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toolboxOverviewSchema } from "@/api/schema";
 import {
   deleteMcpServiceAccountCredentials,
@@ -27,16 +27,25 @@ import {
 
 useDatabase();
 
-const testApp = useAppContext(toolboxAppInput);
-restoreEnvAfterEach([
+const TOOLBOX_TEST_ENV_VARS = [
   "GITHUB_APP_ID",
   "GITHUB_APP_PRIVATE_KEY",
   "GITHUB_INSTALLATION_ID",
   "JUNIOR_VERCEL_TOKEN",
   "SENTRY_READ_TOKEN",
   "SENTRY_WEBHOOK_SECRET",
+  "VERCEL_OIDC_TOKEN",
   "VERCEL_WEBHOOK_SECRET",
-]);
+] as const;
+
+restoreEnvAfterEach(TOOLBOX_TEST_ENV_VARS);
+beforeEach(() => {
+  for (const name of TOOLBOX_TEST_ENV_VARS) {
+    vi.stubEnv(name, "");
+  }
+});
+
+const testApp = useAppContext(toolboxAppInput);
 
 describe("buildToolboxOverview", () => {
   it("reports live setup state without secret values", async () => {
