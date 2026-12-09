@@ -101,7 +101,7 @@ export function createToolboxCallbackRoutes(
   options: { basePath?: string | undefined } = {},
 ): AuthenticatedRoute[] {
   const target: CallbackPage = {
-    botName: app.config.bot.userName,
+    botName: app.config.bot.name,
     toolboxPath: dashboardPagePath(options.basePath, "toolbox"),
   };
   const manifestFailure = {

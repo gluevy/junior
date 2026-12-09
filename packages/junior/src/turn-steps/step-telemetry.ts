@@ -38,12 +38,15 @@ import type {
   StepSection,
   WakeOutcome,
 } from "@/core/turn/advance";
+import { isStopCancelled } from "@/core/turn/cancel";
 import type { FailureReport } from "@/core/turn/failure";
 import type { StepFacts } from "@/core/turn/step";
 import { resolveRootVisibility } from "@/conversations/sql/privacy";
 import { isTopLevel } from "@/conversations/kind-behavior";
-import { juniorConversations } from "@/db/schema";
+import { juniorConversations, juniorTurnInbox } from "@/db/schema";
+import { turnTriggerLogContext } from "@/chat/task-execution/turn-telemetry";
 import { compat__turnFailureLabels } from "./compat__turn-failure";
+import { inputSource } from "./input-source";
 import { modelFailureAttributes } from "./model-spans";
 import { findTurnRequester, type TurnRequester } from "./requester";
 import { runMessageAttributes } from "./run-diagnostics";
@@ -65,9 +68,25 @@ const WORKER_OUTCOMES: Record<WakeOutcome, string> = {
   lease_lost: "lost_lease",
 };
 
-/** Sets main's `app.worker.outcome` for a wake on its `queue.process`. */
-export function recordWakeOutcome(outcome: WakeOutcome): void {
-  setSpanAttributes({ "app.worker.outcome": WORKER_OUTCOMES[outcome] });
+/**
+ * Sets main's `app.worker.outcome` for a wake on its `queue.process`.
+ * `turnId` is the wake's last claimed Turn. A stop ends the lease of a
+ * running step, so a lost lease of a stopped Turn is `stopped`, and
+ * `lost_lease` counts the other losses, such as a takeover.
+ */
+export async function recordWakeOutcome(
+  deps: Pick<EngineContext, "executor">,
+  outcome: WakeOutcome,
+  turnId: string | undefined,
+): Promise<void> {
+  // Telemetry must not fail the wake, so a failed lookup keeps `lost_lease`.
+  const stopped =
+    outcome === "lease_lost" &&
+    turnId !== undefined &&
+    (await isStopCancelled(deps, turnId).catch(() => false));
+  setSpanAttributes({
+    "app.worker.outcome": stopped ? "stopped" : WORKER_OUTCOMES[outcome],
+  });
 }
 
 /**
@@ -145,12 +164,28 @@ export async function findRootConversationId(
   );
 }
 
+/** The types of a core Turn's Event inputs, for its trigger telemetry. */
+export async function findTurnEventTypes(
+  executor: EngineContext["executor"],
+  turnId: string,
+): Promise<string[]> {
+  const rows = await executor
+    .db()
+    .select({ source: juniorTurnInbox.source })
+    .from(juniorTurnInbox)
+    .where(eq(juniorTurnInbox.turnId, turnId));
+  return rows.flatMap((row) => {
+    const source = inputSource(row.source);
+    return source.kind === "event" ? [source.eventType] : [];
+  });
+}
+
 /** The hooks that give core's step telemetry main's names and context. */
 export function stepTelemetry(
   deps: Pick<EngineContext, "executor"> & {
     app: Pick<AppContext, "config" | "sql">;
   },
-  bot: Pick<BotConfig, "userName" | "modelId" | "reasoningLevel">,
+  bot: Pick<BotConfig, "name" | "modelId" | "reasoningLevel">,
 ): Required<
   Pick<
     AdvanceTurnOptions,
@@ -161,7 +196,7 @@ export function stepTelemetry(
     withStepContext: async (turn, run) => {
       // Telemetry must not change the step's outcome. A failed lookup fails
       // the step's own lookup too, which core retries and then fails.
-      const [found, root, visibility] = await Promise.all([
+      const [found, root, visibility, eventTypes] = await Promise.all([
         findTurnRequester(deps, turn).catch(() => undefined),
         findRootConversationId(deps.executor, turn.conversationId).catch(
           () => undefined,
@@ -170,6 +205,7 @@ export function stepTelemetry(
           (resolved) => resolved.visibility,
           () => "private" as const,
         ),
+        findTurnEventTypes(deps.executor, turn.turnId).catch(() => []),
       ]);
       // The step saves a Slack Conversation's visibility once it reads its
       // inputs, so its first step reads the channel's from the requester,
@@ -180,7 +216,7 @@ export function stepTelemetry(
       });
       return runWithConversationPrivacy(privacy, () =>
         withSpan(
-          `invoke_agent ${bot.userName}`,
+          `invoke_agent ${bot.name}`,
           "gen_ai.invoke_agent",
           {
             conversationId: turn.conversationId,
@@ -188,7 +224,8 @@ export function stepTelemetry(
             turnId: turn.turnId,
             turnEngine: "core",
             ...requesterLogContext(found),
-            assistantUserName: bot.userName,
+            ...turnTriggerLogContext(found?.requester.source?.kind, eventTypes),
+            assistantUserName: bot.name,
             modelId: bot.modelId,
           },
           (set) =>

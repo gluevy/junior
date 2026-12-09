@@ -41,8 +41,12 @@ function modelProviderAttributes(modelId: string) {
   }
 }
 
-/** The span attributes and diagnostics of core's AI Gateway requests. */
-export const gatewayModelSpans: ModelSpans = {
+/**
+ * The span attributes and diagnostics of core's AI Gateway requests. Each
+ * request is the agent's own, such as a step, a context summary or a warmup,
+ * so its span names the agent.
+ */
+export const gatewayModelSpans = (agentName: string): ModelSpans => ({
   request: ({ model, session, context }) => {
     const content = model.recordContent;
     // The step's agent span sums its requests.
@@ -50,6 +54,7 @@ export const gatewayModelSpans: ModelSpans = {
     return {
       ...modelProviderAttributes(model.id),
       "gen_ai.operation.name": "chat",
+      "gen_ai.agent.name": agentName,
       "gen_ai.request.model": model.id,
       "gen_ai.request.stream": true,
       "gen_ai.output.type": "text",
@@ -116,7 +121,7 @@ export const gatewayModelSpans: ModelSpans = {
       },
     };
   },
-};
+});
 
 function replyAttributes(
   model: { recordContent: boolean },

@@ -204,7 +204,7 @@ export async function startGitHubAppManifest(
   );
   const name =
     input.appName?.trim() ||
-    (org ? `${org}-junior` : `${app.config.bot.userName}-junior`);
+    (org ? `${org}-junior` : `${app.config.bot.name}-junior`);
   const manifest = buildGitHubAppManifest({ origin: input.origin, name });
   const base = org
     ? `https://github.com/organizations/${encodeURIComponent(org)}/settings/apps/new`
