@@ -132,7 +132,7 @@ async function deployBetweenTurns(engine: Engine) {
 }
 
 const unknownSkill = (name: string) =>
-  `Unknown skill: ${name}. Available skills: deploy-check, design-automation-skill, jr-rpc, secret-ops`;
+  `Unknown skill: ${name}. Available skills: deploy-check, design-automation-skill, jr-rpc, secret-ops, write-workspace-setup`;
 
 describe.each(ENGINES)("skills on %s", { timeout: 60_000 }, (engine) => {
   describe("tools-guardian:manual-only-hidden", () => {
@@ -346,7 +346,7 @@ describe.each(ENGINES)("skills on %s", { timeout: 60_000 }, (engine) => {
         .object({ stdout: z.string() })
         .parse(JSON.parse(results[0]!.content));
       expect(stdout).toMatch(
-        /^deploy-check\ndesign-automation-skill\nindex\.json\njr-rpc\nother-manual\nsecret-ops\n/,
+        /^deploy-check\ndesign-automation-skill\nindex\.json\njr-rpc\nother-manual\nsecret-ops\nwrite-workspace-setup\n/,
       );
       expect(stdout).toContain("disable-model-invocation: true");
       expect(stdout).toContain("Do the secret thing.");

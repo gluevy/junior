@@ -1016,7 +1016,6 @@
     "packages/junior/src/config/memory.ts": 2,
     "packages/junior/src/config/sandbox.ts": 2,
     "packages/junior/src/config/sign-in.ts": 1,
-    "packages/junior/src/config/trust.ts": 2,
     "packages/junior/src/core/history/rows.ts": 1,
     "packages/junior/src/core/prompt/diagnostics.ts": 1,
     "packages/junior/src/core/queue.ts": 1,
