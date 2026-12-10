@@ -254,7 +254,9 @@ describe.each(ENGINES)(
         // The first result has the tool's full input schema.
         const found = firstResult(fixture.model.agentPrompts()[1]!)!.content;
         expect(found).toContain('"tool_name":"createAutomation"');
-        expect(found).toContain("manual-digest (manual only), weekly-digest.");
+        expect(found).toContain(
+          "manual-digest (manual only), weekly-digest, write-workspace-setup.",
+        );
       });
     });
 

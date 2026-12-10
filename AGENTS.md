@@ -34,6 +34,7 @@ the check first. A rule that only review enforces is a judgment call.
 | Dashboard E2E waits for a state that it names and ends only after the reads and writes it causes. Do not retry steps with `toPass`, wait for network idle, forward a route to the mock server and edit its response, ignore route handler errors, or let a read stay open when the test ends. | `test-architecture:check`, the open-request check in `e2e/test.ts` |
 | A Frameshift screenshot change that your diff did not cause is a bug. Find why the shot changed and fix it, or open an issue with the before and after. Do not ignore it or call it noise. | Review, `e2e/screenshot.ts` fails a shot that keeps changing |
 | This is the only `AGENTS.md`. Do not add one in a directory. Put intent in a code comment next to the code that it governs. | `file-length:check` |
+| This repo is the Gluevy fork of `getsentry/junior`. Each pull request that changes behavior, docs, or checks adds or updates its entry in `FORK.md`: what changed, why, and the upstream status. | Review |
 | Change this file or a `README.md` only when intent, an invariant, or a boundary changes. Do not commit implementation plans. Track planned work in GitHub issues. | Review |
 | `design/` states the intent that people set for each system. Add, change, or remove a line there only after the person you work for confirms that exact text and its intent. Never change it as part of other work. | Review |
 

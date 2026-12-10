@@ -6,11 +6,19 @@ import { parseEnvList } from "@/config/env-list";
 /** The `createApp` settings that decide who is trusted. */
 export const trustSchema = z
   .strictObject({
-    /** `createApp({ adminEmails })`, or `JUNIOR_ADMIN_EMAILS`. */
+    /**
+     * `createApp({ adminEmails })`. Unset falls back to `JUNIOR_ADMIN_EMAILS`.
+     */
     adminEmails: z.array(z.string()).optional(),
-    /** `createApp({ slack: { allowedBotUserIds } })`: trusted without a profile email. */
+    /**
+     * `createApp({ slack: { allowedBotUserIds } })`: trusted without a
+     * profile email.
+     */
     allowedBotUserIds: z.array(z.string()).default([]),
-    /** `createApp({ allowedDomains })`. Unset falls back to `JUNIOR_ALLOWED_DOMAINS`. */
+    /**
+     * `createApp({ allowedDomains })`. Unset falls back to
+     * `JUNIOR_ALLOWED_DOMAINS`.
+     */
     allowedDomains: z.array(z.string()).optional(),
   })
   .prefault({});

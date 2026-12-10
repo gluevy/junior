@@ -83,7 +83,7 @@ export function workspaceWriteSchemas(providers: [string, ...string[]]) {
         .string()
         .nullable()
         .describe(
-          "Optional shell script to run after repository checkout whenever this Workspace starts. Omit or use null for no setup script.",
+          "Optional shell script to run after repository checkout whenever this Workspace starts. Omit or use null for no setup script. To write or fix one, load write-workspace-setup.",
         )
         .optional(),
       vcpus: z

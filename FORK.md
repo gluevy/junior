@@ -1,0 +1,159 @@
+# Gluevy fork changes
+
+This file records each change that `gluevy/junior` makes on top of
+[`getsentry/junior`](https://github.com/getsentry/junior): what changed, why,
+and if it should go upstream. Read it before you merge upstream into this fork
+or send a change upstream.
+
+Add or update an entry in the same pull request as the change. Newest first.
+
+**Upstream status** values:
+
+- **Candidate**: general enough to send upstream as is.
+- **Needs rework**: useful upstream, but it has Gluevy defaults or shortcuts
+  that must change first.
+- **Fork-only**: Gluevy setup, or a fix for a problem that only this fork has.
+- **Sent**: the upstream pull request is open or merged. Link it.
+
+## Entries
+
+### Admin plugin enable/disable controls
+
+- **What:** Installed plugins start disabled unless all required env vars are
+  configured or a service account is connected (zero-env hosted MCP plugins
+  like Hex and Notion start disabled). Admins toggle plugins in Admin →
+  Plugins (`PUT /api/toolbox/plugins/:plugin/enabled`); clicking Enable on an
+  unconfigured env-var plugin opens Configure with Save and enable. GitHub
+  and Sentry are omitted from the generic Plugins list. Runtime skills, MCP,
+  hooks, tools, system prompts, snapshot deps, active event catalog, routes,
+  OAuth, and service accounts are gated on `isPluginEnabled`.
+- **Why:** Installed zero-env plugins appeared "ready" in Admin with no way
+  to disable or configure them and injected skills, prompts, and MCP servers
+  into turns even when unused.
+- **Where:** `packages/junior/src/toolbox/plugin-enablement.ts`,
+  `packages/junior/src/api/toolbox/operations.ts`,
+  `packages/junior-dashboard/src/client/pages/toolbox/PluginsToolboxSection.tsx`,
+  and runtime plugin/MCP/hook/route/prompt/snapshot gates.
+- **PR:** [#15](https://github.com/gluevy/junior/pull/15)
+- **Upstream:** Needs rework.
+
+### Workspace setup skill
+
+- **What:** A bundled `write-workspace-setup` skill. It tells the agent how
+  to write a Workspace setup script: read the repo's setup sources, run the
+  script, run the repo's own check command, fix gaps, and save with
+  `updateWorkspace`. The `setup_script` param of the Workspace tools points
+  to it.
+- **Why:** Junior runs a setup script before it captures a Workspace
+  snapshot, but nothing told the agent how to write one. For `gluevy/web`
+  the agent found the toolchain by hand: PHP 8.5 from `dnf`, Composer,
+  Node 22, Playwright without `--with-deps`, and `gcc-c++` for the firmware
+  tests. The skill keeps the Sandbox facts that it learned that way.
+- **Where:** `packages/junior/skills/write-workspace-setup/`,
+  `packages/junior/src/workspaces/tool-support.ts`, and the skill-list
+  assertions in `tests/integration/parity/`.
+- **PR:** [#14](https://github.com/gluevy/junior/pull/14)
+- **Upstream:** Candidate.
+
+### Laravel Cloud plugin and Toolbox preset
+
+- **What:** The `@sentry/junior-laravel-cloud` plugin adds the Laravel
+  Cloud CLI to the Sandbox. It uses one `LARAVEL_CLOUD_API_TOKEN` that
+  egress adds to requests to `cloud.laravel.com`. The `laravel-cloud`
+  Toolbox preset connects the Laravel Cloud MCP server with OAuth.
+- **Why:** Gluevy runs on Laravel Cloud. Without either one, the agent
+  cannot see deploys, logs, or environment config for the app that it
+  changes.
+- **Where:** `packages/junior-laravel-cloud/`,
+  `packages/junior/src/toolbox/presets.ts`, docs at
+  `/extend/laravel-cloud-plugin/`, `apps/example`, and the release and CI
+  package lists.
+- **PR:** [#13](https://github.com/gluevy/junior/pull/13)
+- **Upstream:** Candidate. Leave out the `apps/example` registration.
+
+### Comment-length fix in `config/trust.ts`
+
+- **What:** Wrapped three JSDoc comments and removed their baseline entry.
+- **Why:** A fork commit made the comments too long. The pre-push hook then
+  failed on `main` for every branch.
+- **PR:** [#13](https://github.com/gluevy/junior/pull/13),
+  [#14](https://github.com/gluevy/junior/pull/14)
+- **Upstream:** Fork-only.
+
+### Lint fixes for fork commits
+
+- **What:** Moved misplaced doc comments, wrapped long comments, and
+  replaced an `as` cast with a type guard. Also removed a module flag in
+  subscription auth.
+- **Why:** Fork commits broke checks that upstream passes, so the hooks
+  failed for every branch.
+- **PR:** [#12](https://github.com/gluevy/junior/pull/12)
+- **Upstream:** Fork-only.
+
+### One-click Vercel deploy and Vercel Toolbox access
+
+- **What:** A deploy button that clones the repo, deploys `apps/example`,
+  and provisions Postgres, Redis, and Blob. An Admin can connect a Vercel
+  token in the Toolbox. The Toolbox then sets project env vars and
+  redeploys. Setup asks for less: the Admin bootstrap needs no CLI.
+- **Why:** A new Vercel deployment took about 12 manual steps across the
+  CLI, Vercel, and other consoles. Junior reads some values, such as
+  `SENTRY_DSN`, before the database loads, so the Toolbox env store cannot
+  hold them. A Vercel integration needs one callback URL for every install,
+  so the Admin pastes a token. (gluevy/junior#5)
+- **Commits:** `914bfc68f`, `45c4be114`, `6c2dd5575`, `598cdcba2`,
+  `4661a7e5e`, `f3e34b2f8`
+- **Upstream:** Needs rework.
+
+### Sentry telemetry from the Toolbox
+
+- **What:** The Toolbox Sentry step is split into telemetry and plugin
+  steps. The Toolbox finds the project DSN, gives it to the browser until
+  the env sets one, and can set it on Vercel and redeploy. Junior reads
+  `NEXT_PUBLIC_SENTRY_DSN` and `SENTRY_ORG` when `SENTRY_DSN` and
+  `SENTRY_ORG_SLUG` are unset.
+- **Why:** The Sentry Vercel integration writes the `NEXT_PUBLIC_` and
+  `SENTRY_ORG` names. Feedback, reply ratings, browser traces, and Sentry
+  links need the DSN and org, not only the plugin read token.
+  (gluevy/junior#5, gluevy/junior#8)
+- **Commits:** `616d8743c`, `cb737da23`, `1599e5454`, `07f83c18f`,
+  `3dd8bcede`, `a210c041b`
+- **Upstream:** Candidate for the env-var fallbacks. The Toolbox steps
+  need rework.
+
+### Toolbox onboarding hub, merged into Admin
+
+- **What:** A Toolbox for one-click setup: GitHub App manifest, Slack app,
+  Sentry, Remote MCP presets with OAuth 2.1 and DCR, and plugin env vars in
+  an encrypted store. Later merged into `/admin` sections. `/toolbox`
+  redirects there.
+- **Why:** Connecting GitHub took 20+ manual clicks and 8 env vars, and
+  there was no way to find org repos for Workspaces or connect other tools.
+  (gluevy/junior#8)
+- **Commits:** `7a4981f41`, `34fd8f56b`, `9cb949baf`, `c4b022d76`,
+  `47b6a97c8`, `2fc8cb003`, `582e3abae`
+- **Upstream:** Needs rework.
+
+### Model subscriptions per user
+
+- **What:** Claude and ChatGPT OAuth subscriptions through pi-ai, with an
+  Admin login and a model switcher. Each user has their own subscription.
+  The workspace sets the AI Gateway policy, and spend is split by user.
+  pi-ai's bundled OAuth flows are registered for Nitro builds.
+- **Why:** The commits do not say. Likely: people can use the Claude or
+  ChatGPT plan that they already pay for in place of AI Gateway credit.
+  The pi-ai fix resolves Sentry `JUNIOR-2`: lazy dynamic imports fail in
+  Nitro `.mjs` bundles on Vercel.
+- **Commits:** `6ce5f9aa8`, `ed906c5ac`, `13a2964df`, `3006693b8`,
+  `6f9460b32`, `f9d72604a`, `83427b459`
+- **Upstream:** Needs rework. The pi-ai registration fix is a Candidate.
+
+### Example app defaults
+
+- **What:** The example app no longer trusts `sentry.io`, sets
+  `sentry.org`, or signs as `sentry-junior[bot]` by default. It reads
+  `JUNIOR_ALLOWED_DOMAINS` when set.
+- **Why:** A new org that deployed `apps/example` got Sentry's trust and
+  identity. (gluevy/junior#1)
+- **Commits:** `170138e49`, `ac36b0e7a`
+- **Upstream:** Candidate.
