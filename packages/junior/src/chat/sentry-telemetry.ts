@@ -53,7 +53,9 @@ export function sentryTelemetry():
   | SentryTelemetry
   | { missing: SentryTelemetrySetting[] } {
   const dsn = env("SENTRY_DSN");
-  const org = env("SENTRY_ORG_SLUG");
+  // The Sentry Vercel integration writes `SENTRY_ORG`.
+  const org =
+    env("SENTRY_ORG_SLUG") ?? (process.env["SENTRY_ORG"]?.trim() || undefined);
   const token = env("SENTRY_READ_TOKEN");
   const url = dsn && URL.canParse(dsn) ? new URL(dsn) : undefined;
   const projectId = url?.pathname.split("/").at(-1);

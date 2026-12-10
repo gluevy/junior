@@ -18,6 +18,7 @@ export const dashboardEnvNames = [
   "JUNIOR_DASHBOARD_MOCK_CONVERSATIONS",
   "SENTRY_DSN",
   "SENTRY_ORG_SLUG",
+  "SENTRY_ORG",
 ] as const;
 
 /** Remove dashboard environment overrides between tests. */

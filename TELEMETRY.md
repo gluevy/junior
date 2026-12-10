@@ -315,6 +315,6 @@ sort=-timestamp
 | `SENTRY_RELEASE`            | Sentry release           | `<Junior version>+<VERCEL_GIT_COMMIT_SHA>`          |
 | `SENTRY_ENABLE_LOGS`        | structured logs          | true when `SENTRY_DSN` or `SENTRY_SPOTLIGHT` is set |
 | `SENTRY_TRACES_SAMPLE_RATE` | traces                   | `1`                                                 |
-| `SENTRY_ORG_SLUG`           | Slack footer trace links, System page cache health | unset                                               |
+| `SENTRY_ORG_SLUG`           | Slack footer trace links, System page cache health | `SENTRY_ORG`, which the Sentry Vercel integration sets |
 | `SENTRY_READ_TOKEN`         | System page cache health reads of the `SENTRY_DSN` project | unset                                     |
 | `JUNIOR_LOG_FORMAT`         | console format           | compact unless `structured`                         |

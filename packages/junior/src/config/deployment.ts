@@ -46,7 +46,10 @@ export function readDeploymentEnv(env: Env) {
     vercelUrl: toOptionalTrimmed(env["VERCEL_URL"]),
     vercelEnv: toOptionalTrimmed(env["VERCEL_ENV"]),
     timezone: toOptionalTrimmed(env["JUNIOR_TIMEZONE"]),
-    sentryOrgSlug: toOptionalTrimmed(env["SENTRY_ORG_SLUG"]),
+    // The Sentry Vercel integration writes `SENTRY_ORG`.
+    sentryOrgSlug:
+      toOptionalTrimmed(env["SENTRY_ORG_SLUG"]) ??
+      toOptionalTrimmed(env["SENTRY_ORG"]),
   };
 }
 

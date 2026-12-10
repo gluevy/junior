@@ -188,7 +188,10 @@ type Variables = JuniorApiVariables & { authSession: DashboardSession };
 
 function hasSentryConversationLinks(): boolean {
   return Boolean(
-    process.env["SENTRY_DSN"]?.trim() && process.env["SENTRY_ORG_SLUG"]?.trim(),
+    process.env["SENTRY_DSN"]?.trim() &&
+    // The Sentry Vercel integration writes `SENTRY_ORG`.
+    (process.env["SENTRY_ORG_SLUG"]?.trim() ||
+      process.env["SENTRY_ORG"]?.trim()),
   );
 }
 
