@@ -1,4 +1,5 @@
 import * as Sentry from "@/chat/sentry";
+import { readSentryDsn } from "@/sentry-dsn";
 import {
   configureLogging,
   getLogContextAttributesForSpan,
@@ -85,7 +86,7 @@ export interface BrowserSentryConfig {
  * project, continuing the trace of the request that rendered it.
  */
 export function getBrowserSentryConfig(): BrowserSentryConfig | undefined {
-  const dsn = process.env["SENTRY_DSN"]?.trim();
+  const dsn = readSentryDsn(process.env);
   if (!dsn) return undefined;
   const trace = Sentry.getTraceData();
   return {
@@ -111,7 +112,7 @@ function setAiSdkSpanAttributes(span: Sentry.Span): void {
 export function createSentryOptions(
   env: NodeJS.ProcessEnv,
 ): Sentry.NodeOptions {
-  const dsn = env["SENTRY_DSN"];
+  const dsn = readSentryDsn(env);
   // `SENTRY_SPOTLIGHT` sends events to a local server, such as the Sentry
   // Local server that `pnpm dev` starts. Logs go there too.
   const enableLogs = getBoolean(
@@ -223,3 +224,5 @@ export function initSentry(): void {
   subscribeGatewayRequestTiming();
   configureLogging(process.env);
 }
+
+export { readSentryDsn } from "@/sentry-dsn";

@@ -86,3 +86,16 @@ describe("createSentryOptions", () => {
     expect(span.attributes["app.conversation.payload_redacted"]).toBe(true);
   });
 });
+
+describe("createSentryOptions DSN", () => {
+  it("reads NEXT_PUBLIC_SENTRY_DSN, as the Sentry Vercel integration writes it", () => {
+    const dsn = "https://public@o1.ingest.us.sentry.io/42";
+    expect(createSentryOptions({ NEXT_PUBLIC_SENTRY_DSN: dsn }).dsn).toBe(dsn);
+    expect(
+      createSentryOptions({
+        SENTRY_DSN: "https://own@o1.ingest.us.sentry.io/7",
+        NEXT_PUBLIC_SENTRY_DSN: dsn,
+      }).dsn,
+    ).toBe("https://own@o1.ingest.us.sentry.io/7");
+  });
+});

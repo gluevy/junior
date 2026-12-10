@@ -27,6 +27,7 @@ import {
   getBrowserSentryConfig,
   nameRequestRoute,
   routeNameMiddleware,
+  readSentryDsn,
 } from "@sentry/junior/instrumentation";
 import { JUNIOR_VERSION } from "@sentry/junior/version";
 import { DASHBOARD_VERSION_HEADER } from "./dashboard-version";
@@ -188,7 +189,7 @@ type Variables = JuniorApiVariables & { authSession: DashboardSession };
 
 function hasSentryConversationLinks(): boolean {
   return Boolean(
-    process.env["SENTRY_DSN"]?.trim() &&
+    readSentryDsn(process.env) &&
     // The Sentry Vercel integration writes `SENTRY_ORG`.
     (process.env["SENTRY_ORG_SLUG"]?.trim() ||
       process.env["SENTRY_ORG"]?.trim()),

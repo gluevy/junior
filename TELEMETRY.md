@@ -310,7 +310,7 @@ sort=-timestamp
 
 | Setting                     | Controls                 | Default                                             |
 | --------------------------- | ------------------------ | --------------------------------------------------- |
-| `SENTRY_DSN`                | Sentry ingestion         | disabled                                            |
+| `SENTRY_DSN`                | Sentry ingestion         | `NEXT_PUBLIC_SENTRY_DSN`, which the Sentry Vercel integration sets; else disabled |
 | `SENTRY_ENVIRONMENT`        | Sentry environment       | `VERCEL_ENV` or `NODE_ENV`                          |
 | `SENTRY_RELEASE`            | Sentry release           | `<Junior version>+<VERCEL_GIT_COMMIT_SHA>`          |
 | `SENTRY_ENABLE_LOGS`        | structured logs          | true when `SENTRY_DSN` or `SENTRY_SPOTLIGHT` is set |
