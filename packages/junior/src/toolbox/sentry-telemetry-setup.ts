@@ -43,9 +43,7 @@ async function readTokenAndOrg(
 }
 
 /** List the projects in the connected Sentry org. Sentry returns one page. */
-export async function listSentryTelemetryProjects(
-  app: ToolboxApp,
-): Promise<{
+export async function listSentryTelemetryProjects(app: ToolboxApp): Promise<{
   orgSlug: string;
   projects: Array<{ slug: string; name: string }>;
 }> {
@@ -95,4 +93,15 @@ export async function connectSentryTelemetryProject(
       connectedBy: current?.connectedBy ?? input.connectedBy,
     });
   });
+}
+
+/**
+ * Read the DSN that the Toolbox found, for the browser of a deployment whose
+ * env sets no `SENTRY_DSN`. Feedback and browser traces work before the
+ * redeploy that gives the server the DSN.
+ */
+export async function readToolboxSentryDsn(
+  app: ToolboxApp,
+): Promise<string | undefined> {
+  return (await readToolboxSentryApp(app))?.telemetry?.dsn;
 }

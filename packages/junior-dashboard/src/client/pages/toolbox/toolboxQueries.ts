@@ -225,7 +225,12 @@ export function useConnectSentryTelemetry() {
         projectSlug,
         origin: dashboardOrigin(),
       }),
-    onSuccess: overview.set,
+    onSuccess: (next) => {
+      overview.set(next);
+      // The page gets its browser DSN when it loads. A reload turns on
+      // feedback and browser traces with the DSN just found.
+      if (!window.__JUNIOR_DASHBOARD_SENTRY__) window.location.reload();
+    },
   });
 }
 

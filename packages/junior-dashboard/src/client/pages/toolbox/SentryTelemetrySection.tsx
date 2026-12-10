@@ -60,13 +60,17 @@ export function SentryTelemetrySection(props: { sentry: SentryStatus }) {
       </p>
       {done ? null : (
         <div className="mt-4 grid gap-3">
-          {project ? (
+          {project && missing.includes("SENTRY_DSN") ? (
             <>
               <CopyRow label="SENTRY_DSN" value={project.dsn} />
-              {missing.includes("SENTRY_ORG_SLUG") ? (
-                <CopyRow label="SENTRY_ORG_SLUG" value={project.orgSlug} />
-              ) : null}
+              <p className="m-0 text-xs text-dashboard-text-muted">
+                Feedback and browser traces use this DSN now. Server telemetry
+                starts after the redeploy.
+              </p>
             </>
+          ) : null}
+          {project && missing.includes("SENTRY_ORG_SLUG") ? (
+            <CopyRow label="SENTRY_ORG_SLUG" value={project.orgSlug} />
           ) : null}
           <p className="m-0 text-sm text-dashboard-text">
             Set{" "}

@@ -9,6 +9,7 @@ import {
   revalidateContent,
   readViewerAvatarUrl,
   DEFAULT_USER_SETTINGS,
+  readToolboxSentryDsn,
   readUserSettings,
   resolveViewerUser,
   updateUserSettings,
@@ -724,7 +725,11 @@ export function createDashboardApp(
     return renderDashboard(basePath, agentName, {
       bootstrap: await readPageBootstrap(c.get("authSession")),
       conversationDetail,
-      sentry: getBrowserSentryConfig(),
+      sentry: getBrowserSentryConfig(
+        readSentryDsn(process.env)
+          ? undefined
+          : await readToolboxSentryDsn(options.app),
+      ),
     });
   };
   // The client router's `/conversations/:conversationId` route, ahead of the
