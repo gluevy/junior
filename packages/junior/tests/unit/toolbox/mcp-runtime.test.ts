@@ -62,7 +62,7 @@ describe("toolboxMcpDefinition", () => {
       mcp: { transport: "http", url: BASE.url },
     });
     expect(definition?.manifest.mcp?.headers).toBeUndefined();
-    // The runtime provider uses the Toolbox grant, not a plugin service account.
+    // The runtime provider uses the Toolbox grant, not a service account.
     expect(definition?.manifest.accounts).toBeUndefined();
   });
 

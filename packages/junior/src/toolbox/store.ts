@@ -111,11 +111,10 @@ export type ToolboxUnreadable = "missing" | "throw";
 
 /**
  * Save a stale value again with the active key, under the Toolbox write lock,
- * only while the store still holds that same stale value. A read runs outside
- * the lock, so a Disconnect or a save can land between its read and this
- * write; writing then would bring back the removed or replaced record. When a
- * write holds the lock, skip: it saves with the active key, or the next read
- * tries again.
+ * only while the store still holds that same value. A Disconnect or save can
+ * land after the unlocked read, and writing then would bring back the old
+ * record. When a write holds the lock, skip: it saves with the active key, or
+ * the next read tries again.
  */
 async function resaveStaleToolboxValue(
   app: Pick<AppContext, "config" | "state">,
@@ -339,13 +338,10 @@ async function hydrateOnce(
 
 /**
  * Copy the stored Toolbox env overrides into `app.config.pluginEnv` and
- * `process.env`. An instance rereads them after a short TTL when the shared
- * revision changed, so every serverless instance sees an Admin's change.
- * A removed override restores the deployment value, or unsets the var.
- *
- * One hydration runs at a time per app. A plain call joins the running one.
- * A forced call runs after it, so it reads the store after the write that
- * forced it, and no older read can apply over it.
+ * `process.env`, rereading after a short TTL when the shared revision
+ * changed. A removed override restores the deployment value. One hydration
+ * runs at a time per app: a plain call joins it, and a forced call runs
+ * after it, so no older read applies over the write that forced it.
  */
 export async function hydrateToolboxPluginEnv(
   app: ToolboxApp,

@@ -42,7 +42,10 @@ export interface McpServiceAccountCredentials {
   /** Email of the Admin who connected the account. Missing for CLI connections. */
   connectedBy?: string;
   discoveryState?: OAuthDiscoveryState;
-  /** Redirect URI registered for the client. The SDK refreshes tokens only for clients with one. */
+  /**
+   * Redirect URI registered for the client. The SDK refreshes tokens only for
+   * clients with one.
+   */
   redirectUrl: string;
   tokens: OAuthTokens;
 }

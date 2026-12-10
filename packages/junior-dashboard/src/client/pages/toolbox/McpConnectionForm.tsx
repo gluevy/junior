@@ -4,6 +4,7 @@ import type {
   ToolboxPreset,
 } from "@sentry/junior/api/schema";
 
+import { getDashboardAgentName } from "../../agentName";
 import { InlineError } from "../../components/InlineError";
 import { OutboundLink } from "../../components/OutboundLink";
 import { Button } from "../../components/ui/button";
@@ -19,6 +20,12 @@ import {
 } from "./toolboxQueries";
 
 type AuthMode = ToolboxMcpConnection["authMode"];
+
+const AUTH_MODES = [
+  "bearer",
+  "none",
+  "oauth",
+] as const satisfies readonly AuthMode[];
 
 /** What the form starts from: a preset, a saved server, or nothing. */
 export type McpDraft = {
@@ -174,7 +181,12 @@ export function McpConnectionForm(props: { draft: McpDraft; onDone(): void }) {
           <FieldLabel htmlFor="toolbox-mcp-auth">Authentication</FieldLabel>
           <NativeSelect
             id="toolbox-mcp-auth"
-            onChange={(event) => setAuthMode(event.target.value as AuthMode)}
+            onChange={(event) => {
+              const mode = AUTH_MODES.find(
+                (entry) => entry === event.target.value,
+              );
+              if (mode) setAuthMode(mode);
+            }}
             value={authMode}
           >
             <option value="bearer">Bearer token</option>
@@ -220,7 +232,7 @@ export function McpConnectionForm(props: { draft: McpDraft; onDone(): void }) {
       ) : null}
       <p className="m-0 text-xs text-dashboard-text-muted">
         {authMode === "oauth"
-          ? "Sign in once as an Admin. Junior registers its own OAuth client, and the agent uses this connection for the whole team."
+          ? `Sign in once as an Admin. ${getDashboardAgentName()} registers its own OAuth client, and the agent uses this connection for the whole team.`
           : "Active from the next agent turn."}
       </p>
       {error ? (

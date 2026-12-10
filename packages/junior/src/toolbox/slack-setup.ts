@@ -244,18 +244,17 @@ function missingField(field: "botToken" | "signingSecret"): ToolboxSetupError {
   );
 }
 
-/**
- * Check and save the Slack credentials that the Admin entered. A field that
- * the deployment env sets is not saved: env wins over it, so the Admin
- * enters only the other one. The bot token that will apply, from env, this
- * save, or the saved record, is checked live first. A field left empty
- * keeps its saved value.
- */
 /** Stored Slack record plus the live identity verified during save. */
 export type SavedToolboxSlack = ToolboxSlack & {
   verifiedIdentity?: SlackBotIdentity | undefined;
 };
 
+/**
+ * Check and save the Slack credentials that the Admin entered. A field that
+ * the deployment env sets is not saved, because env wins over it. The bot
+ * token that will apply, from env, this save, or the saved record, is
+ * checked live first. A field left empty keeps its saved value.
+ */
 export async function saveToolboxSlack(
   app: ToolboxApp,
   input: { botToken?: string; signingSecret?: string; savedByEmail: string },

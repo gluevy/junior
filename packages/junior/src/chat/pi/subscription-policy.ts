@@ -111,7 +111,7 @@ export async function readUserActiveModelOverride(
     : null;
 }
 
-/** Thrown when a User picks a model of a subscription they have not connected. */
+/** Thrown when a User picks a model of a subscription they did not connect. */
 export class SubscriptionNotConnectedError extends Error {
   readonly provider: SubscriptionProviderId;
 

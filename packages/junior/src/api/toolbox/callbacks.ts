@@ -1,8 +1,9 @@
 /**
  * The browser callbacks of the Toolbox: the GitHub App setup and the Remote
  * MCP OAuth sign-in. A provider sends the Admin's browser here, so each one
- * answers with a redirect or an HTML page, which an operation cannot express. They run as dashboard-authenticated host routes:
- * a signed-out Admin signs in and comes back to the same callback.
+ * answers with a redirect or an HTML page, which an operation cannot express.
+ * As dashboard-authenticated host routes, a signed-out Admin signs in and
+ * comes back to the same callback.
  */
 import type { User } from "@sentry/junior-plugin-api";
 import * as z from "zod";

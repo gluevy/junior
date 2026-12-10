@@ -216,7 +216,7 @@ export function useVerifySlack() {
   });
 }
 
-/** Set (a string) or clear (`null`) Toolbox values for one plugin's env vars. */
+/** Set (a string) or clear (`null`) Toolbox values of one plugin's env. */
 export function useUpdatePluginEnv() {
   const overview = useOverviewUpdate();
   return useMutation({

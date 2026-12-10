@@ -118,7 +118,7 @@ function hostOf(url: URL): string {
     .replace(/\.$/, "");
 }
 
-/** True for RFC 5737 (IPv4) and RFC 3849 / RFC 9637 (IPv6) documentation IPs. */
+/** True for RFC 5737 (IPv4) and RFC 3849 / 9637 (IPv6) documentation IPs. */
 function isDocumentationIp(host: string, ipType: 4 | 6): boolean {
   if (ipType === 4) {
     return (

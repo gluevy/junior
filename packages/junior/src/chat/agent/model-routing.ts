@@ -29,9 +29,9 @@ export function isHumanAgentRun(
 }
 
 /**
- * Route one run. Only a human run may use a personal subscription. When the workspace requires a personal
- * subscription that the person lacks, return the failed outcome whose
- * reply tells them how to connect one.
+ * Route one run. Only a human run may use a personal subscription. When the
+ * workspace requires a personal subscription that the person lacks, return
+ * the failed outcome whose reply tells them how to connect one.
  */
 export async function routeAgentRunModel(
   app: Pick<AppContext, "config" | "sql" | "state">,

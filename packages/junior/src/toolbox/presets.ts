@@ -36,7 +36,7 @@ export interface ToolboxPreset {
 
 const OAUTH_STEPS = [
   "Click Save & Connect.",
-  "Sign in and approve access. Junior registers its own OAuth client, so there is nothing to create first.",
+  "Sign in and approve access. The agent registers its own OAuth client, so there is nothing to create first.",
   "The agent uses this one connection for the whole team.",
 ];
 
