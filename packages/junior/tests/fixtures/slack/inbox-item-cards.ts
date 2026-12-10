@@ -198,6 +198,7 @@ export function inboxItemCardHarness(
   // Slack ingress reads the allowed domains that `createApp` applies.
   const appContext = patchConfig(base, {
     trust: {
+      adminEmails: [],
       allowedBotUserIds: [],
       allowedDomains: options.allowedDomains ?? [],
     },

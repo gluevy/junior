@@ -1,8 +1,12 @@
 // The encryption group: keys for secrets at rest.
+import { hkdfSync } from "node:crypto";
 import * as z from "zod";
 import type { Env } from "@/config/fields";
 
 const ENCRYPTION_KEY_BYTES = 32;
+const DERIVED_ENCRYPTION_KEY_ID = "secret-v1";
+const DERIVED_ENCRYPTION_SALT = "junior-encryption-v1";
+const DERIVED_ENCRYPTION_INFO = "secrets-at-rest";
 const ENCRYPTION_KEY_ID_PATTERN = /^[A-Za-z0-9._-]{1,32}$/;
 const ENCRYPTION_KEY_MATERIAL_PATTERN = /^[A-Za-z0-9+/_-]+={0,2}$/;
 /** How to generate a key, for the missing-keys error. */
@@ -59,7 +63,22 @@ export const encryptionEnvNames: Record<string, string> = {
   "encryption.activeKeyId": "JUNIOR_ENCRYPTION_KEY_ID",
 };
 
-function parseEncryptionKey(entry: string, index: number) {
+function parseEncryptionKey(
+  entry: string,
+  index: number,
+  juniorSecret: string | undefined,
+) {
+  if (entry === DERIVED_ENCRYPTION_KEY_ID) {
+    if (!juniorSecret) {
+      throw new Error(
+        `JUNIOR_ENCRYPTION_KEYS entry "${DERIVED_ENCRYPTION_KEY_ID}" requires JUNIOR_SECRET`,
+      );
+    }
+    return {
+      id: DERIVED_ENCRYPTION_KEY_ID,
+      key: deriveEncryptionKey(juniorSecret),
+    };
+  }
   const separator = entry.indexOf(":");
   const id = entry.slice(0, separator).trim();
   const key = entry.slice(separator + 1).trim();
@@ -77,10 +96,23 @@ function parseEncryptionKey(entry: string, index: number) {
   return { id, key };
 }
 
+function deriveEncryptionKey(secret: string): string {
+  return Buffer.from(
+    hkdfSync(
+      "sha256",
+      secret,
+      DERIVED_ENCRYPTION_SALT,
+      DERIVED_ENCRYPTION_INFO,
+      ENCRYPTION_KEY_BYTES,
+    ),
+  ).toString("base64url");
+}
+
 /**
  * `JUNIOR_ENCRYPTION_KEYS` lists `<id>:<key>` entries, comma-separated.
  * `JUNIOR_ENCRYPTION_KEY_ID` names the key for new values; it is optional
- * when there is one key. All listed keys decrypt.
+ * when there is one key. When `JUNIOR_ENCRYPTION_KEYS` is unset, Junior
+ * derives a single key from `JUNIOR_SECRET`.
  */
 export function readEncryption(
   env: Env,
@@ -89,12 +121,30 @@ export function readEncryption(
     .split(",")
     .map((entry) => entry.trim())
     .filter(Boolean);
-  // No default key, not even for local development: each deployment must
-  // generate its own. The schema reports the missing keys.
+  const juniorSecret = env["JUNIOR_SECRET"]?.trim();
   if (entries.length === 0) {
-    return undefined;
+    if (!juniorSecret) {
+      return undefined;
+    }
+    const requestedKeyId = env["JUNIOR_ENCRYPTION_KEY_ID"]?.trim();
+    if (requestedKeyId && requestedKeyId !== DERIVED_ENCRYPTION_KEY_ID) {
+      throw new Error(
+        `JUNIOR_ENCRYPTION_KEY_ID "${requestedKeyId}" is not in JUNIOR_ENCRYPTION_KEYS`,
+      );
+    }
+    return {
+      activeKeyId: DERIVED_ENCRYPTION_KEY_ID,
+      keys: [
+        {
+          id: DERIVED_ENCRYPTION_KEY_ID,
+          key: deriveEncryptionKey(juniorSecret),
+        },
+      ],
+    };
   }
-  const keys = entries.map(parseEncryptionKey);
+  const keys = entries.map((entry, index) =>
+    parseEncryptionKey(entry, index, juniorSecret),
+  );
   if (new Set(keys.map(({ id }) => id)).size !== keys.length) {
     throw new Error("JUNIOR_ENCRYPTION_KEYS must not repeat a key id");
   }

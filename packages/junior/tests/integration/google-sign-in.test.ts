@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import { createSignInAuth } from "@/chat/sign-in/auth";
+import { findUserByEmailFromSql } from "@/chat/plugins/viewer";
 import { juniorIdentities } from "@/db/schema";
 import { mswServer } from "../msw/server";
 import { useAppContext } from "../fixtures/app-context";
+import { useConfig } from "../fixtures/config";
 
 const testApp = useAppContext();
 
@@ -186,5 +188,40 @@ describe("Google sign-in", () => {
       code: "ID_TOKEN_NOT_SUPPORTED",
     });
     expect(direct.headers.getSetCookie()).toEqual([]);
+  });
+
+  it("grants admin on verified Google sign-in for JUNIOR_ADMIN_EMAILS", async () => {
+    const appWithAdmins = useConfig(testApp(), {
+      signIn: { adminEmails: "Founder@Example.org" },
+    });
+    const auth = createSignInAuth(appWithAdmins, {
+      agentName: "junior",
+      allowedDomains: ["example.org"],
+      authPath: "/api/auth",
+      baseURL: BASE_URL,
+      googleClientId: "google-client",
+      googleClientSecret: "google-secret",
+      secret: "0123456789abcdef0123456789abcdef",
+      sessionMaxAgeSeconds: 8 * 60 * 60,
+      trustedOrigins: [],
+    });
+
+    useGoogleAccount({ email: "founder@example.org", hd: "example.org" });
+    await signIn(auth);
+    const founder = await findUserByEmailFromSql(
+      appWithAdmins,
+      appWithAdmins.sql.db(),
+      "founder@example.org",
+    );
+    expect(founder?.isAdmin).toBe(true);
+
+    useGoogleAccount({ email: "teammate@example.org", hd: "example.org" });
+    await signIn(auth);
+    const teammate = await findUserByEmailFromSql(
+      appWithAdmins,
+      appWithAdmins.sql.db(),
+      "teammate@example.org",
+    );
+    expect(teammate?.isAdmin).toBeUndefined();
   });
 });

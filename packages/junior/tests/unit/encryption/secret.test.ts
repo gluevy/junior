@@ -87,11 +87,64 @@ describe("encryptSecret", () => {
       ),
     ).toBe("unknown_key");
   });
+
+  it("derives an encryption key from JUNIOR_SECRET when JUNIOR_ENCRYPTION_KEYS is unset", () => {
+    const derived = keyring({
+      JUNIOR_SECRET: "shared-deployment-secret-value",
+    });
+    const other = keyring({ JUNIOR_SECRET: "different-deployment-secret" });
+    const envelope = encryptSecret(testApp(), "access-token", "key", derived);
+
+    expect(envelope).toMatch(/^jenc:v1:secret-v1:/);
+    expect(decryptSecret(testApp(), envelope, "key", derived)).toEqual({
+      stale: false,
+      text: "access-token",
+    });
+    expect(
+      unreadableReason(() => decryptSecret(testApp(), envelope, "key", other)),
+    ).toBe("invalid");
+
+    const explicit = keyring({
+      JUNIOR_ENCRYPTION_KEYS: NEW_KEY,
+      JUNIOR_SECRET: "shared-deployment-secret-value",
+    });
+    expect(encryptSecret(testApp(), "access-token", "key", explicit)).toMatch(
+      /^jenc:v1:new:/,
+    );
+    expect(
+      unreadableReason(() =>
+        decryptSecret(testApp(), envelope, "key", explicit),
+      ),
+    ).toBe("unknown_key");
+
+    // Rotating from derived `secret-v1` to an explicit key keeps old values
+    // readable until `secret-v1` is removed from `JUNIOR_ENCRYPTION_KEYS`.
+    const migrating = keyring({
+      JUNIOR_ENCRYPTION_KEYS: `${NEW_KEY},secret-v1`,
+      JUNIOR_ENCRYPTION_KEY_ID: "new",
+      JUNIOR_SECRET: "shared-deployment-secret-value",
+    });
+    expect(decryptSecret(testApp(), envelope, "key", migrating)).toEqual({
+      stale: true,
+      text: "access-token",
+    });
+  });
 });
 
 describe("encryption config", () => {
   it.each([
     [{}, "JUNIOR_ENCRYPTION_KEYS is required"],
+    [
+      { JUNIOR_ENCRYPTION_KEYS: `${NEW_KEY},secret-v1` },
+      'JUNIOR_ENCRYPTION_KEYS entry "secret-v1" requires JUNIOR_SECRET',
+    ],
+    [
+      {
+        JUNIOR_SECRET: "shared-deployment-secret-value",
+        JUNIOR_ENCRYPTION_KEY_ID: "old",
+      },
+      'JUNIOR_ENCRYPTION_KEY_ID "old" is not in JUNIOR_ENCRYPTION_KEYS',
+    ],
     [{ JUNIOR_ENCRYPTION_KEYS: "old:c2hvcnQ" }, 'key "old" must be 32 bytes'],
     [
       { JUNIOR_ENCRYPTION_KEYS: `${OLD_KEY},${OLD_KEY}` },

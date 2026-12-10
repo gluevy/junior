@@ -967,6 +967,10 @@ describe("createApp option groups", () => {
     expect(config.eventEmbeddings.enabled).toBeUndefined();
     expect(config.experimental).toEqual({});
     expect(config.configDefaults).toEqual({});
-    expect(config.trust).toEqual({ allowedBotUserIds: [], allowedDomains: [] });
+    expect(config.trust).toEqual({
+      adminEmails: [],
+      allowedBotUserIds: [],
+      allowedDomains: [],
+    });
   });
 });

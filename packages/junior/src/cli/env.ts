@@ -98,7 +98,19 @@ export function loadCliEnvFiles(cwd: string = process.cwd()): void {
   const vercelDeployment =
     (process.env["VERCEL_ENV"] === "production" ||
       process.env["VERCEL_ENV"] === "preview") &&
-    hasValue(process.env["REDIS_URL"]);
+    (hasValue(process.env["REDIS_URL"]) || hasValue(process.env["KV_URL"]));
+
+  // Preserve a deployment or .env.local KV_URL before .env.example fills a
+  // local REDIS_URL placeholder.
+  const syncKvUrl = () => {
+    if (
+      !hasValue(process.env["REDIS_URL"]) &&
+      hasValue(process.env["KV_URL"])
+    ) {
+      process.env["REDIS_URL"] = process.env["KV_URL"].trim();
+    }
+  };
+  syncKvUrl();
 
   for (const root of resolveCliEnvRoots(cwd)) {
     for (const envFile of envFileNames(nodeEnv)) {
@@ -108,6 +120,7 @@ export function loadCliEnvFiles(cwd: string = process.cwd()): void {
       }
 
       process.loadEnvFile(absolutePath);
+      syncKvUrl();
     }
   }
 

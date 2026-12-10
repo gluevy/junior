@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { loadCliEnvFiles } from "@/cli/env";
 import { createEnvFileLoader } from "@/env/files";
 import { loadJuniorTestEnvFiles } from "../../fixtures/env";
 
@@ -83,5 +84,46 @@ describe("loadJuniorTestEnvFiles", () => {
     loadJuniorTestEnvFiles({ env, workspaceRoot, packageRoots: [packageRoot] });
 
     expect(env["ENV_FILE_DEFAULT"]).toBe("example");
+  });
+});
+
+describe("loadCliEnvFiles", () => {
+  it("preserves deployment KV_URL instead of loading .env.example REDIS_URL", () => {
+    const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "junior-cli-env-"));
+    writeFile(path.join(tempRoot, "package.json"), "{}");
+    writeFile(
+      path.join(tempRoot, ".env.example"),
+      ["REDIS_URL=redis://localhost:6382", ""].join("\n"),
+    );
+
+    const saved = {
+      KV_URL: process.env["KV_URL"],
+      NODE_ENV: process.env["NODE_ENV"],
+      REDIS_URL: process.env["REDIS_URL"],
+      VERCEL_ENV: process.env["VERCEL_ENV"],
+      JUNIOR_STATE_ADAPTER: process.env["JUNIOR_STATE_ADAPTER"],
+    };
+    try {
+      delete process.env["NODE_ENV"];
+      delete process.env["REDIS_URL"];
+      delete process.env["JUNIOR_STATE_ADAPTER"];
+      process.env["VERCEL_ENV"] = "production";
+      process.env["KV_URL"] = "rediss://upstash.example.com:6379";
+
+      loadCliEnvFiles(tempRoot);
+
+      expect(process.env["REDIS_URL"]).toBe(
+        "rediss://upstash.example.com:6379",
+      );
+      expect(process.env["JUNIOR_STATE_ADAPTER"]).toBeUndefined();
+    } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) {
+          delete process.env[key];
+        } else {
+          process.env[key] = value;
+        }
+      }
+    }
   });
 });

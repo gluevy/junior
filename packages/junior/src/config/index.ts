@@ -116,7 +116,12 @@ function derive({
       functionMaxDurationSeconds,
     ),
     sql: deriveSql(sql),
-    trust: deriveTrust(trust, signIn.allowedDomains),
+    trust: deriveTrust(
+      trust,
+      signIn.allowedDomains,
+      signIn.allowedDomainsEnvName,
+      signIn.adminEmails,
+    ),
   };
 }
 

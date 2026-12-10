@@ -17,15 +17,16 @@ related:
 | ------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SLACK_SIGNING_SECRET`                      | Yes         | Verifies Slack request signatures.                                                                                                                                          |
 | `SLACK_BOT_TOKEN` or `SLACK_BOT_USER_TOKEN` | Yes         | Posts thread replies and calls Slack APIs.                                                                                                                                  |
-| `REDIS_URL`                                 | Yes         | Runtime state, locks, and durable background task records. Vercel Queues only deliver wakeups.                                                                              |
+| `REDIS_URL` or `KV_URL`                     | Yes         | Runtime state, locks, and durable background task records. Vercel Queues only deliver wakeups.                                                                              |
 | `DATABASE_URL`                              | Yes         | Standard Neon/Vercel Postgres URL for Junior SQL records and reporting. The database needs the pgvector and pg_trgm extensions.                                             |
 | `JUNIOR_DATABASE_DRIVER`                    | No          | SQL client driver for Junior records: `neon` or `postgres`. Defaults to `neon`; set `postgres` for local Postgres or node-postgres deployments.                             |
 | `JUNIOR_SQL_STATEMENT_TIMEOUT_MS`           | No          | PostgreSQL runtime statement timeout in milliseconds. Defaults to `30000` (30 seconds); set `0` to disable. This does not limit `junior upgrade` migrations.                |
 | `JUNIOR_CONVERSATION_WORK_ENABLED`          | No          | Operational kill switch for queue processing and heartbeat recovery. Defaults to `true`; set `false` to acknowledge wakes without running or recovering conversation work.  |
 | `JUNIOR_CACHE_WARMING_ENABLED`              | No          | Operational kill switch for [prompt cache warming](#prompt-cache-warming). Defaults to `true`; set `false` to stop storing requests and drop queued warmups.                |
 | `JUNIOR_IDLE_COMPACTION_ENABLED`            | No          | Operational kill switch for [compaction on idle](#prompt-cache-warming). Defaults to `true`; set `false` to warm large idle Conversations instead of compacting them.       |
-| `JUNIOR_SECRET`                             | Yes         | Signs internal queue/callback payloads and sandbox egress actor context.                                                                                                    |
-| `JUNIOR_ENCRYPTION_KEYS`                    | Yes         | Keys that encrypt stored provider credentials, as comma-separated `<id>:<key>` entries. See [Encryption keys](#encryption-keys).                                            |
+| `JUNIOR_SECRET`                             | Yes         | Signs internal queue/callback payloads, dashboard sessions, and derives a default encryption key when `JUNIOR_ENCRYPTION_KEYS` is unset.                                     |
+| `JUNIOR_ENCRYPTION_KEYS`                    | Conditional | Keys that encrypt stored provider credentials, as comma-separated `<id>:<key>` entries. Optional when `JUNIOR_SECRET` is set; required for key rotation. See [Encryption keys](#encryption-keys). |
+| `JUNIOR_ADMIN_EMAILS`                       | No          | Comma-separated or JSON array of verified Google Workspace emails granted Admin automatically when they sign in.                                                             |
 | `JUNIOR_ENCRYPTION_KEY_ID`                  | Conditional | Id of the key for new values. Required when `JUNIOR_ENCRYPTION_KEYS` has more than one key.                                                                                 |
 | `JUNIOR_BOT_NAME`                           | No          | Name Junior goes by, such as in the dashboard and its system prompt. The build reads it. Defaults to `junior`. `juniorNitro({ botName })` overrides it.                     |
 | `JUNIOR_BOT_SLACK_NAME`                     | No          | Slack bot username. The build reads it. Defaults to the bot name. `juniorNitro({ botSlackName })` overrides it. Set it when the Slack username differs from the bot name.   |
@@ -109,7 +110,7 @@ Use one stable value per deployment. Rotating it invalidates pending internal qu
 
 ## Encryption keys
 
-Junior encrypts stored provider credentials with AES-256-GCM. The keys are separate from `JUNIOR_SECRET`, so you can rotate them on their own schedule. Each stored value records the id of the key that encrypted it.
+Junior encrypts stored provider credentials with AES-256-GCM. When `JUNIOR_ENCRYPTION_KEYS` is unset, Junior derives a single key (`secret-v1`) from `JUNIOR_SECRET`. Set explicit `JUNIOR_ENCRYPTION_KEYS` when you want to rotate encryption keys independently of `JUNIOR_SECRET`. Each stored value records the id of the key that encrypted it.
 
 Generate a key and give it an id, such as the month you made it:
 
@@ -119,7 +120,13 @@ node -e "console.log('2026-11:' + require('node:crypto').randomBytes(32).toStrin
 
 Set the result as `JUNIOR_ENCRYPTION_KEYS`. With one key, `JUNIOR_ENCRYPTION_KEY_ID` is optional. Junior does not start when a key is not 32 bytes, an id repeats, or `JUNIOR_ENCRYPTION_KEY_ID` is not in the list.
 
-To rotate a key:
+To migrate from the default `JUNIOR_SECRET`-derived key (`secret-v1`) to an explicit key without invalidating existing credentials:
+
+1. Set `JUNIOR_ENCRYPTION_KEYS="<new-id>:<new-key>,secret-v1"` and `JUNIOR_ENCRYPTION_KEY_ID="secret-v1"`, then deploy so every instance recognizes the new key.
+2. Switch `JUNIOR_ENCRYPTION_KEY_ID` to `<new-id>` and deploy. Existing `secret-v1` values still decrypt and re-encrypt under `<new-id>` on next read or refresh.
+3. Keep `secret-v1` in `JUNIOR_ENCRYPTION_KEYS` for at least 30 days, then remove `,secret-v1`.
+
+To rotate between explicit keys:
 
 1. Add the new key to `JUNIOR_ENCRYPTION_KEYS`. Keep `JUNIOR_ENCRYPTION_KEY_ID` on the old id, and deploy. All instances can now read values that the new key encrypts.
 2. Set `JUNIOR_ENCRYPTION_KEY_ID` to the new id, and deploy. New values use the new key. Junior saves a credential again with the new key when it reads or refreshes it.
@@ -307,9 +314,10 @@ already joined. Leave it unset in production unless you are testing that path.
 ## Allowed domains
 
 `createApp({ allowedDomains })` is one list of domains for Slack and the
-dashboard. When the option is unset, Junior reads `JUNIOR_ALLOWED_DOMAINS`, a
-comma-separated or JSON array of domains. It is optional, but we recommend it.
-Junior logs a warning at startup when it is empty.
+dashboard. When the option is unset, Junior reads
+`JUNIOR_ALLOWED_GOOGLE_WORKSPACE_DOMAINS` (falling back to
+`JUNIOR_ALLOWED_DOMAINS`), a comma-separated or JSON array of domains. It is
+optional, but we recommend it. Junior logs a warning at startup when it is empty.
 
 ```ts title="server.ts"
 const { app } = await createApp({

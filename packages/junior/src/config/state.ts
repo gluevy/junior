@@ -27,6 +27,7 @@ export function readStateEnv(env: Env): z.input<typeof stateSchema> {
         ? "memory"
         : undefined,
     keyPrefix: toOptionalTrimmed(env["JUNIOR_STATE_KEY_PREFIX"]),
-    redisUrl: toOptionalTrimmed(env["REDIS_URL"]),
+    redisUrl:
+      toOptionalTrimmed(env["REDIS_URL"]) ?? toOptionalTrimmed(env["KV_URL"]),
   };
 }

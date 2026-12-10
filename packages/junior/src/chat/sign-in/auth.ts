@@ -19,6 +19,10 @@ import {
   normalizeIdentityEmail,
 } from "@/chat/identities/identity";
 import { recordGoogleSignIn } from "@/chat/identities/sql";
+import {
+  findUserByEmailFromSql,
+  setUserAdminFromSql,
+} from "@/chat/plugins/viewer";
 import { getActiveSpan, getRootSpan } from "@/chat/sentry";
 import { isAllowedDomain } from "@/chat/identities/trust";
 import { parseEnvList } from "@/config/env-list";
@@ -271,6 +275,16 @@ function createBetterAuth(
           },
           nowMs,
         );
+        if (app.config.trust.adminEmails.includes(email)) {
+          const existing = await findUserByEmailFromSql(
+            app,
+            app.sql.db(),
+            email,
+          );
+          if (existing?.isAdmin !== true) {
+            await setUserAdminFromSql(app, app.sql.db(), email, true);
+          }
+        }
         // A sign-in well inside the session lifetime means the browser lost
         // its session, not that the session expired.
         if (previousSignedInAtMs !== undefined) {

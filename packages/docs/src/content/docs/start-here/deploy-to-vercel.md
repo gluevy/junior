@@ -18,25 +18,26 @@ The scaffolded app is already shaped for Vercel. You link the project, add stora
 
 The button clones this repository into your Git account and deploys
 `apps/example`. It adds Neon Postgres, Upstash Redis, and a private Blob store,
-so Vercel sets `DATABASE_URL`, `REDIS_URL`, and the Blob credentials for you.
-The Sentry integration is optional. Skip it if you do not use Sentry.
+so Vercel sets `DATABASE_URL`, `REDIS_URL` (or `KV_URL`), and the Blob
+credentials for you. The Sentry integration is optional. Skip it if you do not
+use Sentry.
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fgluevy%2Fjunior&root-directory=apps%2Fexample&project-name=junior&repository-name=junior&env=JUNIOR_ALLOWED_DOMAINS%2CJUNIOR_SECRET%2CJUNIOR_ENCRYPTION_KEYS%2CCRON_SECRET%2CGOOGLE_CLIENT_ID%2CGOOGLE_CLIENT_SECRET%2CVERCEL_SANDBOX_KEEPALIVE_MS&envDefaults=%7B%22VERCEL_SANDBOX_KEEPALIVE_MS%22%3A%22900000%22%7D&envDescription=Email%20domains%20that%20may%20use%20Junior%2C%20three%20generated%20secrets%2C%20and%20a%20Google%20OAuth%20client%20for%20dashboard%20sign-in.&envLink=https%3A%2F%2Fjunior.sentry.dev%2Fstart-here%2Fdeploy-to-vercel%2F%23deploy-with-one-click&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22neon%22%2C%22productSlug%22%3A%22neon%22%2C%22protocol%22%3A%22storage%22%7D%2C%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22upstash%22%2C%22productSlug%22%3A%22upstash-kv%22%2C%22protocol%22%3A%22storage%22%7D%2C%7B%22type%22%3A%22blob%22%2C%22access%22%3A%22private%22%7D%5D&integration-ids=oac_5lUsiANun1DEzgLg0NZx5Es3&skippable-integrations=1)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fgluevy%2Fjunior&root-directory=apps%2Fexample&project-name=junior&repository-name=junior&env=JUNIOR_ALLOWED_GOOGLE_WORKSPACE_DOMAINS%2CJUNIOR_ADMIN_EMAILS%2CJUNIOR_SECRET%2CCRON_SECRET%2CGOOGLE_CLIENT_ID%2CGOOGLE_CLIENT_SECRET%2CVERCEL_SANDBOX_KEEPALIVE_MS&envDefaults=%7B%22VERCEL_SANDBOX_KEEPALIVE_MS%22%3A%22900000%22%7D&envDescription=Google%20Workspace%20email%20domains%2C%20initial%20admin%20email%2C%20two%20random%20secrets%2C%20and%20Google%20OAuth%20client%20for%20sign-in.&envLink=https%3A%2F%2Fjunior.sentry.dev%2Fstart-here%2Fdeploy-to-vercel%2F%23deploy-with-one-click&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22neon%22%2C%22productSlug%22%3A%22neon%22%2C%22protocol%22%3A%22storage%22%7D%2C%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22upstash%22%2C%22productSlug%22%3A%22upstash-kv%22%2C%22protocol%22%3A%22storage%22%7D%2C%7B%22type%22%3A%22blob%22%2C%22access%22%3A%22private%22%7D%5D&integration-ids=oac_5lUsiANun1DEzgLg0NZx5Es3&skippable-integrations=1)
 
 Before you select the button, make these values:
 
-| Variable                      | Value                                                                                                                       |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `JUNIOR_ALLOWED_DOMAINS`      | The email domains of your team, such as `example.com`. Dashboard sign-in and Slack accept only these. See [Allowed domains](/reference/config-and-env/#allowed-domains). |
-| `JUNIOR_SECRET`               | Run `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`.                                 |
-| `JUNIOR_ENCRYPTION_KEYS`      | Run `node -e "console.log('2026-12:' + require('node:crypto').randomBytes(32).toString('base64url'))"`.                    |
-| `CRON_SECRET`                 | Run the `JUNIOR_SECRET` command again. Use a different value.                                                              |
-| `GOOGLE_CLIENT_ID`            | The client ID of a Google OAuth web client in your Google Workspace.                                                        |
-| `GOOGLE_CLIENT_SECRET`        | The secret of the same client.                                                                                              |
-| `VERCEL_SANDBOX_KEEPALIVE_MS` | Keep the default, `900000`.                                                                                                 |
+| Variable                                  | Value                                                                                                                       |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `JUNIOR_ALLOWED_GOOGLE_WORKSPACE_DOMAINS` | The email domains of your team, such as `example.com`. Dashboard sign-in and Slack accept only these. See [Allowed domains](/reference/config-and-env/#allowed-domains). |
+| `JUNIOR_ADMIN_EMAILS`                     | Your Google Workspace email (or a comma-separated list). Listed users receive Admin access automatically on first sign-in. |
+| `JUNIOR_SECRET`                           | Any 32-byte random secret, e.g. `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`. Junior also derives its default encryption key from this unless `JUNIOR_ENCRYPTION_KEYS` is set. |
+| `CRON_SECRET`                             | A second random secret for Vercel Cron requests.                                                                            |
+| `GOOGLE_CLIENT_ID`                        | The client ID of a Google OAuth web client in your Google Workspace.                                                        |
+| `GOOGLE_CLIENT_SECRET`                    | The secret of the same client.                                                                                              |
+| `VERCEL_SANDBOX_KEEPALIVE_MS`             | Keep the default, `900000`.                                                                                                 |
 
-Keep the secrets in a password manager. A changed `JUNIOR_ENCRYPTION_KEYS`
-value makes stored credentials unreadable.
+Keep `JUNIOR_SECRET` (and `JUNIOR_ENCRYPTION_KEYS`, if set) in a password manager.
+Changing it makes stored credentials unreadable.
 
 After the first deploy:
 
@@ -44,20 +45,10 @@ After the first deploy:
    `https://<your-domain>/api/auth/callback/google`.
 2. In **Project Settings → Security**, make sure OIDC federation is on. Builds
    and AI Gateway use it.
-3. Make yourself an admin. Clone the new repository, then run these commands
-   from `apps/example`:
-
-   ```bash
-   pnpm install
-   pnpm run prebuild
-   pnpm dlx vercel@latest link
-   pnpm dlx vercel@latest env pull .env.local --environment=production
-   pnpm exec junior admin grant you@example.com
-   ```
-
-4. Sign in at `https://<your-domain>/` and open **Admin**. **Setup** lists
-   the remaining steps, such as Slack, the AI model, the GitHub App, and
-   Sentry. Some steps set deployment env vars and redeploy. For them, add a
+3. Sign in at `https://<your-domain>/admin` with an email from
+   `JUNIOR_ADMIN_EMAILS`. **Setup** lists the remaining steps, such as Vercel
+   access, Slack, the AI model, the GitHub App, and Sentry. Some steps set
+   deployment env vars and redeploy. For them, add a
    [Vercel access token](https://vercel.com/account/settings/tokens) in the
    **Vercel** section. Scope the token to the team that owns the project.
 

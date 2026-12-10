@@ -140,8 +140,10 @@ function parseProvider(value: string | undefined): SubscriptionProviderId {
 }
 
 function canUseStateStore(env: Record<string, string | undefined>): boolean {
-  const hasRedis = Boolean(env["REDIS_URL"]?.trim());
-  const hasKeys = Boolean(env["JUNIOR_ENCRYPTION_KEYS"]?.trim());
+  const hasRedis = Boolean(env["REDIS_URL"]?.trim() || env["KV_URL"]?.trim());
+  const hasKeys = Boolean(
+    env["JUNIOR_ENCRYPTION_KEYS"]?.trim() || env["JUNIOR_SECRET"]?.trim(),
+  );
   return hasRedis && hasKeys;
 }
 
