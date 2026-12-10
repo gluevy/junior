@@ -259,15 +259,28 @@ export async function setVercelProjectEnv(
   }
 }
 
-/**
- * Rebuild the current production deployment with the latest project env
- * vars. It is live when its build ends. Throws a `ToolboxSetupError` (409)
- * when no Admin connected Vercel or no production deployment is ready.
- */
-export async function redeployVercelProduction(
-  app: ToolboxApp,
-): Promise<VercelRedeploy> {
-  const access = await requireVercelAccess(app);
+const projectProductionSchema = z.object({
+  targets: z
+    .object({
+      production: z
+        .object({ id: z.string().min(1).optional() })
+        .nullable()
+        .optional(),
+    })
+    .optional(),
+});
+
+async function currentProductionDeploymentId(
+  access: VercelAccess,
+): Promise<string | undefined> {
+  // After an instant rollback, `targets.production.id` is the deployment
+  // serving traffic; the newest READY build would re-ship the rollback.
+  const project = await vercelRequest(
+    access,
+    `/v9/projects/${encodeURIComponent(access.projectId)}`,
+    projectProductionSchema,
+  );
+  if (project.targets?.production?.id) return project.targets.production.id;
   const listed = await vercelRequest(
     access,
     "/v6/deployments",
@@ -281,8 +294,20 @@ export async function redeployVercelProduction(
       },
     },
   );
-  const current = listed.deployments[0];
-  if (!current) {
+  return listed.deployments[0]?.uid;
+}
+
+/**
+ * Rebuild the current production deployment with the latest project env
+ * vars. It is live when its build ends. Throws a `ToolboxSetupError` (409)
+ * when no Admin connected Vercel or no production deployment is ready.
+ */
+export async function redeployVercelProduction(
+  app: ToolboxApp,
+): Promise<VercelRedeploy> {
+  const access = await requireVercelAccess(app);
+  const deploymentId = await currentProductionDeploymentId(access);
+  if (!deploymentId) {
     throw new ToolboxSetupError(
       "The Vercel project has no ready production deployment to rebuild.",
       409,
@@ -298,7 +323,7 @@ export async function redeployVercelProduction(
       body: {
         name: access.projectName,
         project: access.projectId,
-        deploymentId: current.uid,
+        deploymentId,
         target: "production",
       },
     },

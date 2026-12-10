@@ -27,7 +27,7 @@ import {
 import { workspacesQueryKey } from "../system/workspaceQueries";
 
 const PATH = "/api/toolbox";
-const overviewQueryKey = ["dashboard", "toolbox", "overview"] as const;
+export const overviewQueryKey = ["dashboard", "toolbox", "overview"] as const;
 const repositoriesQueryKey = ["dashboard", "toolbox", "repositories"] as const;
 const sentryProjectsQueryKey = [
   "dashboard",
@@ -227,9 +227,12 @@ export function useConnectSentryTelemetry() {
       }),
     onSuccess: (next) => {
       overview.set(next);
-      // The page gets its browser DSN when it loads. A reload turns on
-      // feedback and browser traces with the DSN just found.
-      if (!window.__JUNIOR_DASHBOARD_SENTRY__) window.location.reload();
+      // The page gets its browser DSN when it loads. Reload whenever the
+      // saved DSN is new or changed so feedback and traces point at it.
+      const savedDsn = next.sentry.telemetry.project?.dsn;
+      if (savedDsn && window.__JUNIOR_DASHBOARD_SENTRY__?.dsn !== savedDsn) {
+        window.location.reload();
+      }
     },
   });
 }

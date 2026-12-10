@@ -33,28 +33,31 @@ function authorized(request: Request): boolean {
 }
 
 describe("Toolbox Vercel access", () => {
-  it("connects, writes project env vars, and redeploys production", async () => {
+  it("connects, writes project env vars, and redeploys the live production target", async () => {
     stubOidc({ project_id: "prj_1", owner_id: "team_1" });
     const envWrites: unknown[] = [];
     const deployments: unknown[] = [];
+    let listedDeployments = false;
     mswServer.use(
       http.get(`${API}/v9/projects/:id`, ({ params, request }) => {
         const teamId = new URL(request.url).searchParams.get("teamId");
         if (!authorized(request) || teamId !== "team_1") {
           return HttpResponse.json({}, { status: 403 });
         }
-        return HttpResponse.json({ id: params["id"], name: "acme-junior" });
+        return HttpResponse.json({
+          id: params["id"],
+          name: "acme-junior",
+          targets: { production: { id: "dpl_rolled_back_to" } },
+        });
       }),
       http.post(`${API}/v10/projects/prj_1/env`, async ({ request }) => {
         expect(new URL(request.url).searchParams.get("upsert")).toBe("true");
         envWrites.push(await request.json());
         return HttpResponse.json({ created: [], failed: [] });
       }),
-      http.get(`${API}/v6/deployments`, ({ request }) => {
-        const query = new URL(request.url).searchParams;
-        expect(query.get("target")).toBe("production");
-        expect(query.get("state")).toBe("READY");
-        return HttpResponse.json({ deployments: [{ uid: "dpl_live" }] });
+      http.get(`${API}/v6/deployments`, () => {
+        listedDeployments = true;
+        return HttpResponse.json({ deployments: [{ uid: "dpl_newer_bad" }] });
       }),
       http.post(`${API}/v13/deployments`, async ({ request }) => {
         deployments.push(await request.json());
@@ -86,6 +89,42 @@ describe("Toolbox Vercel access", () => {
         },
       ],
     ]);
+
+    expect(await redeployVercelProduction(app)).toEqual({
+      deploymentId: "dpl_new",
+      url: "https://acme-new.vercel.app",
+    });
+    expect(listedDeployments).toBe(false);
+    expect(deployments).toEqual([
+      {
+        name: "acme-junior",
+        project: "prj_1",
+        deploymentId: "dpl_rolled_back_to",
+        target: "production",
+      },
+    ]);
+  });
+
+  it("falls back to listing ready production deployments when targets.production.id is absent", async () => {
+    stubOidc({ project_id: "prj_1", owner_id: "team_1" });
+    const deployments: unknown[] = [];
+    mswServer.use(
+      http.get(`${API}/v9/projects/:id`, ({ params }) =>
+        HttpResponse.json({ id: params["id"], name: "acme-junior" }),
+      ),
+      http.get(`${API}/v6/deployments`, ({ request }) => {
+        const query = new URL(request.url).searchParams;
+        expect(query.get("target")).toBe("production");
+        expect(query.get("state")).toBe("READY");
+        return HttpResponse.json({ deployments: [{ uid: "dpl_live" }] });
+      }),
+      http.post(`${API}/v13/deployments`, async ({ request }) => {
+        deployments.push(await request.json());
+        return HttpResponse.json({ id: "dpl_new", url: "acme-new.vercel.app" });
+      }),
+    );
+    const app = testApp();
+    await connectToolboxVercel(app, { token: TOKEN, connectedBy: ADMIN });
 
     expect(await redeployVercelProduction(app)).toEqual({
       deploymentId: "dpl_new",

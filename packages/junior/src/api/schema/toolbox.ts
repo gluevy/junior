@@ -196,6 +196,7 @@ export const toolboxOverviewSchema = z
                 orgSlug: z.string(),
                 projectSlug: z.string(),
                 dsn: z.string(),
+                syncedToVercel: z.boolean(),
               })
               .strict()
               .optional(),

@@ -162,7 +162,13 @@ export interface ToolboxOverview {
       /** Deployment settings that Junior's own Sentry telemetry still needs. */
       missing: Array<"SENTRY_DSN" | "SENTRY_ORG_SLUG">;
       /** The project that the Toolbox found the DSN of. */
-      project?: ToolboxSentryApp["telemetry"];
+      project?: {
+        orgSlug: string;
+        projectSlug: string;
+        dsn: string;
+        /** Vercel saved this DSN and org slug and started a redeploy. */
+        syncedToVercel: boolean;
+      };
       /** Picking a project sets the env on Vercel and redeploys. */
       redeploys: boolean;
     };
@@ -428,7 +434,14 @@ function buildSentryTelemetry(
       (name): name is "SENTRY_DSN" | "SENTRY_ORG_SLUG" =>
         name !== "SENTRY_READ_TOKEN",
     ),
-    project: meta?.telemetry,
+    project: meta?.telemetry
+      ? {
+          orgSlug: meta.telemetry.orgSlug,
+          projectSlug: meta.telemetry.projectSlug,
+          dsn: meta.telemetry.dsn,
+          syncedToVercel: Boolean(meta.telemetry.syncedToVercel),
+        }
+      : undefined,
     redeploys,
   };
 }

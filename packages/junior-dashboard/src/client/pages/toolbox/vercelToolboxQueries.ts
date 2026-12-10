@@ -6,6 +6,7 @@ import {
 } from "@sentry/junior/api/schema";
 
 import { del, fetchDashboardJson, put } from "../../http";
+import { overviewQueryKey } from "./toolboxQueries";
 
 const PATH = "/api/toolbox/vercel";
 const vercelQueryKey = ["dashboard", "toolbox", "vercel"] as const;
@@ -26,8 +27,13 @@ export function useConnectToolboxVercel() {
   return useMutation({
     mutationFn: (token: string) =>
       put(toolboxVercelStatusSchema, PATH, { token }),
-    onSuccess: (status: ToolboxVercelStatus) =>
-      queryClient.setQueryData(vercelQueryKey, status),
+    onSuccess: (status: ToolboxVercelStatus) => {
+      queryClient.setQueryData(vercelQueryKey, status);
+      void queryClient.invalidateQueries({
+        queryKey: overviewQueryKey,
+        exact: true,
+      });
+    },
   });
 }
 
@@ -36,7 +42,12 @@ export function useDisconnectToolboxVercel() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => del(disconnectToolboxProviderResponseSchema, PATH),
-    onSuccess: () =>
-      queryClient.setQueryData(vercelQueryKey, { connected: false }),
+    onSuccess: () => {
+      queryClient.setQueryData(vercelQueryKey, { connected: false });
+      void queryClient.invalidateQueries({
+        queryKey: overviewQueryKey,
+        exact: true,
+      });
+    },
   });
 }

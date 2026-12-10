@@ -72,9 +72,21 @@ export function SentryTelemetrySection(props: { sentry: SentryStatus }) {
           {project && missing.includes("SENTRY_ORG_SLUG") ? (
             <CopyRow label="SENTRY_ORG_SLUG" value={project.orgSlug} />
           ) : null}
-          {redeploys && project ? (
+          {project?.syncedToVercel ? (
             <p className="m-0 text-sm text-dashboard-text">
               Set on Vercel. It works once the redeploy finishes.
+            </p>
+          ) : redeploys && project ? (
+            <p className="m-0 text-sm text-dashboard-text">
+              Not set on Vercel yet. Pick a project below to set it on Vercel
+              and redeploy, or set{" "}
+              {missing.map((name, index) => (
+                <span key={name}>
+                  {index > 0 ? " and " : null}
+                  <code className="font-mono text-xs">{name}</code>
+                </span>
+              ))}{" "}
+              in your host&apos;s env and redeploy.
             </p>
           ) : redeploys ? null : (
             <p className="m-0 text-sm text-dashboard-text">
@@ -93,6 +105,7 @@ export function SentryTelemetrySection(props: { sentry: SentryStatus }) {
               current={project?.projectSlug}
               orgSlug={props.sentry.orgSlug}
               redeploys={redeploys}
+              syncedToVercel={Boolean(project?.syncedToVercel)}
             />
           ) : (
             <p className="m-0 text-xs text-dashboard-text-muted">
@@ -109,6 +122,7 @@ function SentryProjectPicker(props: {
   current?: string;
   orgSlug?: string;
   redeploys: boolean;
+  syncedToVercel: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState(props.current ?? "");
@@ -121,7 +135,11 @@ function SentryProjectPicker(props: {
   return (
     <Collapsible onOpenChange={setOpen} open={open}>
       <DisclosureTrigger>
-        {props.current ? "Change project" : "Find the DSN of a project"}
+        {props.current
+          ? props.redeploys && !props.syncedToVercel
+            ? "Set on Vercel and redeploy"
+            : "Change project"
+          : "Find the DSN of a project"}
       </DisclosureTrigger>
       <CollapsibleContent className={`${toolboxInsetClass} mt-3`}>
         {projects.isPending ? (

@@ -48,6 +48,8 @@ export const toolboxSentryAppSchema = z.object({
       orgSlug: z.string().min(1),
       projectSlug: z.string().min(1),
       dsn: z.string().min(1),
+      /** True only after Vercel saved the env vars and started a redeploy. */
+      syncedToVercel: z.boolean().optional(),
     })
     .optional(),
   connectedAtMs: z.number(),

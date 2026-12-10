@@ -90,11 +90,18 @@ export async function connectSentryTelemetryProject(
       `"${input.projectSlug}" has no active client key. Add one in Sentry.`,
     );
   }
+  // Save with `syncedToVercel: false` first so browser telemetry works right
+  // away and any failed Vercel write never leaves a stale synced flag behind.
   await withToolboxWrite(app, async () => {
     const current = await readToolboxSentryApp(app);
     await putToolboxSentryApp(app, {
       ...current,
-      telemetry: { orgSlug, projectSlug: input.projectSlug, dsn },
+      telemetry: {
+        orgSlug,
+        projectSlug: input.projectSlug,
+        dsn,
+        syncedToVercel: false,
+      },
       connectedAtMs: current?.connectedAtMs ?? Date.now(),
       connectedBy: current?.connectedBy ?? input.connectedBy,
     });
@@ -106,6 +113,19 @@ export async function connectSentryTelemetryProject(
       SENTRY_ORG_SLUG: orgSlug,
     });
     await redeployVercelProduction(app);
+    await withToolboxWrite(app, async () => {
+      const current = await readToolboxSentryApp(app);
+      if (
+        current?.telemetry?.orgSlug === orgSlug &&
+        current.telemetry.projectSlug === input.projectSlug &&
+        current.telemetry.dsn === dsn
+      ) {
+        await putToolboxSentryApp(app, {
+          ...current,
+          telemetry: { ...current.telemetry, syncedToVercel: true },
+        });
+      }
+    });
   }
 }
 

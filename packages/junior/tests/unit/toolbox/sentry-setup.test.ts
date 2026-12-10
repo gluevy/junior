@@ -133,7 +133,12 @@ describe("connectSentryTelemetryProject", () => {
       projectSlug: "web",
       connectedBy: ADMIN,
     });
-    const telemetry = { orgSlug: "acme", projectSlug: "web", dsn: DSN };
+    const telemetry = {
+      orgSlug: "acme",
+      projectSlug: "web",
+      dsn: DSN,
+      syncedToVercel: false,
+    };
     expect((await readToolboxSentryApp(app))?.telemetry).toEqual(telemetry);
 
     // Saving other Sentry credentials keeps the telemetry project.
@@ -142,9 +147,51 @@ describe("connectSentryTelemetryProject", () => {
       connectedBy: ADMIN,
     });
     expect((await readToolboxSentryApp(app))?.telemetry).toEqual(telemetry);
+
+    // Changing the org clears the old org's telemetry DSN.
+    await configureSentryIntegration(app, {
+      orgSlug: "other",
+      webhookSecret: "hook-2",
+      connectedBy: ADMIN,
+    });
+    expect((await readToolboxSentryApp(app))?.telemetry).toBeUndefined();
   });
 
-  it("sets the DSN and org slug on Vercel and redeploys with Vercel access", async () => {
+  it("clears saved telemetry when a new read token switches Sentry orgs", async () => {
+    const app = testApp();
+    let activeOrg = "acme";
+    mswServer.use(
+      http.get("https://sentry.io/api/0/organizations/", () =>
+        HttpResponse.json([{ slug: activeOrg, name: activeOrg.toUpperCase() }]),
+      ),
+      http.get("https://sentry.io/api/0/organizations/:org/projects/", () =>
+        HttpResponse.json([{ slug: "web", name: "Web" }]),
+      ),
+      http.get("https://sentry.io/api/0/projects/acme/web/keys/", () =>
+        HttpResponse.json([{ isActive: true, dsn: { public: DSN } }]),
+      ),
+    );
+    await configureSentryIntegration(app, {
+      readToken: "acme-token",
+      connectedBy: ADMIN,
+    });
+    await connectSentryTelemetryProject(app, {
+      projectSlug: "web",
+      connectedBy: ADMIN,
+    });
+    expect((await readToolboxSentryApp(app))?.telemetry?.orgSlug).toBe("acme");
+
+    activeOrg = "beta";
+    await configureSentryIntegration(app, {
+      readToken: "beta-token",
+      connectedBy: ADMIN,
+    });
+    const saved = await readToolboxSentryApp(app);
+    expect(saved?.orgSlug).toBe("beta");
+    expect(saved?.telemetry).toBeUndefined();
+  });
+
+  it("sets the DSN and org slug on Vercel and marks syncedToVercel only on success", async () => {
     const app = testApp();
     const vercel = "https://api.vercel.com";
     const encode = (value: Record<string, unknown>) =>
@@ -159,6 +206,7 @@ describe("connectSentryTelemetryProject", () => {
     );
     const envWrites: unknown[] = [];
     const redeploys: unknown[] = [];
+    let failRedeploy = false;
     sentryOrgs(() => HttpResponse.json([{ slug: "web", name: "Web" }]));
     mswServer.use(
       http.get("https://sentry.io/api/0/projects/acme/web/keys/", () =>
@@ -175,6 +223,12 @@ describe("connectSentryTelemetryProject", () => {
         HttpResponse.json({ deployments: [{ uid: "dpl_live" }] }),
       ),
       http.post(`${vercel}/v13/deployments`, async ({ request }) => {
+        if (failRedeploy) {
+          return HttpResponse.json(
+            { error: { message: "Redeploy failed" } },
+            { status: 500 },
+          );
+        }
         redeploys.push(await request.json());
         return HttpResponse.json({ id: "dpl_new", url: "acme.vercel.app" });
       }),
@@ -198,6 +252,28 @@ describe("connectSentryTelemetryProject", () => {
     expect(redeploys).toEqual([
       expect.objectContaining({ deploymentId: "dpl_live" }),
     ]);
+    expect((await readToolboxSentryApp(app))?.telemetry).toEqual({
+      orgSlug: "acme",
+      projectSlug: "web",
+      dsn: DSN,
+      syncedToVercel: true,
+    });
+
+    // A later failed Vercel sync clears `syncedToVercel` so the UI does not
+    // claim the new project was pushed to Vercel.
+    failRedeploy = true;
+    await expect(
+      connectSentryTelemetryProject(app, {
+        projectSlug: "web",
+        connectedBy: ADMIN,
+      }),
+    ).rejects.toThrow("Vercel returned 500");
+    expect((await readToolboxSentryApp(app))?.telemetry).toEqual({
+      orgSlug: "acme",
+      projectSlug: "web",
+      dsn: DSN,
+      syncedToVercel: false,
+    });
   });
 
   it("reports a project with no active key", async () => {

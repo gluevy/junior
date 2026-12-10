@@ -205,9 +205,17 @@ export async function configureSentryIntegration(
             projectsCount: current?.projectsCount,
           }
         : { orgSlug: typedOrg, orgName: undefined, projectsCount: undefined };
+    const nextOrg = next.orgSlug?.toLowerCase();
+    const currentOrg = current?.orgSlug?.toLowerCase();
+    const telemetryOrg = current?.telemetry?.orgSlug.toLowerCase();
+    const orgChanged =
+      Boolean(nextOrg) &&
+      ((Boolean(currentOrg) && nextOrg !== currentOrg) ||
+        (Boolean(telemetryOrg) && nextOrg !== telemetryOrg));
     await putToolboxSentryApp(app, {
       ...current,
       ...next,
+      telemetry: orgChanged ? undefined : current?.telemetry,
       connectedAtMs: Date.now(),
       connectedBy: input.connectedBy,
     });
