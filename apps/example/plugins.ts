@@ -17,6 +17,7 @@ export const plugins = defineJuniorPlugins([
   }),
   googlePlugin(),
   hexPlugin(),
+  "@sentry/junior-laravel-cloud",
   linearPlugin(),
   notionPlugin(),
   sentryPlugin(),

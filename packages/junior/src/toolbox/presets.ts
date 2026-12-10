@@ -126,6 +126,17 @@ export const TOOLBOX_PRESETS: readonly ToolboxPreset[] = [
     connectionGuide: { steps: OAUTH_STEPS },
   },
   {
+    key: "laravel-cloud",
+    title: "Laravel Cloud",
+    description:
+      "Laravel Cloud apps, environments, deployments, logs, and resources.",
+    category: "infrastructure",
+    sourceUrl: "https://cloud.laravel.com/mcp",
+    authMode: "oauth",
+    nativePluginName: "laravel-cloud",
+    connectionGuide: { steps: OAUTH_STEPS },
+  },
+  {
     key: "linear",
     title: "Linear",
     description: "Find, create, and update Linear issues and projects.",
