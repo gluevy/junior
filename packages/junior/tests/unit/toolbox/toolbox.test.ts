@@ -610,8 +610,69 @@ describe("Toolbox plugin enablement", () => {
       vi.spyOn(Date, "now").mockReturnValue(now + TOOLBOX_HYDRATION_TTL_MS + 1);
       await hydrateToolboxPluginEnablement(app);
       expect(isPluginEnabled(app, "demo")).toBe(false);
+
+      // Unreadable stored overrides throw and preserve the last hydrated state.
+      await app.state.set("junior:toolbox:plugin-enabled", "corrupt-envelope");
+      await app.state.set("junior:toolbox:rev", "corrupt-rev");
+      await expect(
+        hydrateToolboxPluginEnablement(app, { force: true }),
+      ).rejects.toThrow(/JUNIOR_ENCRYPTION_KEYS/);
+      expect(isPluginEnabled(app, "demo")).toBe(false);
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }
+  });
+
+  it("serializes forced enablement hydration after an in-flight read", async () => {
+    const app = createTestAppContext({
+      defaultPluginsEnabled: false,
+      plugins: [
+        defineJuniorPlugin({
+          manifest: {
+            name: "hosted",
+            displayName: "Hosted",
+            description: "Hosted MCP fixture",
+            mcp: { transport: "http", url: "https://hosted.example/mcp" },
+          },
+        }),
+      ],
+    });
+    await setPluginEnabled(app, "hosted", false);
+
+    // Hold the first read open while an admin enables the plugin and forces a
+    // refresh; the forced hydration must run after the stale one finishes.
+    let releaseFirstRead!: () => void;
+    const firstReadGate = new Promise<void>((resolve) => {
+      releaseFirstRead = resolve;
+    });
+    const originalGet = app.state.get.bind(app.state);
+    let intercepted = false;
+    vi.spyOn(app.state, "get").mockImplementation(async (key) => {
+      if (key === "junior:toolbox:plugin-enabled" && !intercepted) {
+        intercepted = true;
+        const stale = await originalGet(key);
+        await firstReadGate;
+        return stale;
+      }
+      return await originalGet(key);
+    });
+
+    await app.state.set("junior:toolbox:rev", "stale-rev");
+    vi.spyOn(Date, "now").mockReturnValue(
+      Date.now() + TOOLBOX_HYDRATION_TTL_MS + 1,
+    );
+    const staleHydration = hydrateToolboxPluginEnablement(app);
+    await createEncryptedState(app, app.state).set(
+      "junior:toolbox:plugin-enabled",
+      { hosted: true },
+    );
+    await app.state.set("junior:toolbox:rev", "fresh-rev");
+    const forcedHydration = hydrateToolboxPluginEnablement(app, {
+      force: true,
+    });
+    releaseFirstRead();
+    await Promise.all([staleHydration, forcedHydration]);
+
+    expect(isPluginEnabled(app, "hosted")).toBe(true);
   });
 });

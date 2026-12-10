@@ -62,6 +62,8 @@ export interface ToolboxRuntimeState {
   /** Read once, before the first Slack hydration changes the config. */
   slackBaseline?: ToolboxSlackBaseline;
   plugins?: ToolboxPluginEnablementHydration;
+  /** The enablement hydration that runs now, which other callers join. */
+  pluginsHydration?: Promise<void> | undefined;
   /**
    * When true, installed plugins without an explicit Toolbox override default
    * to enabled. Used by test and eval harnesses that wire plugins directly.

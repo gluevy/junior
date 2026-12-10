@@ -137,13 +137,9 @@ async function readConnectedServiceAccounts(
   );
 }
 
-/**
- * Hydrate Admin plugin enablement overrides and connected service-account
- * status onto `app.toolbox.plugins`.
- */
-export async function hydrateToolboxPluginEnablement(
+async function hydrateEnablementOnce(
   app: HydrationApp,
-  options: { force?: boolean } = {},
+  options: { force?: boolean },
 ): Promise<void> {
   const now = Date.now();
   const current = app.toolbox.plugins;
@@ -160,7 +156,7 @@ export async function hydrateToolboxPluginEnablement(
     return;
   }
   const [overrides, serviceAccountConnected] = await Promise.all([
-    readPluginEnablementOverrides(app),
+    readPluginEnablementOverrides(app, { unreadable: "throw" }),
     readConnectedServiceAccounts(app),
   ]);
   app.toolbox.plugins = {
@@ -169,6 +165,31 @@ export async function hydrateToolboxPluginEnablement(
     serviceAccountConnected,
     revision,
   };
+}
+
+/**
+ * Hydrate Admin plugin enablement overrides and connected service-account
+ * status onto `app.toolbox.plugins`. One hydration runs at a time per app: a
+ * plain call joins it, and a forced call runs after it, so no older read
+ * overwrites a newer write.
+ */
+export async function hydrateToolboxPluginEnablement(
+  app: HydrationApp,
+  options: { force?: boolean } = {},
+): Promise<void> {
+  const running = app.toolbox.pluginsHydration;
+  if (running && !options.force) return await running;
+  const next = (running ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(() => hydrateEnablementOnce(app, options));
+  app.toolbox.pluginsHydration = next;
+  try {
+    await next;
+  } finally {
+    if (app.toolbox.pluginsHydration === next) {
+      app.toolbox.pluginsHydration = undefined;
+    }
+  }
 }
 
 /**
