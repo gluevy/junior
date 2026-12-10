@@ -66,8 +66,11 @@ export interface WorkspaceSnapshotBuilder {
 
 // This module saves build progress and owns the Sandbox that runs the build.
 // Each call completes at most one saved step.
-const BUILD_TIMEOUT_MS = 60 * 60 * 1000;
-const BUILD_TIMEOUT_ERROR = "Workspace snapshot build timed out after 1 hour";
+// Vercel Sandbox rejects a timeout above 45 minutes on the Hobby plan, so a
+// longer build budget fails every build there before it starts.
+const BUILD_TIMEOUT_MS = 45 * 60 * 1000;
+const BUILD_TIMEOUT_ERROR =
+  "Workspace snapshot build timed out after 45 minutes";
 const BUILD_LOCK_TTL_MS = 2 * 60 * 1000;
 const BUILD_LOCK_PREFIX = "junior:workspace_snapshot_start";
 const WAIT_POLL_MS = 5_000;
