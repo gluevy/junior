@@ -462,7 +462,9 @@ export function createDashboardApp(
   }
 
   if (authRequired && allowedDomains.length === 0) {
-    throw new Error("Dashboard auth requires allowedDomains");
+    throw new Error(
+      "Dashboard auth requires allowedDomains. Set JUNIOR_ALLOWED_DOMAINS to the email domains that may sign in.",
+    );
   }
 
   // Core owns the Google sign-in session.
