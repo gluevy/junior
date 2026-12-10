@@ -529,9 +529,10 @@ describe("Toolbox plugin enablement", () => {
         },
       });
 
+      const bot = { name: "junior", slackUserName: "junior" };
       const builtSystemPrompts = await buildSystemPrompts(
         [demoRegistration],
-        "junior",
+        bot,
         tempDir,
       );
       const app = createTestAppContext({
@@ -564,12 +565,7 @@ describe("Toolbox plugin enablement", () => {
       // Historical event catalog keeps installed plugins for old rows.
       expect(buildEventCatalog(app)["demo"]).toBeDefined();
       expect(
-        await buildDeploymentSystemPrompt(
-          app,
-          "local",
-          "conversation",
-          "junior",
-        ),
+        await buildDeploymentSystemPrompt(app, "local", "conversation", bot),
       ).not.toContain("DEMO_SYSTEM_PROMPT_MARKER");
       expect(
         profile
@@ -594,12 +590,7 @@ describe("Toolbox plugin enablement", () => {
       ).toContain("demo");
       expect(buildEnabledEventCatalog(app)["demo"]).toBeDefined();
       expect(
-        await buildDeploymentSystemPrompt(
-          app,
-          "local",
-          "conversation",
-          "junior",
-        ),
+        await buildDeploymentSystemPrompt(app, "local", "conversation", bot),
       ).toContain("DEMO_SYSTEM_PROMPT_MARKER");
       expect(
         profile
