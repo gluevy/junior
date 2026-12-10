@@ -195,6 +195,7 @@ export const toolboxOverviewSchema = z
       z
         .object({
           key: z.enum([
+            "vercel",
             "slack",
             "model",
             "github_app",

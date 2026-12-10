@@ -13,6 +13,7 @@ import { gatewayFallbackModelId } from "@/chat/pi/turn-model-routing";
 import type { PluginManifest } from "@/chat/plugins/types";
 import { mapBounded } from "@/fan-out";
 import { listWorkspaces } from "@/workspaces/store";
+import { readToolboxVercelStatus } from "./vercel-project";
 import { GITHUB_APP_ENV_VARS } from "./github-manifest";
 import { SENTRY_MCP_PRESET_KEY } from "./mcp-oauth";
 import { isToolboxMcpProviderOf, toolboxMcpProviderName } from "./mcp-runtime";
@@ -71,7 +72,14 @@ export interface ToolboxPluginOverview {
 
 /** One step of the setup checklist. */
 export interface ToolboxOnboardingStep {
-  key: "slack" | "model" | "github_app" | "workspaces" | "sentry" | "tools";
+  key:
+    | "vercel"
+    | "slack"
+    | "model"
+    | "github_app"
+    | "workspaces"
+    | "sentry"
+    | "tools";
   title: string;
   done: boolean;
 }
@@ -425,13 +433,15 @@ export async function buildToolboxOverview(
   origin: string,
 ): Promise<ToolboxOverview> {
   await hydrateToolboxPluginEnv(app);
-  const [model, github, slack, plugins, mcpConnections] = await Promise.all([
-    buildModel(app),
-    buildGitHub(app),
-    buildSlack(app, origin),
-    buildPlugins(app),
-    buildMcpConnections(app),
-  ]);
+  const [model, github, slack, plugins, mcpConnections, vercel] =
+    await Promise.all([
+      buildModel(app),
+      buildGitHub(app),
+      buildSlack(app, origin),
+      buildPlugins(app),
+      buildMcpConnections(app),
+      readToolboxVercelStatus(app),
+    ]);
   const sentry = await buildSentry(app, origin, mcpConnections);
   // An OAuth server gives the agent tools once an Admin connected it. Sentry
   // MCP counts for the Sentry step instead.
@@ -459,6 +469,7 @@ export async function buildToolboxOverview(
     presets: TOOLBOX_PRESETS,
     mcpConnections,
     onboardingSteps: [
+      { key: "vercel", title: "Vercel access", done: vercel.connected },
       { key: "slack", title: "Slack app", done: slack.status === "connected" },
       { key: "model", title: "AI model", done: model.ready },
       {
