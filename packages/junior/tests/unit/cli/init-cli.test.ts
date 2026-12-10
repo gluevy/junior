@@ -44,10 +44,10 @@ function removeExampleOnlyServerConfig(source: string): string {
         "export default withExampleLivePreview(app);",
         "export default app;",
       )
-      // The example deployment allows Sentry; the scaffold uses a placeholder.
+      // The example explains why it leaves `allowedDomains` to env.
       .replace(
-        'allowedDomains: ["sentry.io"]',
-        'allowedDomains: ["example.com"]',
+        /\/\/ Allowed domains come from `JUNIOR_ALLOWED_DOMAINS`\. The example sets no\n\/\/ org defaults, so each deployment trusts only the domains that it names\.\n/,
+        "",
       )
       .replace(/  dashboard: \{[\s\S]*?  \},\n  plugins,/, "  plugins,")
       .replace(/  configDefaults: \{[\s\S]*?  \},\n/, ""),
