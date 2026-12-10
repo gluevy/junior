@@ -21,10 +21,7 @@ import { createHash } from "node:crypto";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { createWebAuthorization } from "@/conversations/web-authorization";
 import { loadConversationProjection } from "@/conversations/projection";
-import {
-  childAgentTurnOptions,
-  commitParentMessageFork,
-} from "@/chat/child-agents/parent-message";
+import { childAgentTurnOptions } from "@/chat/child-agents/parent-message";
 import { readParentMessage } from "@/chat/child-agents/parent-message-input";
 import { isChildAgentEvent } from "@/chat/child-agents/child-input";
 import {
@@ -315,6 +312,7 @@ export function createConversationTurnWorker(
           : await webTurnInputs(
               app,
               turnInputs.map((message) => ({
+                artifactComments: message.meta?.artifactComments,
                 reviewItemChange: message.meta?.reviewItemChanges?.[0],
                 text: message.text,
               })),
@@ -514,12 +512,6 @@ export function createConversationTurnWorker(
               },
             });
           }
-          // A fork's History base goes first, so its own events never share
-          // a seq with the inherited history (`appendHistoryBase`).
-          await commitParentMessageFork(app, {
-            conversationId: context.conversationId,
-            inputs: resolved.batch.map((entry) => entry.message),
-          });
           await persistConversationMessages(app, {
             conversation,
             conversationId: context.conversationId,

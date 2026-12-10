@@ -3,23 +3,20 @@
 // dashboard-routes).
 
 import { Hono, type Context } from "hono";
-import { type BotModelConfig, type RuntimeLimits } from "@/chat/config";
-import { loadConfig, type ConfigInput } from "@/config";
+import { loadConfig } from "@/config";
 import { assertLoggingConfigured, logException, logWarn } from "@/chat/logging";
 import { executeAgentRun } from "@/chat/agent";
 import { normalizeSandboxEgressTracePropagationDomains } from "@/chat/sandbox/egress/tracing";
 import { createSandboxProvider } from "@/chat/sandbox/provider";
-import type { ExperimentalFeaturesConfig } from "@/chat/experimental";
 import { readBuild, type JuniorBuild } from "@/app/build";
 import { createAppContext, type AppContext } from "@/app/context";
-import type { JuniorAppPaths } from "@/app/context-types";
+import { appConfigInput, type JuniorAppOptions } from "@/app/options";
 import { resolveAppPaths, withBuiltInSkills } from "@/chat/discovery";
 import {
   type PluginApiRouteRegistration,
   getPluginApiRoutes,
   getPluginRoutes,
 } from "@/chat/plugins/hooks/routes";
-import type { MemoryOptions } from "@/chat/memory/registration";
 import { readObjectLinkTypes } from "@/api/objects/resolve";
 import {
   hasConfiguredPluginCatalog,
@@ -35,7 +32,6 @@ import {
   pluginCatalogConfigFromEnv,
   pluginCatalogConfigFromPluginSet,
   pluginRuntimeRegistrationsFromPluginSet,
-  type JuniorPluginSet,
 } from "./plugins";
 import { hydrateToolboxFailOpen } from "@/toolbox/hydrate";
 import { hydrateToolboxSlackForIngress } from "@/toolbox/slack-setup";
@@ -65,10 +61,7 @@ import {
   consumeConversationQueueMessage,
   createVercelConversationWorkCallback,
 } from "@/chat/task-execution/vercel-callback";
-import type {
-  ConversationQueueMessage,
-  ConversationWorkQueue,
-} from "@/chat/task-execution/queue";
+import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
@@ -81,8 +74,6 @@ import { appendCoreAgentInput } from "@/turn-steps/ingress";
 import {
   createVercelPluginTaskCallback,
   createVercelPluginTaskSender,
-  type PluginTaskQueueMessage,
-  type PluginTaskSendOptions,
 } from "@/chat/plugins/task-queue";
 import {
   processPluginTask,
@@ -98,11 +89,7 @@ import { sweepDeliveries } from "@/delivery/sweep";
 import { mountCoreQueueRoutes } from "@/app/core-queue-routes";
 import { createDeploymentDelivery } from "@/turn-steps/turn-ended";
 import { createEngineContext } from "@/turn-steps/engine-context";
-import {
-  createVercelBackgroundCompactionQueue,
-  type BackgroundCompactionMessage,
-  type BackgroundCompactionQueue,
-} from "@/chat/services/background-compaction-queue";
+import { createVercelBackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 import {
   createProductionConversationWorkOptions,
   createProductionSlackWebhookServices,
@@ -110,6 +97,14 @@ import {
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import type { ConversationWorkCallbackOptions } from "@/chat/app/conversation-work";
 import { createAgentRunner } from "@/chat/runtime/agent-runner";
+import {
+  parseArtifactHost,
+  createArtifactOpenRoute,
+  handleArtifactSignIn,
+} from "@/artifacts/sign-in";
+import { serveArtifactPreview } from "@/artifacts/preview";
+import { refuseUnhookedUpgrades } from "@/app/websocket-upgrades";
+import { serveArtifact } from "@/artifacts/serve";
 import { PUBLIC_IMAGE_PATHS } from "@/chat/files/store";
 import { publicImageGET } from "@/handlers/public-images";
 import type { WaitUntilFn } from "@/handlers/types";
@@ -140,7 +135,6 @@ import {
   validateDashboardRouteOwnership,
   type AuthenticatedRoute,
   type HostRouteRegistration,
-  type JuniorDashboardOptions,
 } from "./dashboard-routes";
 
 export { defineJuniorPlugins } from "./plugins";
@@ -150,142 +144,11 @@ export type {
   JuniorPluginSet,
   JuniorPluginSetOptions,
 } from "./plugins";
-import type { SandboxProvider } from "@/chat/sandbox/provider";
 export type { JuniorBuild } from "@/app/build";
+export type { JuniorAppOptions } from "@/app/options";
 export type { JuniorDashboardOptions } from "./dashboard-routes";
 export type { JuniorAppPaths } from "@/app/context-types";
 export type { MemoryOptions } from "@/chat/memory/registration";
-export interface JuniorAppOptions extends BotModelConfig {
-  /**
-   * Embed the searchable events of a Conversation after each completed Turn,
-   * so `searchConversationEvents` also matches its history by meaning. This
-   * costs one embedding call per 32 new events. Disabled by default. Word
-   * search works without it.
-   */
-  eventEmbeddings?: { enabled?: boolean };
-  /**
-   * Domains that may use Junior. Slack checks the email domain of the
-   * author's Slack profile. Dashboard Google sign-in checks the `hd` claim of
-   * the Google Workspace account. Defaults to `JUNIOR_ALLOWED_DOMAINS`.
-   * Recommended. Dashboard auth requires at least one. Empty lets every
-   * Slack workspace member use Junior.
-   */
-  allowedDomains?: string[];
-  /**
-   * The `juniorNitro()` build of this app. Defaults to the build that bundles
-   * this server. With no build, such as in `nitro dev`, each Turn builds its
-   * system prompt from the plugins and the app files.
-   */
-  build?: JuniorBuild;
-  /** Authenticated dashboard mounted by core when configured. */
-  dashboard?: JuniorDashboardOptions;
-  /**
-   * Opt into unstable product features. Experimental keys may change or be
-   * removed without a stable migration path; leave unset in production unless
-   * you are deliberately dogfooding a pre-stable surface.
-   */
-  experimental?: ExperimentalFeaturesConfig;
-  /** Turn and conversation limits. Unset limits keep their defaults. */
-  limits?: RuntimeLimits;
-  /** Long-term Memory settings. Memory is always on. */
-  memory?: MemoryOptions;
-  /** Slack-specific overrides applied after env parsing. */
-  slack?: {
-    /** Slack emoji shown while Junior is processing. Defaults to `eyes`. */
-    processingReactionEmoji?: string;
-    /** Slack emoji shown after a turn completes. Defaults to `white_check_mark`. */
-    completedReactionEmoji?: string;
-    /**
-     * Slack user IDs of bots that may start a Turn from a mention or DM. Bots
-     * have no profile email, so `allowedDomains` blocks them otherwise.
-     */
-    allowedBotUserIds?: string[];
-    /**
-     * Join each public channel created after this is on. Existing channels
-     * are not joined. The Slack app must subscribe to `channel_created`.
-     * Defaults to `false`.
-     */
-    autoJoinNewChannels?: boolean;
-  };
-  /** Install-wide provider defaults. Unregistered `provider.key` entries warn at startup. */
-  configDefaults?: Record<string, unknown>;
-  /** Build the conversation worker's queue wiring from this app's context. */
-  conversationWork?: (context: AppContext) => ConversationWorkCallbackOptions;
-  /**
-   * Replace the Vercel Queue transport for conversation work, for example
-   * with an in-process queue. `consume` runs one message through this app's
-   * worker. Every app route and worker sends to the returned queue.
-   */
-  conversationWorkQueue?: (
-    consume: (
-      message: ConversationQueueMessage,
-      delivery: { messageId: string },
-    ) => Promise<void>,
-  ) => ConversationWorkQueue;
-  /**
-   * Replace the Vercel Queue transport for plugin tasks, for example with an
-   * in-process queue. `consume` runs one task through this app's task runner.
-   * Completed Slack turns send their plugin tasks to the returned queue.
-   * Mailbox turns, such as web turns, run their plugin tasks in the worker
-   * and do not use this queue.
-   */
-  pluginTaskQueue?: (
-    consume: (
-      message: PluginTaskQueueMessage,
-      delivery?: { deliveryCount: number },
-    ) => Promise<void>,
-  ) => {
-    send(
-      message: PluginTaskQueueMessage,
-      options?: PluginTaskSendOptions,
-    ): Promise<void>;
-  };
-  /**
-   * Replace the Vercel Queue transport for background compaction jobs, for
-   * example with an in-process queue. `consume` runs one job.
-   */
-  backgroundCompactionQueue?: (
-    consume: (message: BackgroundCompactionMessage) => Promise<void>,
-  ) => BackgroundCompactionQueue;
-  /** Direct plugin set override. Usually omitted when `juniorNitro()` uses a plugin module. */
-  plugins?: JuniorPluginSet;
-  /**
-   * Directories of the app content. The built-in skills load before
-   * `skillRoots`. Defaults to the app in the working directory: its `app/`
-   * directory, with `skills/` and `plugins/` in it.
-   */
-  paths?: JuniorAppPaths;
-  /** Vercel Queues settings. */
-  queue?: {
-    /**
-     * Vercel Queues API base URL, such as `http://127.0.0.1:3100`, for a local
-     * queue server in development or tests. Defaults to `JUNIOR_QUEUE_API_URL`.
-     */
-    apiUrl?: string | undefined;
-  };
-  /** Sandbox execution options. */
-  sandbox?: {
-    /**
-     * Run sandboxes on this provider instead of the one that
-     * `JUNIOR_SANDBOX_PROVIDER` selects, such as a local one in tests.
-     */
-    provider?: SandboxProvider | undefined;
-    /**
-     * vCPUs of each sandbox. Each vCPU adds 2 GB of memory. A Workspace vCPU
-     * count wins over it, and it wins over `SANDBOX_VCPUS`.
-     */
-    vcpus?: number | undefined;
-    /**
-     * Egress domains allowed to carry Sentry trace propagation headers.
-     * Entries may be exact domains or leading wildcard domains such as
-     * `*.sentry.io`; wildcard entries match subdomains, not the apex domain.
-     */
-    egressTracePropagationDomains?: string[] | undefined;
-  };
-  /** The engine that runs Turns. Defaults to `JUNIOR_TURN_ENGINE`. */
-  turnEngine?: "main" | "core" | undefined;
-  waitUntil?: WaitUntilFn;
-}
 
 /** Build a `WaitUntilFn`, preferring Vercel's lifetime extension when available. */
 async function defaultWaitUntil(): Promise<WaitUntilFn> {
@@ -302,60 +165,6 @@ async function defaultWaitUntil(): Promise<WaitUntilFn> {
       promise.catch(console.error);
     };
   }
-}
-
-/** Config values that createApp options and the build set over env. */
-function appConfigInput(
-  options: JuniorAppOptions | undefined,
-  build: JuniorBuild | undefined,
-): ConfigInput {
-  const dashboard = options?.dashboard ?? build?.dashboard;
-  return {
-    bot: {
-      modelId: options?.modelId,
-      decisionModelId: options?.decisionModelId,
-      embeddingModelId: options?.embeddingModelId,
-      fastModelId: options?.fastModelId,
-      rerankingModelId: options?.rerankingModelId,
-      guardianModelId: options?.guardianModelId,
-      imageGenerationModelId: options?.imageGenerationModelId,
-      transcriptionModelId: options?.transcriptionModelId,
-      visionModelId: options?.visionModelId,
-      webSearchModelId: options?.webSearchModelId,
-      refusalFallbackModelId: options?.refusalFallbackModelId,
-      name: build?.botName,
-      slackUserName: build?.botSlackName,
-    },
-    configDefaults: options?.configDefaults,
-    dashboard: dashboard && {
-      basePath: dashboard.basePath,
-      baseURL: dashboard.baseURL,
-      disabled: dashboard.disabled,
-    },
-    deployment: {
-      configuredBaseUrl: dashboard?.baseURL?.trim() || undefined,
-    },
-    eventEmbeddings: options?.eventEmbeddings,
-    experimental: options?.experimental,
-    functionMaxDurationSeconds: build?.functionMaxDurationSeconds,
-    limits: options?.limits,
-    memory: {
-      disableExtraction: options?.memory?.disableExtraction,
-      disableRecall: options?.memory?.disableRecall,
-      modelId: options?.memory?.modelId?.trim() || undefined,
-    },
-    queue: { apiUrl: options?.queue?.apiUrl },
-    sandbox: { vcpus: options?.sandbox?.vcpus },
-    slack: {
-      completedReactionEmoji: options?.slack?.completedReactionEmoji,
-      processingReactionEmoji: options?.slack?.processingReactionEmoji,
-    },
-    trust: {
-      allowedBotUserIds: options?.slack?.allowedBotUserIds,
-      allowedDomains: options?.allowedDomains,
-    },
-    turnEngine: options?.turnEngine,
-  };
 }
 
 function warnUnregisteredConfigDefaults(
@@ -679,6 +488,22 @@ async function mountApp({
     method: ["GET", "POST"],
     path: MCP_CONSENT_PATH,
   };
+  // Artifact hosts sign in through the dashboard at the public base URL, so
+  // they need both, and that host must not look like an artifact host.
+  const artifactsBaseUrl = config.deployment.baseUrl;
+  const artifactsDomain =
+    dashboard && !dashboard.disabled && artifactsBaseUrl
+      ? config.artifacts.domain
+      : undefined;
+  if (
+    artifactsDomain &&
+    artifactsBaseUrl &&
+    parseArtifactHost(new URL(artifactsBaseUrl).host, artifactsDomain)
+  ) {
+    throw new Error(
+      "JUNIOR_ARTIFACTS_DOMAIN must not contain the dashboard host",
+    );
+  }
   const authenticatedRoutes: AuthenticatedRoute[] =
     dashboard && !dashboard.disabled
       ? [
@@ -697,6 +522,15 @@ async function mountApp({
           ...createToolboxCallbackRoutes(context, {
             basePath: dashboard.basePath,
           }),
+          ...(artifactsDomain && signInConfig
+            ? [
+                createArtifactOpenRoute(
+                  context,
+                  artifactsDomain,
+                  signInConfig.sessionMaxAgeSeconds,
+                ),
+              ]
+            : []),
         ]
       : [];
   validateDashboardRouteOwnership({
@@ -724,6 +558,33 @@ async function mountApp({
     logException(err, "route.unhandled.exception");
     return c.text("Internal Server Error", 500);
   });
+  app.use("*", refuseUnhookedUpgrades);
+
+  // Artifact hosts are whole hostnames, so they are answered here, ahead of
+  // every other route, and never reach the API or the dashboard.
+  if (artifactsDomain && artifactsBaseUrl) {
+    const dashboardOrigin = new URL(artifactsBaseUrl).origin;
+    app.use("*", async function artifactHost(c, next) {
+      const host = parseArtifactHost(new URL(c.req.url).host, artifactsDomain);
+      if (!host) return await next();
+      const signIn = await handleArtifactSignIn(context, c.req.raw);
+      if (signIn) return signIn;
+      return host.dev
+        ? await serveArtifactPreview({
+            app: context,
+            dashboardOrigin,
+            request: c.req.raw,
+            slug: host.slug,
+          })
+        : await serveArtifact({
+            dashboardOrigin,
+            db: context.sql,
+            request: c.req.raw,
+            slug: host.slug,
+            storage: context.attachmentStorage,
+          });
+    });
+  }
 
   // Toolbox env vars and Remote MCP servers that an Admin set apply to
   // every route, such as plugin webhooks and OAuth callbacks, and to the
