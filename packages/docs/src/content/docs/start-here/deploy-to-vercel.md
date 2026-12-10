@@ -55,10 +55,11 @@ After the first deploy:
    pnpm exec junior admin grant you@example.com
    ```
 
-4. Sign in at `https://<your-domain>/` and open **Toolbox**. It lists the
-   remaining steps, such as the AI model, the GitHub App, and Sentry.
-5. Set up Slack with [Slack App Setup](/start-here/slack-app-setup/), and
-   follow [Point Slack at production](#point-slack-at-production).
+4. Sign in at `https://<your-domain>/` and open **Admin**. **Setup** lists
+   the remaining steps, such as Slack, the AI model, the GitHub App, and
+   Sentry. Some steps set deployment env vars and redeploy. For them, add a
+   [Vercel access token](https://vercel.com/account/settings/tokens) in the
+   **Vercel** section. Scope the token to the team that owns the project.
 
 The rest of this page explains each part, for a deploy that you set up by hand.
 

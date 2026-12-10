@@ -24,6 +24,10 @@ import {
   useToolboxOverview,
 } from "../toolbox/toolboxQueries";
 import {
+  VercelStatusChips,
+  VercelToolboxSection,
+} from "../toolbox/VercelToolboxSection";
+import {
   GitHubConnectedNotice,
   McpConnectedNotice,
 } from "./AdminConnectedNotices";
@@ -40,7 +44,7 @@ import {
 
 /**
  * Set up the deployment as a Junior admin, on one page whose pane lists its
- * sections: setup left, Slack, GitHub, Sentry, Remote MCP, plugins, and
+ * sections: setup left, Vercel, Slack, GitHub, Sentry, Remote MCP, plugins, and
  * models.
  *
  * The server hides admin pages and service accounts from other viewers and
@@ -81,6 +85,13 @@ export function AdminPage(props: { pages: PluginUserPageLink[] }) {
         {withOverview((data) => (
           <AdminSetupChecklist steps={data.onboardingSteps} />
         ))}
+      </AdminSection>
+      <AdminSection
+        page={NAV_PAGES.adminVercel}
+        aside={<VercelStatusChips />}
+        description="Some steps set deployment env vars and redeploy. They need a Vercel token with access to this project."
+      >
+        <VercelToolboxSection />
       </AdminSection>
       <AdminSection
         page={NAV_PAGES.adminSlack}
