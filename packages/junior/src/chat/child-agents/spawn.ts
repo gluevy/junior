@@ -55,7 +55,12 @@ export function bindSpawnAgent(
   >,
   run: Pick<
     AgentRun,
-    "actor" | "conversationId" | "credentialContext" | "dispatch" | "turnId"
+    | "actor"
+    | "actorIsApp"
+    | "conversationId"
+    | "credentialContext"
+    | "dispatch"
+    | "turnId"
   >,
   options: SpawnOptions,
 ): SpawnAgent | undefined {
@@ -63,6 +68,7 @@ export function bindSpawnAgent(
   if (!actor) {
     return undefined;
   }
+  const authorIsBot: true | undefined = run.actorIsApp ? true : undefined;
   return async (
     input: SpawnAgentInput,
     call: { signal?: AbortSignal; toolCallId: string },
@@ -77,6 +83,7 @@ export function bindSpawnAgent(
       app,
       {
         actor,
+        ...(authorIsBot ? { authorIsBot } : undefined),
         ...(input.name ? { agentName: input.name } : undefined),
         ...(input.agentType ? { agentType: input.agentType } : undefined),
         ...(input.fork ? { fork: true as const } : undefined),

@@ -13,6 +13,7 @@ import type { InboundMessage } from "@/chat/task-execution/store";
 const parentMessageSchema = z
   .object({
     actor: actorSchema,
+    authorIsBot: z.literal(true).optional(),
     credentialContext: credentialContextSchema.optional(),
     fork: z.literal(true).optional(),
     kind: z.literal("parent_message"),

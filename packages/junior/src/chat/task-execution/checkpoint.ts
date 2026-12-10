@@ -93,6 +93,7 @@ interface TurnCheckpointWrite {
   sliceId?: number | undefined;
   // --- SQL dual-write / restore only ---
   actor?: Actor | undefined;
+  actorIsApp?: true | undefined;
   channelName?: string | undefined;
   credentialSubject?: CredentialSubject | undefined;
   watch?: TurnWatch | undefined;
@@ -244,6 +245,7 @@ function sharedWrite(
     turnId: args.turnId,
     ...definedProps({
       actor: args.actor,
+      actorIsApp: args.actorIsApp,
       channelName: args.channelName ?? latest?.channelName,
       credentialSubject: args.credentialSubject,
       watch: args.watch,

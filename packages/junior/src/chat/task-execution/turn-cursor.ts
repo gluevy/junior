@@ -150,6 +150,8 @@ export interface TurnRecord {
   actor?: Actor | undefined;
   /** Identity id of `actor`, the Actor that started this Turn. */
   actorIdentityId?: string | undefined;
+  /** True when the Turn started for an allowlisted app or bot, not a person. */
+  actorIsApp?: true | undefined;
   channelName?: string | undefined;
   /** Delegated subject the Turn started with. Resume must verify it again. */
   credentialSubject?: CredentialSubject | undefined;
@@ -307,6 +309,7 @@ const storedTurnRecordSchema = z
     // TODO(dcramer): Require Actor after no deployed Turn cursor can omit it.
     actor: actorSchema.optional(),
     actorIdentityId: z.string().min(1).optional(),
+    actorIsApp: z.literal(true).optional(),
     schemaVersion: z.literal(TURN_CURSOR_SCHEMA_VERSION),
     version: z.number().int().nonnegative(),
     conversationId: z.string().min(1),
@@ -531,6 +534,7 @@ function materializeTurnRecord(
     cumulativeDurationMs: runtimeMetrics?.cumulativeDurationMs ?? 0,
     ...definedProps({
       actorIdentityId: stored.actorIdentityId,
+      actorIsApp: stored.actorIsApp,
       channelName: runtimeMetrics?.channelName,
       credentialSubject: stored.credentialSubject,
       watch: stored.watch,
@@ -663,6 +667,7 @@ export async function getTurnRecordForResume(
 function buildStoredRecord(args: {
   actor?: Actor | undefined;
   actorIdentityId?: string | undefined;
+  actorIsApp?: true | undefined;
   conversationId: string;
   credentialSubject?: CredentialSubject | undefined;
   watch?: TurnWatch | undefined;
@@ -706,6 +711,7 @@ function buildStoredRecord(args: {
     ...definedProps({
       actor: args.actor,
       actorIdentityId: args.actorIdentityId,
+      actorIsApp: args.actorIsApp,
       credentialSubject: args.credentialSubject,
       watch: args.watch,
       cumulativeToolCallCount: args.cumulativeToolCallCount,
@@ -872,6 +878,7 @@ async function writeTurnState(
       source: args.existing.source,
       ...definedProps({
         actorIdentityId: args.existing.actorIdentityId,
+        actorIsApp: args.existing.actorIsApp,
         credentialSubject: args.existing.credentialSubject,
         watch: args.existing.watch,
         cumulativeToolCallCount: args.existing.cumulativeToolCallCount,
@@ -931,6 +938,7 @@ export async function upsertTurnRecord(
     /** Provenance for trailing newly committed messages, such as steering. */
     trailingMessageProvenance?: ConversationMessageProvenance[] | undefined;
     actor?: Actor | undefined;
+    actorIsApp?: true | undefined;
     resumeReason?: TurnPauseReason;
     errorMessage?: string | undefined;
     resumedFromSliceId?: number | undefined;
@@ -1083,6 +1091,7 @@ async function upsertTurnRecordLocked(
       source: args.source,
       ...definedProps({
         actorIdentityId,
+        actorIsApp: existingRecord?.actorIsApp ?? args.actorIsApp,
         credentialSubject:
           existingRecord?.credentialSubject ?? args.credentialSubject,
         watch: existingRecord?.watch ?? args.watch,

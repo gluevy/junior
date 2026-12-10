@@ -17,6 +17,31 @@ Add or update an entry in the same pull request as the change. Newest first.
 
 ## Entries
 
+### Child agents inherit personal model subscriptions
+
+- **What:** Human-initiated child agent Turns (`source.kind === "parent_message"`
+  with a `UserActor` and `authorIsBot !== true`) inherit the initiating person's
+  personal model subscription in both the core engine (`isHumanTurnRequester`)
+  and legacy engine (`isHumanAgentRun`). Allowlisted Slack bots propagate
+  `authorIsBot: true` onto `ParentMessage` and persist `actorIsApp: true` on
+  legacy Turn cursors (`turn-cursor.ts`, `checkpoint.ts`, `resume.ts`) so
+  bot-spawned child agents stay on AI Gateway across initial runs and resumes
+  even when `fallbackToGateway` is `false`. System/automation child agents and
+  Watch/Event turns remain on AI Gateway. Only model routing reads
+  `isHumanTurnRequester` / `isHumanAgentRun`; Guardian review, input provenance,
+  skills, tool permissions, automated-turn limits, and non-bot partition hashes
+  are unchanged.
+- **Why:** Child agents spawned during an interactive human request previously
+  billed AI Gateway at full Opus rates instead of the person's connected Claude
+  or ChatGPT subscription.
+- **Where:** `packages/junior/src/turn-steps/requester.ts`,
+  `packages/junior/src/chat/agent/model-routing.ts`,
+  `packages/junior/src/chat/child-agents/{parent-message-input,parent-message,types,create,spawn,message}.ts`,
+  `packages/junior/src/turn-steps/{tool-context,ingress}.ts`,
+  `packages/junior/src/chat/task-execution/{mailbox-turn,conversation-turn,turn-cursor,checkpoint}.ts`,
+  `packages/junior/src/chat/agent/{index,resume}.ts`, and unit/component tests.
+- **Upstream:** Needs rework (depends on per-user model subscriptions).
+
 ### Admin plugin enable/disable controls
 
 - **What:** Installed plugins start disabled unless all required env vars are

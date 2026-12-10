@@ -168,8 +168,8 @@ export type TurnRequesterActor = Pick<SourcedTurnInput, "source"> & {
 };
 
 /**
- * True when the requester is a person writing their own message: a person
- * Source and a User Actor, and not an allowlisted Slack bot.
+ * True when the requester is a person writing their own message or a child
+ * agent spawned for that person's Turn, and not an allowlisted Slack bot.
  */
 export function isHumanTurnRequester(
   requester: TurnRequesterActor | undefined,
@@ -177,7 +177,8 @@ export function isHumanTurnRequester(
   return (
     requester !== undefined &&
     requester.authorIsBot !== true &&
-    isPersonSource(requester.source) &&
+    (isPersonSource(requester.source) ||
+      requester.source.kind === "parent_message") &&
     isUserActor(requester.actor)
   );
 }

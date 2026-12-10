@@ -42,6 +42,8 @@ import { legacyWebMailboxMetadataSchema } from "@/conversations/web-mailbox";
 export type MailboxTurnInput = {
   actor: Actor;
   author: ConversationAuthor;
+  /** True when the parent Turn came from an allowlisted app or bot. */
+  authorIsBot?: true;
   /** Grants of a system Actor that a child agent's input continues. */
   credentialContext?: CredentialContext;
   message: InboundMessage;
@@ -436,6 +438,7 @@ function parseParentMessages(
     return {
       actor: parentMessage.actor,
       author: parentMessageAuthor(parentMessage.parentConversationId),
+      ...(parentMessage.authorIsBot ? { authorIsBot: true } : undefined),
       ...(parentMessage.credentialContext
         ? { credentialContext: parentMessage.credentialContext }
         : undefined),

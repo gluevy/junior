@@ -13,8 +13,8 @@ import type { TurnReasoningLevel } from "@/chat/reasoning-level";
 import { isPersonInput } from "@/conversations/kind-behavior";
 
 /**
- * True when the run answers a person's own message: not an Automation or
- * agent dispatch, and not an allowlisted app or bot that wrote the request.
+ * True when the run answers a person's own message or a child agent spawned
+ * for that person: not an Automation or agent dispatch, and not a bot.
  */
 export function isHumanAgentRun(
   run: Pick<AgentRun, "actorIsApp" | "dispatch" | "source">,
@@ -23,7 +23,7 @@ export function isHumanAgentRun(
   return (
     !run.dispatch &&
     run.actorIsApp !== true &&
-    isPersonInput(run.source.kind) &&
+    (isPersonInput(run.source.kind) || run.source.kind === "parent_message") &&
     isUserActor(actor)
   );
 }

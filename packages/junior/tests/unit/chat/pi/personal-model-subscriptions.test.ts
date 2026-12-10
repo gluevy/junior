@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { Source } from "@sentry/junior-plugin-api";
 import type { Actor } from "@/chat/actor";
 import { routeAgentRunModel } from "@/chat/agent/model-routing";
+import { buildParentMessage } from "@/chat/child-agents/parent-message";
+import { readParentMessage } from "@/chat/child-agents/parent-message-input";
 import { createEncryptedState } from "@/chat/encryption/state";
 import { resolveProviderCredential } from "@/chat/pi/gateway-auth";
 import {
@@ -507,6 +509,112 @@ describe("turn model routing", () => {
         "medium",
       );
       expect(person).toHaveProperty("outcome");
+    });
+  });
+
+  describe("child agents (parent_message)", () => {
+    const parentSource: Source = { kind: "parent_message" };
+    const slackBot: Actor = {
+      platform: "slack",
+      userId: "U0BOT",
+      teamId: "T123",
+    };
+
+    it("inherits the initiating person's personal subscription in both engines", async () => {
+      await connectAndPick(USER_A);
+
+      const coreRequester = { actor: webActor(USER_A), source: parentSource };
+      expect(isHumanTurnRequester(coreRequester)).toBe(true);
+      expect(
+        await resolveTurnModelRouting(testApp(), {
+          actor: coreRequester.actor,
+          isHumanTurn: isHumanTurnRequester(coreRequester),
+        }),
+      ).toEqual({
+        modelId: CLAUDE_MODEL,
+        subscriptionUserId: USER_A,
+      });
+
+      expect(
+        await routeAgentRunModel(
+          testApp(),
+          { source: parentSource },
+          webActor(USER_A),
+          "medium",
+        ),
+      ).toEqual({
+        routing: {
+          modelId: CLAUDE_MODEL,
+          subscriptionUserId: USER_A,
+        },
+      });
+    });
+
+    it("keeps bot, automation, and event turns on AI Gateway", async () => {
+      await saveModelSubscriptionPolicy(testApp(), {
+        allowPersonalSubscriptions: true,
+        fallbackToGateway: false,
+      });
+
+      // Bot-initiated child agent propagates authorIsBot and stays on Gateway.
+      const botParentMessage = buildParentMessage({
+        actor: slackBot,
+        authorIsBot: true,
+        childConversationId: "child-1",
+        idempotencyKey: "turn-1:tool-1",
+        nowMs: 1_700_000_000_000,
+        parentConversationId: "parent-1",
+        parentToolCallId: "tool-1",
+        text: "Investigate",
+      });
+      expect(readParentMessage(botParentMessage)?.authorIsBot).toBe(true);
+
+      const botChild = {
+        actor: slackBot,
+        authorIsBot: true as const,
+        source: parentSource,
+      };
+      expect(isHumanTurnRequester(botChild)).toBe(false);
+      expect(
+        await resolveTurnModelRouting(testApp(), {
+          actor: botChild.actor,
+          isHumanTurn: isHumanTurnRequester(botChild),
+        }),
+      ).toEqual({ modelId: defaultModel() });
+      expect(
+        await routeAgentRunModel(
+          testApp(),
+          { source: parentSource, actorIsApp: true },
+          slackBot,
+          "medium",
+        ),
+      ).toEqual({ routing: { modelId: defaultModel() } });
+
+      // System/automation child agent stays on AI Gateway.
+      const systemActor: Actor = { platform: "system", name: "automation" };
+      expect(
+        isHumanTurnRequester({ actor: systemActor, source: parentSource }),
+      ).toBe(false);
+      expect(
+        await routeAgentRunModel(
+          testApp(),
+          { source: parentSource },
+          systemActor,
+          "medium",
+        ),
+      ).toEqual({ routing: { modelId: defaultModel() } });
+
+      // Watch/event turns stay on AI Gateway.
+      const eventSource: Source = {
+        kind: "event",
+        eventKey: "evt-1",
+        eventType: "workspace_snapshot.failed",
+        identifier: "ws-1",
+        namespace: "junior",
+      };
+      expect(
+        isHumanTurnRequester({ actor: webActor(USER_A), source: eventSource }),
+      ).toBe(false);
     });
   });
 

@@ -329,6 +329,10 @@ export function createConversationTurnWorker(
       );
     }
     const { actor, author } = turnInputFacts;
+    const actorIsApp =
+      resolved.kind === "mailbox"
+        ? resolved.batch.some((entry) => entry.authorIsBot === true)
+        : savedTurn?.actorIsApp === true;
     const instructionInputs = instructionForInputs(inputs);
     const { text } = instructionInputs;
     const instructionActor = instructionActorFor(actor);
@@ -673,6 +677,7 @@ export function createConversationTurnWorker(
               history,
               ...childTurn.run,
               actor,
+              ...(actorIsApp ? { actorIsApp: true } : undefined),
               credentialContext: credentialContextForActor(
                 actor,
                 credentialSubject,
@@ -803,6 +808,7 @@ export function createConversationTurnWorker(
                   destination,
                   source,
                   actor,
+                  ...(actorIsApp ? { actorIsApp: true } : undefined),
                   surface,
                 });
               }

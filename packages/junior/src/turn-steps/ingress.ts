@@ -512,6 +512,7 @@ async function parentMessageFacts(
       app.sql,
       parentMessage.actor,
     ),
+    ...(parentMessage.authorIsBot ? { authorIsBot: true } : undefined),
     destination: null,
     destinationKey: null,
     groupPartition: parentMessagePartition(parentMessage),
@@ -537,10 +538,17 @@ async function parentMessageFacts(
 
 function parentMessagePartition({
   actor,
+  authorIsBot,
   credentialContext,
 }: ParentMessage): string {
   return createHash("sha256")
-    .update(JSON.stringify([actor, credentialContext ?? null]))
+    .update(
+      JSON.stringify([
+        actor,
+        credentialContext ?? null,
+        ...(authorIsBot ? ["bot"] : []),
+      ]),
+    )
     .digest("base64url");
 }
 

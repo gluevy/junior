@@ -621,6 +621,7 @@ async function executeAgentRunInPrivacyContext(
       durability,
       recordActiveMcpProviders,
       actor,
+      ...(run.actorIsApp ? { actorIsApp: true } : undefined),
       runSource,
       conversationId,
       turnId,

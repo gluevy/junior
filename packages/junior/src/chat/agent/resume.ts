@@ -57,6 +57,7 @@ interface ResumeStateArgs {
   durability: AgentDurability;
   recordActiveMcpProviders: () => Promise<void>;
   actor?: Actor | undefined;
+  actorIsApp?: true | undefined;
   runSource: Source;
   conversationId: string;
   turnId: string;
@@ -164,6 +165,7 @@ export function createResumeState(
     dispatchId: args.dispatchId,
     source: args.runSource,
     actor: args.actor,
+    ...(args.actorIsApp ? { actorIsApp: true as const } : undefined),
     surface: args.surface,
   });
 

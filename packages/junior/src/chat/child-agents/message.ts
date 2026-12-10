@@ -59,7 +59,12 @@ export function bindMessageAgent(
   >,
   run: Pick<
     AgentRun,
-    "actor" | "conversationId" | "credentialContext" | "dispatch" | "turnId"
+    | "actor"
+    | "actorIsApp"
+    | "conversationId"
+    | "credentialContext"
+    | "dispatch"
+    | "turnId"
   >,
   options: MessageOptions,
 ): MessageAgent | undefined {
@@ -67,6 +72,7 @@ export function bindMessageAgent(
   if (!actor) {
     return undefined;
   }
+  const authorIsBot: true | undefined = run.actorIsApp ? true : undefined;
   return async (
     input: MessageAgentInput,
     call: { signal?: AbortSignal; toolCallId: string },
@@ -127,6 +133,7 @@ export function bindMessageAgent(
       app,
       {
         actor,
+        ...(authorIsBot ? { authorIsBot } : undefined),
         childConversationId,
         ...(run.credentialContext
           ? { credentialContext: run.credentialContext }
