@@ -29,6 +29,8 @@ export type TurnBackgroundCompactionDeps = {
 type TurnRequestPrefix = BackgroundRequestPrefix & {
   conversationPrivacy: ConversationPrivacy;
   modelId: string;
+  /** The User whose personal subscription the Turn's model uses. */
+  subscriptionUserId?: string;
 };
 
 function prefixKey(turnId: string): string {
@@ -42,6 +44,9 @@ function requestPrefix(
     // The Turn records content only for a public Conversation.
     conversationPrivacy: request.model.recordContent ? "public" : "private",
     modelId: request.model.id,
+    ...(request.model.subscriptionUserId
+      ? { subscriptionUserId: request.model.subscriptionUserId }
+      : undefined),
     systemPrompt: request.baseSystemPrompt,
     thinkingLevel:
       request.model.reasoning === "none" ? "off" : request.model.reasoning,
@@ -54,12 +59,18 @@ async function requestWithPrefix(
   { app, bot, queue }: TurnBackgroundCompactionDeps,
   conversationId: string,
   history: PiMessage[],
-  { conversationPrivacy, modelId, ...prefix }: TurnRequestPrefix,
+  {
+    conversationPrivacy,
+    modelId,
+    subscriptionUserId,
+    ...prefix
+  }: TurnRequestPrefix,
 ): Promise<void> {
   await requestBackgroundCompaction(app, {
     conversationId,
     conversationPrivacy,
     modelId,
+    subscriptionUserId,
     contextWindowTokens: bot.contextWindowTokens,
     queue,
     history,

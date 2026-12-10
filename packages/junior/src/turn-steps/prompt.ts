@@ -36,7 +36,16 @@ import {
 } from "@/core/prompt/layout";
 import type { UnreadInput } from "@/core/turn/inbox";
 import type { AppContext } from "@/app/context-types";
-import { readActiveModelOverride } from "@/chat/pi/subscription-auth";
+import {
+  MODEL_SUBSCRIPTION_REQUIRED_FAILURE_REASON,
+  PersonalModelSubscriptionRequiredError,
+} from "@/chat/pi/subscription-policy";
+import {
+  refusalFallbackModelIdForRouting,
+  resolveTurnModelRouting,
+  type TurnModelRouting,
+} from "@/chat/pi/turn-model-routing";
+import { TurnFailedError } from "@/core/turn/failure";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { parseAuthWaitReason } from "./auth-gate";
 import { agentsInstructionsFragment } from "./agents-instructions";
@@ -45,6 +54,8 @@ import { loadForkPromptLocation } from "@/conversations/fork-prompt";
 import { stepInputsLoader, type StepInputs } from "./input-files";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
 import {
+  findTurnRequesterActor,
+  isHumanTurnRequester,
   findTurnRequesterSource,
   inputProvenance,
   isInstructionInput,
@@ -332,23 +343,59 @@ export function turnPromptLayout(
 export function turnModelSettings({
   executor,
   bot,
-  state,
+  app,
 }: Pick<EngineContext, "executor"> & {
   bot: BotConfig;
-  state?: AppContext["state"];
+  app: Pick<AppContext, "config" | "sql" | "state">;
 }) {
-  return async (turn: ClaimedTurn): Promise<ModelSettings> => ({
-    id:
-      (state ? await readActiveModelOverride({ state }) : null) ?? bot.modelId,
-    // As main (child-agents/parent-message.ts childAgentTurnOptions), each
-    // Turn of a child agent keeps the reasoning level it started with.
-    reasoning:
-      (await readAgentConfig({ sql: executor }, turn.conversationId))
-        ?.reasoningLevel ?? bot.reasoningLevel,
-    recordContent:
-      (await conversationPrivacy(executor, turn.conversationId)) === "public",
-    refusalFallbackId: bot.refusalFallbackModelId ?? null,
-  });
+  return async (turn: ClaimedTurn): Promise<ModelSettings> => {
+    const routing = await turnModelRouting({ executor, app }, turn);
+    return {
+      id: routing.modelId,
+      // As main (child-agents/parent-message.ts childAgentTurnOptions), each
+      // Turn of a child agent keeps the reasoning level it started with.
+      reasoning:
+        (await readAgentConfig({ sql: executor }, turn.conversationId))
+          ?.reasoningLevel ?? bot.reasoningLevel,
+      recordContent:
+        (await conversationPrivacy(executor, turn.conversationId)) === "public",
+      refusalFallbackId: refusalFallbackModelIdForRouting(
+        bot.refusalFallbackModelId,
+        routing,
+      ),
+      ...(routing.subscriptionUserId
+        ? { subscriptionUserId: routing.subscriptionUserId }
+        : undefined),
+    };
+  };
+}
+
+// A person's own message may run on their personal subscription. A Turn
+// that the policy refuses ends now with a notice that says how to fix it.
+async function turnModelRouting(
+  {
+    executor,
+    app,
+  }: Pick<EngineContext, "executor"> & {
+    app: Pick<AppContext, "config" | "sql" | "state">;
+  },
+  turn: ClaimedTurn,
+): Promise<TurnModelRouting> {
+  const requester = await findTurnRequesterActor({ executor }, turn);
+  try {
+    return await resolveTurnModelRouting(app, {
+      actor: requester?.actor,
+      isHumanTurn: isHumanTurnRequester(requester),
+    });
+  } catch (error) {
+    if (!(error instanceof PersonalModelSubscriptionRequiredError)) {
+      throw error;
+    }
+    throw new TurnFailedError(error.message, {
+      failureCode: "step_failed",
+      failureReason: MODEL_SUBSCRIPTION_REQUIRED_FAILURE_REASON,
+    });
+  }
 }
 
 /** Gives a Conversation's privacy from its root's stored visibility. */

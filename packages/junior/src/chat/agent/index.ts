@@ -58,7 +58,8 @@ import {
 } from "@/chat/credentials/context";
 import { GEN_AI_PROVIDER_NAME, getProviderApiKey } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import { readActiveModelOverride } from "@/chat/pi/subscription-auth";
+import { refusalFallbackModelIdForRouting } from "@/chat/pi/turn-model-routing";
+import { routeAgentRunModel } from "@/chat/agent/model-routing";
 import {
   readAgentHistory,
   type AgentRequestStreamFn,
@@ -465,10 +466,17 @@ async function executeAgentRunInPrivacyContext(
   let shouldTrace = false;
   let getSandboxRef: (() => typeof state.sandboxRef) | undefined;
   const reasoningLevel = policy.reasoningLevel ?? bot.reasoningLevel;
+  const actor = actorFromRun(run);
+  const routed = await routeAgentRunModel(app, run, actor, reasoningLevel);
+  if ("outcome" in routed) {
+    return routed.outcome;
+  }
+  // Each run passes its own subscription owner to every credential read,
+  // so concurrent runs of different people never share a token.
+  const subscriptionUserId = routed.routing.subscriptionUserId;
   // A refusal fallback replaces this for the rest of the run slice, so
   // compaction limits and input support follow the model that runs.
-  let activeModelId = (await readActiveModelOverride(app)) ?? bot.modelId;
-  const actor = actorFromRun(run);
+  let activeModelId = routed.routing.modelId;
   const surface = surfaceFromRun(run);
   const runSource = routing.source;
   const slackSource = runSource.kind === "slack" ? runSource : undefined;
@@ -1006,6 +1014,7 @@ async function executeAgentRunInPrivacyContext(
         conversationId,
         conversationPrivacy,
         modelId: activeModelId,
+        subscriptionUserId,
         contextWindowTokens: bot.contextWindowTokens,
         queue: run.environment?.backgroundCompactionQueue,
       });
@@ -1221,7 +1230,8 @@ async function executeAgentRunInPrivacyContext(
     };
     agent = new Agent({
       // Resolve on every call so runtime OIDC and OAuth tokens stay fresh.
-      getApiKey: (provider) => getProviderApiKey(app, provider),
+      getApiKey: (provider) =>
+        getProviderApiKey(app, provider, { userId: subscriptionUserId }),
       // One AI Gateway session per Conversation, not a prompt fingerprint.
       // A fork continues its source's session.
       sessionId: await loadModelSession(app.sql, conversationId),
@@ -1724,7 +1734,11 @@ async function executeAgentRunInPrivacyContext(
                   ? undefined
                   : nextRefusalFallback({
                       failure: lastAssistant,
-                      fallbackModelId: bot.refusalFallbackModelId,
+                      fallbackModelId:
+                        refusalFallbackModelIdForRouting(
+                          bot.refusalFallbackModelId,
+                          routed.routing,
+                        ) ?? undefined,
                       messages: currentAgentMessages(),
                     });
                 if (!refusalFallback) {

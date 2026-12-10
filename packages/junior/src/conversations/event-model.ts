@@ -1,3 +1,4 @@
+import { isSubscriptionProvider } from "@/chat/pi/gateway-models";
 import type { ConversationEvent } from "@/conversations/history";
 import { hasAgentTurnUsage, extractGenAiUsageSummary } from "@/usage";
 import type { ConversationReportEvent } from "./schema/conversation";
@@ -14,12 +15,20 @@ export function conversationEventModel(
     const model = text(data["model"]);
     const provider = text(data["provider"]);
     if (model) {
-      const modelId =
-        model.includes("/") || !provider ? model : `${provider}/${model}`;
-      return { modelId };
+      return { modelId: displayModelId(provider, model) };
     }
   }
   return current;
+}
+
+// A direct subscription call reads `anthropic:claude-opus-5-5`, as its model
+// id does, so it differs from the gateway's `anthropic/claude-opus-5.5`.
+function displayModelId(provider: string | undefined, model: string): string {
+  if (!provider || model.includes("/") || model.includes(":")) {
+    return model;
+  }
+  const separator = isSubscriptionProvider(provider) ? ":" : "/";
+  return `${provider}${separator}${model}`;
 }
 
 function text(value: unknown): string | undefined {

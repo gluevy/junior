@@ -16,6 +16,7 @@ import {
 } from "@/chat/conversation-privacy";
 import {
   logException,
+  logInfo,
   logWarn,
   serializeGenAiAttribute,
   setSpanAttributes,
@@ -24,6 +25,7 @@ import {
   type LogContext,
 } from "@/chat/logging";
 import { GEN_AI_PROVIDER_NAME } from "@/chat/pi/client";
+import { MODEL_SUBSCRIPTION_REQUIRED_FAILURE_REASON } from "@/chat/pi/subscription-policy";
 import { PluginCredentialFailureError } from "@/chat/services/plugin-auth-orchestration";
 import {
   getToolErrorAttributes,
@@ -336,6 +338,17 @@ export function reportStepFailure(
       );
     }
     case "host_failed": {
+      // The workspace policy refused the Turn. That is expected, not a bug,
+      // and its notice needs no Sentry event.
+      if (
+        report.error.failure.failureReason ===
+        MODEL_SUBSCRIPTION_REQUIRED_FAILURE_REASON
+      ) {
+        logInfo("agent.turn.model_subscription_required", {
+          "app.turn.id": report.turnId,
+        });
+        return undefined;
+      }
       const failure = compat__turnFailureLabels(report.error.failure);
       return logException(report.error, "agent.turn.execution.failed", {
         "app.ai.execution_failure_reason": failure.failureCode,

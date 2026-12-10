@@ -2,6 +2,7 @@
 // acts for. The sandbox's credentials, the plugin hook context, and the action
 // review all take it from here.
 import type { AppContext } from "@/app/context-types";
+import { isUserActor, type Actor } from "@/chat/actor";
 import type { Source } from "@sentry/junior-plugin-api";
 import { asc, count, eq } from "drizzle-orm";
 import { isPersonSource } from "@/conversations/kind-behavior";
@@ -158,6 +159,60 @@ export async function findTurnRequesterSource(
   return pickRequester(
     inputs.map((input) => ({ source: inputSource(input.source) })),
   )?.source;
+}
+
+/** The Actor and Source of a Turn's requester, and whether a bot wrote it. */
+export type TurnRequesterActor = Pick<SourcedTurnInput, "source"> & {
+  actor: Actor;
+  authorIsBot?: true;
+};
+
+/**
+ * True when the requester is a person writing their own message: a person
+ * Source and a User Actor, and not an allowlisted Slack bot.
+ */
+export function isHumanTurnRequester(
+  requester: TurnRequesterActor | undefined,
+): boolean {
+  return (
+    requester !== undefined &&
+    requester.authorIsBot !== true &&
+    isPersonSource(requester.source) &&
+    isUserActor(requester.actor)
+  );
+}
+
+/**
+ * Reads the Actor and Source of the Turn's requester, or undefined when the
+ * Turn has no inputs.
+ */
+export async function findTurnRequesterActor(
+  { executor }: Pick<EngineContext, "executor">,
+  turn: Pick<ClaimedTurn, "turnId">,
+): Promise<TurnRequesterActor | undefined> {
+  const rows = await executor
+    .db()
+    .select({
+      payload: juniorTurnInbox.payload,
+      source: juniorTurnInbox.source,
+    })
+    .from(juniorTurnInbox)
+    .where(eq(juniorTurnInbox.turnId, turn.turnId))
+    .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
+  const requester = pickRequester(
+    rows.map((row) => ({
+      payload: turnInputPayloadSchema.parse(row.payload),
+      source: inputSource(row.source),
+    })),
+  );
+  if (!requester) {
+    return undefined;
+  }
+  return {
+    actor: requester.payload.actor,
+    source: requester.source,
+    ...(requester.payload.authorIsBot ? { authorIsBot: true } : undefined),
+  };
 }
 
 /**

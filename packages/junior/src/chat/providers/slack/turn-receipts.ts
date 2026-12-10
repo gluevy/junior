@@ -40,7 +40,10 @@ import {
   settledTurnReplies,
   TurnRepliesPendingError,
 } from "@/delivery/turn-replies";
-import { getsFailureNotice } from "@/turn-steps/failure-notice";
+import {
+  getsFailureNotice,
+  hasFailureNoticeReference,
+} from "@/turn-steps/failure-notice";
 import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
 import { inputSource } from "@/turn-steps/input-source";
 import { endedWithModelRun } from "@/turn-steps/returned-run";
@@ -94,7 +97,7 @@ async function settleTurnReceipts(
   if (turn.state === "completed") {
     await settledTurnReplies(engineCtx, turnId);
   } else if (
-    turn.failureEventId &&
+    hasFailureNoticeReference(turn) &&
     (await getsFailureNotice(engineCtx, turn))
   ) {
     if (!(await compat__hasFailureNotice(engineCtx, turn))) {

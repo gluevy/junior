@@ -40,6 +40,11 @@ export type ModelSettings = {
   recordContent: boolean;
   /** The model that a refused Turn request tries once more on. */
   refusalFallbackId: string | null;
+  /**
+   * The user whose personal subscription the Turn's requests use. Unset
+   * means the host's shared credential.
+   */
+  subscriptionUserId?: string;
 };
 
 /** One model request. */
@@ -167,15 +172,14 @@ function observingFetch(
 }
 
 /**
- * Builds the model client. `apiKey` runs before each request, because a
- * credential can rotate between requests. `send` sends the request, such as
- * pi-ai's `streamSimple`. `fetch` is the HTTP client that `send` uses.
- * `spans` gives the host's part of each request's span, and `tracer`
- * records it.
+ * Builds the model client. `apiKey` runs before each request with its
+ * settings, as a credential can rotate and each Turn has its own. `send`
+ * sends the request, such as pi-ai's `streamSimple`, over `fetch`. `spans`
+ * gives the host's part of each request's span, and `tracer` records it.
  */
 export function modelClient(dependencies: {
-  apiKey: (model: Model<Api>) => Promise<string>;
-  resolveModel: (id: string) => Model<Api>;
+  apiKey: (model: Model<Api>, settings: ModelSettings) => Promise<string>;
+  resolveModel: (id: string, settings: ModelSettings) => Model<Api>;
   send: SendModelRequest;
   spans: ModelSpans;
   tracer: Pick<EngineTracer, "withSpan">;
@@ -184,18 +188,28 @@ export function modelClient(dependencies: {
   return {
     complete: (request, signal) => {
       const { model, session, context, maxOutputTokens } = request;
+      const resolvedModel = dependencies.resolveModel(model.id, model);
+      // When a persisted direct-subscription fallback is remapped to an AI
+      // Gateway model, attribute the span and reply to the effective ID.
+      const effectiveModel =
+        resolvedModel.id !== model.id && resolvedModel.id.includes("/")
+          ? { ...model, id: resolvedModel.id }
+          : model;
+      const effectiveRequest =
+        effectiveModel === model
+          ? request
+          : { ...request, model: effectiveModel };
       return dependencies.tracer.withSpan(
         "gen_ai.chat",
         {
-          ...dependencies.spans.request(request),
+          ...dependencies.spans.request(effectiveRequest),
           ...request.spanAttributes,
         },
         async (span) => {
           const observed: RequestObservation = {};
           const startedAtMs = Date.now();
-          const resolvedModel = dependencies.resolveModel(model.id);
           const stream = await dependencies.send(resolvedModel, context, {
-            apiKey: await dependencies.apiKey(resolvedModel),
+            apiKey: await dependencies.apiKey(resolvedModel, effectiveModel),
             sessionId: session,
             // Pi takes no reasoning level to mean none.
             reasoning: model.reasoning === "none" ? undefined : model.reasoning,
@@ -226,7 +240,7 @@ export function modelClient(dependencies: {
               ? classifyFailure(observed, message)
               : undefined;
           span.setAttributes({
-            ...dependencies.spans.reply(request, message),
+            ...dependencies.spans.reply(effectiveRequest, message),
             ...timing.attributes(),
             ...(failure
               ? {
@@ -240,7 +254,7 @@ export function modelClient(dependencies: {
           }
           return failure ? { message, failure } : { message };
         },
-        { spanName: `chat ${model.id}` },
+        { spanName: `chat ${effectiveModel.id}` },
       );
     },
   };

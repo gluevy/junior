@@ -6,13 +6,10 @@ import type { AppContext } from "@/app/context-types";
 import { getMcpServiceAccountCredentials } from "@/chat/mcp/service-account";
 import { resolveGatewayCredential } from "@/chat/pi/gateway-auth";
 import {
-  isSubscriptionProvider,
-  resolveGatewayModel,
-} from "@/chat/pi/gateway-models";
-import {
-  listSubscriptionAuthStatus,
-  readActiveModelOverride,
-} from "@/chat/pi/subscription-auth";
+  readModelSubscriptionPolicy,
+  type ModelSubscriptionPolicy,
+} from "@/chat/pi/subscription-policy";
+import { gatewayFallbackModelId } from "@/chat/pi/turn-model-routing";
 import type { PluginManifest } from "@/chat/plugins/types";
 import { mapBounded } from "@/fan-out";
 import { listWorkspaces } from "@/workspaces/store";
@@ -92,14 +89,10 @@ export type ToolboxMcpConnectionOverview = ToolboxMcpConnection & {
 export interface ToolboxOverview {
   model: {
     ready: boolean;
+    /** The workspace default model, which AI Gateway serves. */
     activeModelId: string;
-    activeModelOverride: string | null;
     gateway: "oidc" | "api_key" | "none";
-    subscriptions: Array<{
-      provider: string;
-      connected: boolean;
-      source: string;
-    }>;
+    policy: ModelSubscriptionPolicy;
   };
   github: {
     status: "connected" | "app_created_needs_install" | "not_configured";
@@ -214,28 +207,19 @@ async function buildPlugins(
   });
 }
 
+// Personal subscriptions only run their owners' turns, so deployment readiness
+// is about the effective AI Gateway fallback model.
 async function buildModel(app: OverviewApp): Promise<ToolboxOverview["model"]> {
-  const [override, subscriptions, gateway] = await Promise.all([
-    readActiveModelOverride(app),
-    listSubscriptionAuthStatus(app),
+  const activeModelId = gatewayFallbackModelId(app);
+  const [gateway, policy] = await Promise.all([
     resolveGatewayCredential(app.config.aiGateway.apiKey),
+    readModelSubscriptionPolicy(app),
   ]);
-  const activeModelId = override ?? app.config.bot.modelId;
-  const provider = resolveGatewayModel(activeModelId).provider;
-  const connected = subscriptions.map((status) => ({
-    provider: status.provider,
-    connected: status.source !== "none",
-    source: status.source,
-  }));
-  const ready = isSubscriptionProvider(provider)
-    ? connected.some((entry) => entry.provider === provider && entry.connected)
-    : gateway.mode !== "none";
   return {
-    ready,
+    ready: gateway.mode !== "none",
     activeModelId,
-    activeModelOverride: override,
     gateway: gateway.mode === "oauth" ? "none" : gateway.mode,
-    subscriptions: connected,
+    policy,
   };
 }
 

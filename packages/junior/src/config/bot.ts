@@ -69,6 +69,8 @@ const DEFAULT_ASSISTANT_LOADING_MESSAGES = [
 ] as const;
 
 const DEFAULT_MODEL_ID = resolveGatewayModel("anthropic/claude-opus-5.5").id;
+/** The AI Gateway model that `AI_MODEL` defaults to. */
+export const DEFAULT_BOT_MODEL_ID = DEFAULT_MODEL_ID;
 const DEFAULT_FAST_MODEL_ID = resolveGatewayModel("openai/gpt-6-luna").id;
 const DEFAULT_GUARDIAN_MODEL_ID = resolveGatewayModel("openai/gpt-6-luna").id;
 const DEFAULT_WEB_SEARCH_MODEL_ID = resolveGatewayModel("openai/gpt-6-luna").id;

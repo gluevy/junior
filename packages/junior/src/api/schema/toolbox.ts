@@ -135,17 +135,13 @@ export const toolboxOverviewSchema = z
       .object({
         ready: z.boolean(),
         activeModelId: z.string(),
-        activeModelOverride: z.string().nullable(),
         gateway: z.enum(["oidc", "api_key", "none"]),
-        subscriptions: z.array(
-          z
-            .object({
-              provider: z.string(),
-              connected: z.boolean(),
-              source: z.string(),
-            })
-            .strict(),
-        ),
+        policy: z
+          .object({
+            allowPersonalSubscriptions: z.boolean(),
+            fallbackToGateway: z.boolean(),
+          })
+          .strict(),
       })
       .strict(),
     github: z

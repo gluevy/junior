@@ -1,4 +1,8 @@
-/** Web OAuth flows for direct pi-ai subscriptions (Claude & ChatGPT). */
+/**
+ * Web OAuth flows for direct pi-ai subscriptions (Claude & ChatGPT). Each
+ * pending session belongs to the User who started it, and only that User
+ * can finish it. The credential is saved for that User only.
+ */
 import { createHash, randomBytes } from "node:crypto";
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
@@ -39,11 +43,13 @@ const OPENAI_JWT_CLAIM_PATH = "https://api.openai.com/auth";
 
 const anthropicSessionSchema = z.object({
   provider: z.literal("anthropic"),
+  userId: z.string().min(1),
   verifier: z.string().min(1),
 });
 
 const openAICodexSessionSchema = z.object({
   provider: z.literal("openai-codex"),
+  userId: z.string().min(1),
   deviceAuthId: z.string().min(1),
   userCode: z.string().min(1),
   intervalSeconds: z.number().nonnegative(),
@@ -74,6 +80,44 @@ const openAITokenResponseSchema = z.object({
 
 function sessionKey(sessionId: string): string {
   return `${SESSION_KEY_PREFIX}:${sessionId}`;
+}
+
+/** Why a web sign-in session cannot be finished by this User. */
+export class ModelSubscriptionSessionError extends Error {
+  readonly status: 403 | 404;
+
+  constructor(status: 403 | 404, message: string) {
+    super(message);
+    this.name = "ModelSubscriptionSessionError";
+    this.status = status;
+  }
+}
+
+// Read a pending session for its owner. A session of another User is
+// refused without change, so its owner can still finish it.
+async function readOwnedSession<T extends { userId: string }>(
+  app: WebAuthApp,
+  schema: z.ZodType<T>,
+  userId: string,
+  sessionId: string,
+  expiredMessage: string,
+): Promise<T> {
+  const stored = await readEncryptedState(
+    app,
+    app.state,
+    sessionKey(sessionId),
+  );
+  const parsed = stored ? schema.safeParse(stored.value) : undefined;
+  if (!parsed?.success) {
+    throw new ModelSubscriptionSessionError(404, expiredMessage);
+  }
+  if (parsed.data.userId !== userId) {
+    throw new ModelSubscriptionSessionError(
+      403,
+      "This sign-in was started by another user.",
+    );
+  }
+  return parsed.data;
 }
 
 function generatePkce(): { verifier: string; challenge: string } {
@@ -169,13 +213,14 @@ export type StartedModelSubscriptionAuth =
 /** Start a copy-code PKCE OAuth session for Claude Pro/Max. */
 export async function startAnthropicWebAuth(
   app: WebAuthApp,
+  userId: string,
 ): Promise<StartedAnthropicWebAuth> {
   const { verifier, challenge } = generatePkce();
   const sessionId = randomBytes(16).toString("base64url");
   const secrets = createEncryptedState(app, app.state);
   await secrets.set(
     sessionKey(sessionId),
-    { provider: "anthropic", verifier },
+    { provider: "anthropic", userId, verifier },
     SESSION_TTL_MS,
   );
 
@@ -197,21 +242,20 @@ export async function startAnthropicWebAuth(
   };
 }
 
-/** Complete a copy-code PKCE OAuth session for Claude Pro/Max. */
+/** Complete the Claude Pro/Max sign-in that `userId` started. */
 export async function completeAnthropicWebAuth(
   app: WebAuthApp,
+  userId: string,
   sessionId: string,
   codeInput: string,
 ): Promise<SubscriptionOAuthCredential> {
-  const stored = await readEncryptedState(
+  const session = await readOwnedSession(
     app,
-    app.state,
-    sessionKey(sessionId),
+    anthropicSessionSchema,
+    userId,
+    sessionId,
+    "Sign-in session expired. Start connecting Claude again.",
   );
-  if (!stored) {
-    throw new Error("Sign-in session expired. Start connecting Claude again.");
-  }
-  const session = anthropicSessionSchema.parse(stored.value);
   const parsed = parseAuthorizationInput(codeInput);
   if (parsed.state && parsed.state !== session.verifier) {
     throw new Error(
@@ -253,7 +297,7 @@ export async function completeAnthropicWebAuth(
   });
 
   await saveSubscriptionCredential(app, "anthropic", credential, {
-    saveLocal: false,
+    userId: session.userId,
   });
   await app.state.delete(sessionKey(sessionId));
   return credential;
@@ -262,6 +306,7 @@ export async function completeAnthropicWebAuth(
 /** Start a device-code OAuth session for ChatGPT Plus/Pro (OpenAI Codex). */
 export async function startOpenAICodexWebAuth(
   app: WebAuthApp,
+  userId: string,
 ): Promise<StartedOpenAICodexWebAuth> {
   const response = await fetch(OPENAI_DEVICE_USER_CODE_URL, {
     method: "POST",
@@ -291,6 +336,7 @@ export async function startOpenAICodexWebAuth(
     sessionKey(sessionId),
     {
       provider: "openai-codex",
+      userId,
       deviceAuthId: parsed.device_auth_id,
       userCode: parsed.user_code,
       intervalSeconds,
@@ -308,23 +354,22 @@ export async function startOpenAICodexWebAuth(
   };
 }
 
-/** Poll once for an OpenAI Codex device-code login and save on completion. */
+/** Poll once for the ChatGPT sign-in that `userId` started; save on done. */
 export async function pollOpenAICodexWebAuth(
   app: WebAuthApp,
+  userId: string,
   sessionId: string,
 ): Promise<
   | { status: "pending" }
   | { status: "connected"; credential: SubscriptionOAuthCredential }
 > {
-  const stored = await readEncryptedState(
+  const session = await readOwnedSession(
     app,
-    app.state,
-    sessionKey(sessionId),
+    openAICodexSessionSchema,
+    userId,
+    sessionId,
+    "Sign-in session expired. Start connecting ChatGPT again.",
   );
-  if (!stored) {
-    throw new Error("Sign-in session expired. Start connecting ChatGPT again.");
-  }
-  const session = openAICodexSessionSchema.parse(stored.value);
 
   const pollResponse = await fetch(OPENAI_DEVICE_TOKEN_URL, {
     method: "POST",
@@ -399,7 +444,7 @@ export async function pollOpenAICodexWebAuth(
   const credential = subscriptionOAuthCredentialSchema.parse(rawCredential);
 
   await saveSubscriptionCredential(app, "openai-codex", credential, {
-    saveLocal: false,
+    userId: session.userId,
   });
   await app.state.delete(sessionKey(sessionId));
   return { status: "connected", credential };

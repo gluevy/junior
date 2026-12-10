@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { McpToolError } from "@/chat/mcp/errors";
+import { MODEL_SUBSCRIPTION_REQUIRED_FAILURE_REASON } from "@/chat/pi/subscription-policy";
 import { ModelRequestError, type ModelFailure } from "@/core/model/failure";
 import { TurnFailedError } from "@/core/turn/failure";
 import { reportStepFailure } from "@/turn-steps/step-telemetry";
@@ -87,6 +88,21 @@ describe("the host's names for core's failure reports", () => {
       "app.ai.failure_reason": "empty_output",
     });
     expect(events.map((event) => event.event_id)).toEqual([reference]);
+  });
+
+  it("does not report a workspace policy refusal to Sentry", () => {
+    const error = new TurnFailedError("Connect a model in Settings", {
+      failureCode: "step_failed",
+      failureReason: MODEL_SUBSCRIPTION_REQUIRED_FAILURE_REASON,
+    });
+
+    const reference = reportStepFailure(
+      { kind: "host_failed", error, turnId: "turn-1" },
+      BOT,
+    );
+
+    expect(reference).toBeUndefined();
+    expect(events).toEqual([]);
   });
 
   it("names a model failure main's provider error", () => {

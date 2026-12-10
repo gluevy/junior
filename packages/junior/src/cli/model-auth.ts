@@ -17,15 +17,44 @@ import {
   subscriptionOAuthCredentialSchema,
   type ModelAuthOverrides,
 } from "@/chat/pi/subscription-auth";
+import { disconnectUserSubscription } from "@/chat/pi/subscription-policy";
 import { mapBounded } from "@/fan-out";
 import { withCliAppContext } from "./context";
 
 const USAGE = [
-  "usage: junior model-auth login <anthropic|openai-codex> [--device|--copy-code]",
-  "       junior model-auth status",
-  "       junior model-auth logout <anthropic|openai-codex>",
-  "       junior model-auth sync-state",
+  "usage: junior model-auth login <anthropic|openai-codex> [--device|--copy-code] [--user <user-id>]",
+  "       junior model-auth status [--user <user-id>]",
+  "       junior model-auth logout <anthropic|openai-codex> [--user <user-id>]",
+  "       junior model-auth sync-state --user <user-id>",
+  "",
+  "Without --user, credentials live in the local model-auth file. With",
+  "--user, they are that user's personal subscription in deployment",
+  "state, which only that user's turns use.",
 ].join("\n");
+
+// Read `--user <id>` from the flags, or undefined when absent.
+function parseUserFlag(flags: string[]): string | undefined {
+  const index = flags.indexOf("--user");
+  if (index < 0) {
+    return undefined;
+  }
+  const userId = flags[index + 1]?.trim();
+  if (!userId || userId.startsWith("--")) {
+    throw new Error("--user needs a user id.");
+  }
+  return userId;
+}
+
+function requireStateApp(
+  app: Pick<AppContext, "config" | "state"> | undefined,
+): Pick<AppContext, "config" | "state"> {
+  if (!app) {
+    throw new Error(
+      "REDIS_URL and JUNIOR_ENCRYPTION_KEYS must be set to use --user.",
+    );
+  }
+  return app;
+}
 
 const LOGIN_TIMEOUT_MS = 10 * 60 * 1000;
 
@@ -150,6 +179,13 @@ async function runLogin(
     : flags.includes("--copy-code")
       ? "copy_code"
       : "browser";
+  const userId = parseUserFlag(flags);
+  if (userId && !canUseStateStore(env)) {
+    console.error(
+      "REDIS_URL and JUNIOR_ENCRYPTION_KEYS must be set to use --user.",
+    );
+    return 1;
+  }
 
   const oauth = getSubscriptionOAuthProvider(provider);
   console.log(`Starting OAuth login for ${oauth.name}...`);
@@ -159,19 +195,26 @@ async function runLogin(
   const credential = subscriptionOAuthCredentialSchema.parse(rawCredential);
   const overrides = envOverrides(env);
 
-  await withOptionalStateApp(env, async (app) => {
-    await saveSubscriptionCredential(app, provider, credential, {
-      saveLocal: true,
-      modelAuthFile: overrides.modelAuthFile,
+  if (userId) {
+    await withOptionalStateApp(env, async (app) => {
+      await saveSubscriptionCredential(
+        requireStateApp(app),
+        provider,
+        credential,
+        { userId },
+      );
     });
-    const targets = [getLocalModelAuthFilePath(overrides.modelAuthFile)];
-    if (app) {
-      targets.push("encrypted Redis state");
-    }
     console.log(
-      `\nSaved ${provider} OAuth credentials to: ${targets.join(", ")}`,
+      `\nSaved ${provider} OAuth credentials for user ${userId} to encrypted state.`,
     );
+    return 0;
+  }
+  await saveSubscriptionCredential(undefined, provider, credential, {
+    modelAuthFile: overrides.modelAuthFile,
   });
+  console.log(
+    `\nSaved ${provider} OAuth credentials to: ${getLocalModelAuthFilePath(overrides.modelAuthFile)}`,
+  );
 
   const sampleModels = listSubscriptionModels(provider)
     .slice(0, 3)
@@ -185,12 +228,16 @@ async function runLogin(
 }
 
 async function runStatus(
+  flags: string[],
   env: Record<string, string | undefined>,
 ): Promise<number> {
   const overrides = envOverrides(env);
-  const statuses = await withOptionalStateApp(env, (app) =>
-    listSubscriptionAuthStatus(app, overrides),
-  );
+  const userId = parseUserFlag(flags);
+  const statuses = userId
+    ? await withOptionalStateApp(env, (app) =>
+        listSubscriptionAuthStatus(requireStateApp(app), { userId }),
+      )
+    : await listSubscriptionAuthStatus(undefined, overrides);
   for (const status of statuses) {
     if (status.source === "none") {
       console.log(`${status.provider}: not connected`);
@@ -209,21 +256,35 @@ async function runStatus(
 
 async function runLogout(
   provider: SubscriptionProviderId,
+  flags: string[],
   env: Record<string, string | undefined>,
 ): Promise<number> {
   const overrides = envOverrides(env);
-  await withOptionalStateApp(env, async (app) => {
-    await deleteSubscriptionCredential(app, provider, {
+  const userId = parseUserFlag(flags);
+  if (userId) {
+    await withOptionalStateApp(env, async (app) => {
+      await disconnectUserSubscription(requireStateApp(app), userId, provider);
+    });
+  } else {
+    await deleteSubscriptionCredential(undefined, provider, {
       modelAuthFile: overrides.modelAuthFile,
     });
-  });
+  }
   console.log(`Removed stored OAuth credentials for ${provider}.`);
   return 0;
 }
 
 async function runSyncState(
+  flags: string[],
   env: Record<string, string | undefined>,
 ): Promise<number> {
+  const userId = parseUserFlag(flags);
+  if (!userId) {
+    console.error(
+      "sync-state needs --user <user-id>: a subscription belongs to one user.",
+    );
+    return 1;
+  }
   if (!canUseStateStore(env)) {
     console.error(
       "REDIS_URL and JUNIOR_ENCRYPTION_KEYS must be set to sync credentials into deployment state.",
@@ -252,10 +313,10 @@ async function runSyncState(
     await mapBounded(localProviders, async (provider) => {
       const credential = subscriptionOAuthCredentialSchema.parse(raw[provider]);
       await saveSubscriptionCredential(app, provider, credential, {
-        saveLocal: false,
+        userId,
       });
       console.log(
-        `Synced ${provider} OAuth credentials to encrypted Redis state.`,
+        `Synced ${provider} OAuth credentials for user ${userId} to encrypted state.`,
       );
     });
   });
@@ -272,15 +333,15 @@ export async function runModelAuth(
     const provider = parseProvider(target);
     return await runLogin(provider, rest, env);
   }
-  if (subcommand === "status" && !target) {
-    return await runStatus(env);
+  if (subcommand === "status") {
+    return await runStatus(target ? [target, ...rest] : rest, env);
   }
   if (subcommand === "logout") {
     const provider = parseProvider(target);
-    return await runLogout(provider, env);
+    return await runLogout(provider, rest, env);
   }
-  if (subcommand === "sync-state" && !target) {
-    return await runSyncState(env);
+  if (subcommand === "sync-state") {
+    return await runSyncState(target ? [target, ...rest] : rest, env);
   }
   console.error(USAGE);
   return 1;

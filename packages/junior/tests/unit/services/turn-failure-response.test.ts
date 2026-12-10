@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ToolActionReviewUnavailableError } from "@/chat/guardian/gate";
 import { getInterruptionMarker } from "@/chat/interruption-marker";
+import { PersonalModelSubscriptionRequiredError } from "@/chat/pi/subscription-policy";
 import { createProviderError } from "@/chat/services/provider-error";
 import {
   captureTurnFailure,
@@ -54,6 +55,28 @@ describe("finalizeFailedTurnReply", () => {
 
     expect(finalized.text).not.toContain("ECONNRESET");
     expect(finalized.text).toContain("event_id=evt_123");
+  });
+
+  it("tells a person how to connect a model without a Sentry event", () => {
+    const logException = vi.fn().mockReturnValue(undefined);
+    const refused = new PersonalModelSubscriptionRequiredError(
+      "https://junior.example.com/settings#models",
+    );
+
+    const captured = captureTurnFailure(
+      providerErrorReply({
+        assistantMessageCount: 0,
+        errorMessage: refused.message,
+        providerError: refused,
+        text: "",
+      }),
+      logException,
+    );
+    const finalized = finalizeFailedTurnReply(testApp(), { reply: captured });
+
+    expect(logException).not.toHaveBeenCalled();
+    expect(captured.diagnostics.eventId).toBeUndefined();
+    expect(finalized.text).toContain("/settings#models");
   });
 
   it("records structured provider failure telemetry without raw payloads", () => {

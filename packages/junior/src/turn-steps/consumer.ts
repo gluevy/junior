@@ -7,6 +7,7 @@ import { findRefusedReplySeqs } from "@/delivery/reply-failed";
 import { getProviderApiKey } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { modelStreamFor } from "@/chat/pi/model-streams";
+import { ensureGatewayModelId } from "@/chat/pi/turn-model-routing";
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
@@ -96,8 +97,14 @@ export function createGatewayModelClient(
   const fitImages = createContextImageFitter();
   return modelClient({
     spans: gatewayModelSpans(app.config.bot.name),
-    apiKey: (model) => getProviderApiKey(app, model.provider),
-    resolveModel: resolveGatewayModel,
+    apiKey: (model, settings) =>
+      getProviderApiKey(app, model.provider, {
+        userId: settings.subscriptionUserId,
+      }),
+    resolveModel: (id, settings) =>
+      resolveGatewayModel(
+        settings.subscriptionUserId ? id : ensureGatewayModelId(id),
+      ),
     send: async (model, context, options) =>
       send(
         model,
@@ -144,7 +151,7 @@ export async function turnWakeConsumer(
   const modelSettings = turnModelSettings({
     executor: engineCtx.executor,
     bot,
-    state: app.state,
+    app,
   });
   const telemetry = stepTelemetry({ executor: engineCtx.executor, app }, bot);
   const defaultClient = client((send) => send);

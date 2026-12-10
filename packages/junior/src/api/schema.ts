@@ -360,6 +360,8 @@ export {
   completeAnthropicSubscriptionBodySchema,
   disconnectModelSubscriptionResponseSchema,
   modelSubscriptionModelOptionSchema,
+  modelSubscriptionPolicyResponseSchema,
+  modelSubscriptionPolicySchema,
   modelSubscriptionProviderParamsSchema,
   modelSubscriptionProviderSchema,
   modelSubscriptionProviderStatusSchema,
@@ -370,6 +372,8 @@ export {
   updateActiveModelBodySchema,
 } from "./schema/model-subscriptions";
 export type {
+  ModelSubscriptionPolicy,
+  ModelSubscriptionPolicyResponse,
   ModelSubscriptionProvider,
   ModelSubscriptionProviderStatus,
   ModelSubscriptionsResponse,

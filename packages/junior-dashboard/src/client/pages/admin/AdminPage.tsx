@@ -32,7 +32,7 @@ import { AdminPluginPages } from "./AdminPluginPages";
 import { AdminSetupChecklist } from "./AdminSetupChecklist";
 import { CacheWarmingSection } from "./CacheWarmingSection";
 import { GatewayProvidersSection } from "./GatewayProvidersSection";
-import { ModelSubscriptionsSection } from "./ModelSubscriptionsSection";
+import { AdminModelPolicySection } from "./AdminModelPolicySection";
 import {
   ServiceAccountsSection,
   useServiceAccounts,
@@ -159,7 +159,7 @@ export function AdminPage(props: { pages: PluginUserPageLink[] }) {
         page={NAV_PAGES.adminModels}
         description={`The models ${agentName} runs on, the providers AI Gateway may use, and cache warming.`}
       >
-        <ModelSubscriptionsSection />
+        <AdminModelPolicySection />
         <GatewayProvidersSection />
         <CacheWarmingSection />
       </AdminSection>

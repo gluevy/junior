@@ -75,3 +75,27 @@ describe("Admin area", () => {
     ).toBe(false);
   });
 });
+
+describe("Settings area", () => {
+  it("lists Models between Identities and MCP", () => {
+    expect(navAreaPages(NAV_PAGES.settings.to).map((page) => page.to)).toEqual([
+      "/settings#general",
+      "/settings#interface",
+      "/settings#api-tokens",
+      "/settings#identities",
+      "/settings#models",
+      "/settings#mcp",
+    ]);
+  });
+
+  it("lists Models in the palette for any signed-in viewer", () => {
+    const pages = paletteNavPages({
+      email: "a@example.com",
+      isAdmin: false,
+      navItems: [],
+    });
+    expect(pages.some((page) => page.to === NAV_PAGES.settingsModels.to)).toBe(
+      true,
+    );
+  });
+});

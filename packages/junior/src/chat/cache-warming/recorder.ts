@@ -7,6 +7,7 @@ import type { AppContext } from "@/app/context-types";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import { logWarn } from "@/chat/logging";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
+import { isSubscriptionProvider } from "@/chat/pi/gateway-models";
 import type { ToolDefinitionsKey } from "@/chat/tool-support/registry";
 import { CACHE_RETENTION, type ModelRequest } from "./request";
 import { createToolWaitWarmer } from "./tool-wait";
@@ -103,7 +104,13 @@ export function createCacheWarmingRecorder(
       const request = lastRequest;
       lastRequest = undefined;
       await warmupsStopped;
-      if (!app.config.cacheWarmingEnabled || !request) {
+      // A warmup runs with no Turn, so it has no owner whose personal
+      // subscription it could use.
+      if (
+        !app.config.cacheWarmingEnabled ||
+        !request ||
+        isSubscriptionProvider(request.model.provider)
+      ) {
         return;
       }
       try {

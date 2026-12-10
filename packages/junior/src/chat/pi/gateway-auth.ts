@@ -59,16 +59,30 @@ export async function getGatewayApiKey(
   return (await resolveGatewayCredential(apiKey)).token;
 }
 
+/** Whose credentials one model request uses. */
+export interface ProviderCredentialScope {
+  /**
+   * The Junior User whose personal subscription a subscription provider
+   * uses. Each turn passes its own, so turns never share a token. Without
+   * it, only the operator's env token or local CLI file applies.
+   */
+  userId?: string | undefined;
+}
+
 /**
  * Resolve a credential for any pi-ai model provider: direct OAuth subscription
- * providers use stored OAuth tokens, while AI Gateway uses Vercel OIDC / key.
+ * providers use the scope's OAuth tokens, while AI Gateway uses Vercel OIDC /
+ * key.
  */
 export async function resolveProviderCredential(
   app: Pick<AppContext, "config" | "state">,
   provider: string,
+  scope: ProviderCredentialScope = {},
 ): Promise<GatewayCredential> {
   if (isSubscriptionProvider(provider)) {
-    const token = await resolveSubscriptionApiKey(app, provider);
+    const token = await resolveSubscriptionApiKey(app, provider, {
+      userId: scope.userId,
+    });
     return { mode: "oauth", token };
   }
   return await resolveGatewayCredential(app.config.aiGateway.apiKey);
@@ -78,6 +92,7 @@ export async function resolveProviderCredential(
 export async function getProviderApiKey(
   app: Pick<AppContext, "config" | "state">,
   provider: string,
+  scope: ProviderCredentialScope = {},
 ): Promise<string> {
-  return (await resolveProviderCredential(app, provider)).token;
+  return (await resolveProviderCredential(app, provider, scope)).token;
 }

@@ -43,6 +43,7 @@ import type { DashboardCoreData } from "../../../types";
 import { AutoArchiveSettings } from "../../../pages/settings/AutoArchiveSettings";
 import { ConnectionsSettings } from "../../../pages/settings/ConnectionsSettings";
 import { McpSettings } from "../../../pages/settings/McpSettings";
+import { PersonalModelSubscriptionsSection } from "../../../pages/settings/PersonalModelSubscriptionsSection";
 import { PersonalTokensSettings } from "../../../pages/settings/PersonalTokensSettings";
 import { SettingFrame } from "../../../pages/settings/SettingFrame";
 import { TranscriptScrollerSetting } from "../../../pages/settings/TranscriptScrollerSetting";
@@ -68,6 +69,7 @@ export function SettingsPage({ identity }: SettingsPageProps) {
       <InterfaceSettings />
       <PersonalTokensSettings />
       <ConnectionsSettings />
+      <PersonalModelSubscriptionsSection />
       <McpSettings />
     </SettingsPageLayout>
   );

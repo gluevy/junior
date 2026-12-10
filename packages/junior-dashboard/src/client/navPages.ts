@@ -107,6 +107,7 @@ export const NAV_PAGES = {
   settingsInterface: section(SETTINGS, "interface", "Interface"),
   settingsApiTokens: section(SETTINGS, "api-tokens", "API Tokens"),
   settingsIdentities: section(SETTINGS, "identities", "Identities"),
+  settingsModels: section(SETTINGS, "models", "Models"),
   settingsMcp: section(SETTINGS, "mcp", "MCP"),
 } satisfies Record<string, NavPage>;
 

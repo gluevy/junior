@@ -34,6 +34,31 @@ export function parseSubscriptionModelId(
   return { provider, modelId: rawModelId };
 }
 
+// The AI Gateway creator prefix of each subscription provider's models.
+const GATEWAY_CREATOR: Readonly<Record<SubscriptionProviderId, string>> = {
+  anthropic: "anthropic",
+  "openai-codex": "openai",
+};
+
+/**
+ * Return the AI Gateway model of a direct subscription model id, such as
+ * `anthropic/claude-opus-5.5` for `anthropic:claude-opus-5-5`, when the
+ * gateway has it. Any other id returns undefined.
+ */
+export function gatewayModelIdForSubscription(
+  modelId: string,
+): string | undefined {
+  const subscription = parseSubscriptionModelId(modelId);
+  if (!subscription) {
+    return undefined;
+  }
+  const creator = GATEWAY_CREATOR[subscription.provider];
+  const dotted = subscription.modelId.replace(/-(\d+)-(\d+)$/, "-$1.$2");
+  return [subscription.modelId, dotted]
+    .map((id) => `${creator}/${id}`)
+    .find((id) => findGatewayModel(id)?.provider === GATEWAY_PROVIDER);
+}
+
 /** True when a model id targets a direct OAuth subscription provider. */
 export function isSubscriptionModelId(modelId: string): boolean {
   return parseSubscriptionModelId(modelId) !== undefined;

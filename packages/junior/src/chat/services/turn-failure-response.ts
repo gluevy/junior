@@ -2,6 +2,7 @@ import type { ConversationTurnFailureReason } from "@/conversations/history";
 import { getInterruptionMarker } from "@/chat/interruption-marker";
 import { formatSentryEventReference } from "@/chat/sentry-links";
 import { ToolActionReviewUnavailableError } from "@/chat/guardian/gate";
+import { PersonalModelSubscriptionRequiredError } from "@/chat/pi/subscription-policy";
 import { findInErrorChain } from "@/chat/sandbox/errors";
 import {
   createProviderError,
@@ -199,6 +200,10 @@ export function captureTurnFailure(
   result: AgentRunResult,
   logException: LogException,
 ): AgentRunResult {
+  // A workspace policy refusal is expected, not a bug: no Sentry event.
+  if (isSubscriptionRequired(result)) {
+    return result;
+  }
   const failureReason = getTurnFailureReason(result);
   const capture = getFailureCapture(result);
   const eventId = requireTurnFailureEventId(
@@ -236,7 +241,17 @@ function runProviderError(
   return reply.diagnostics.providerError;
 }
 
-/** Build the failure reply for a reported failed run, with its event ID. */
+function isSubscriptionRequired(reply: AgentRunResult): boolean {
+  return (
+    reply.diagnostics.providerError instanceof
+    PersonalModelSubscriptionRequiredError
+  );
+}
+
+/**
+ * Build the failure reply for a reported failed run, with its event ID. A
+ * workspace policy refusal has no event and says how to connect a model.
+ */
 export function finalizeFailedTurnReplyWithEvent(
   app: Pick<AppContext, "config">,
   args: {
@@ -248,6 +263,18 @@ export function finalizeFailedTurnReplyWithEvent(
   }
 
   const failureReason = getTurnFailureReason(args.reply);
+  // The person can fix this one, so the reply says how instead of
+  // reporting an internal error. It needs no Sentry event.
+  const subscriptionRequired = args.reply.diagnostics.providerError;
+  if (subscriptionRequired instanceof PersonalModelSubscriptionRequiredError) {
+    return {
+      ...(args.reply.diagnostics.eventId
+        ? { eventId: args.reply.diagnostics.eventId }
+        : undefined),
+      ...(failureReason ? { failureReason } : undefined),
+      reply: { ...args.reply, text: subscriptionRequired.message },
+    };
+  }
   const eventId = args.reply.diagnostics.eventId;
   if (!eventId) {
     throw new Error("Failed agent run has no Sentry event ID");

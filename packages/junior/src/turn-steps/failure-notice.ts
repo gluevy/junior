@@ -6,6 +6,11 @@ import type { AppContext } from "@/app/context-types";
 import { ToolActionReviewUnavailableError } from "@/chat/guardian/gate";
 import { getInterruptionMarker } from "@/chat/interruption-marker";
 import {
+  MODEL_SUBSCRIPTION_REQUIRED_FAILURE_REASON,
+  modelSubscriptionRequiredMessage,
+} from "@/chat/pi/subscription-policy";
+import { modelSettingsLink } from "@/chat/pi/turn-model-routing";
+import {
   createProviderError,
   isProviderErrorKind,
   type ProviderErrorKind,
@@ -28,7 +33,7 @@ import type { HostEngineContext } from "./engine-context";
 
 /**
  * Whether a Turn gets a failure notice: it failed after it ran. The notice
- * also needs a Sentry event id for its Reference. A Turn that failed for a
+ * also needs `hasFailureNoticeReference`. A Turn that failed for a
  * refused reply has the notice of that refusal, or none, as on main.
  */
 export async function getsFailureNotice(
@@ -76,14 +81,10 @@ export async function recordFailureNotice(
   if (!turn || !(await getsFailureNotice(engineCtx, turn))) {
     return;
   }
-  const eventId = turn.failureEventId;
-  if (!eventId) {
+  const text = await failureNoticeFor(app, engineCtx, turn);
+  if (!text) {
     return;
   }
-  const failedReply = (await loadTurnStepFacts(engineCtx, turn.turnId)).find(
-    (fact) => fact.kind === "failed_reply",
-  );
-  const text = failureNoticeText(app, turn, eventId, failedReply?.text);
   const { executor } = engineCtx;
   const place = await findTurnPlace({ executor }, turn.turnId);
   const eventSeq = await compat__writeFailureNotice(
@@ -102,6 +103,53 @@ export async function recordFailureNotice(
   if (place) {
     await addOutboxRows({ executor }, turn, [{ eventSeq, ...place }]);
   }
+}
+
+/**
+ * True when a failed Turn's notice has what it needs: the Sentry event of
+ * its Reference, or a workspace policy refusal, whose notice needs none.
+ */
+export function hasFailureNoticeReference(
+  turn: Pick<TurnRecord, "failureEventId" | "failureReason">,
+): boolean {
+  return (
+    Boolean(turn.failureEventId) ||
+    turn.failureReason === MODEL_SUBSCRIPTION_REQUIRED_FAILURE_REASON
+  );
+}
+
+/**
+ * The notice of a Turn that the workspace policy refused for lack of a
+ * personal subscription, or undefined for any other Turn.
+ */
+export function policyRefusalNotice(
+  app: Pick<AppContext, "config">,
+  turn: Pick<TurnRecord, "failureReason">,
+): string | undefined {
+  return turn.failureReason === MODEL_SUBSCRIPTION_REQUIRED_FAILURE_REASON
+    ? modelSubscriptionRequiredMessage(modelSettingsLink(app))
+    : undefined;
+}
+
+// Any failure other than a policy refusal gets a notice only with the
+// Sentry event it references.
+async function failureNoticeFor(
+  app: Pick<AppContext, "config">,
+  engineCtx: Pick<HostEngineContext, "executor">,
+  turn: TurnRecord,
+): Promise<string | undefined> {
+  const refusal = policyRefusalNotice(app, turn);
+  if (refusal) {
+    return refusal;
+  }
+  const eventId = turn.failureEventId;
+  if (!eventId) {
+    return undefined;
+  }
+  const failedReply = (await loadTurnStepFacts(engineCtx, turn.turnId)).find(
+    (fact) => fact.kind === "failed_reply",
+  );
+  return failureNoticeText(app, turn, eventId, failedReply?.text);
 }
 
 // Main's text for each stored failure. A model failure names its provider,

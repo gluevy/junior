@@ -16,12 +16,12 @@ export const modelSubscriptionModelOptionSchema = z
   })
   .strict();
 
+/** One provider of the viewer's own personal subscriptions. */
 export const modelSubscriptionProviderStatusSchema = z
   .object({
     provider: modelSubscriptionProviderSchema,
     displayName: z.string(),
     connected: z.boolean(),
-    source: z.enum(["env", "state", "file", "none"]),
     expiresAt: z.number().optional(),
     expired: z.boolean().optional(),
     accountId: z.string().optional(),
@@ -29,11 +29,32 @@ export const modelSubscriptionProviderStatusSchema = z
   })
   .strict();
 
+/** What the workspace allows for personal model subscriptions. */
+export const modelSubscriptionPolicySchema = z
+  .object({
+    allowPersonalSubscriptions: z.boolean(),
+    fallbackToGateway: z.boolean(),
+  })
+  .strict();
+
+/** The viewer's own model subscriptions under the workspace policy. */
 export const modelSubscriptionsResponseSchema = z
   .object({
     defaultModelId: z.string(),
     activeModelOverride: z.string().nullable(),
+    policy: modelSubscriptionPolicySchema,
     providers: z.array(modelSubscriptionProviderStatusSchema),
+  })
+  .strict();
+
+/** The workspace policy as admins see it. */
+export const modelSubscriptionPolicyResponseSchema = z
+  .object({
+    allowPersonalSubscriptions: z.boolean(),
+    fallbackToGateway: z.boolean(),
+    defaultModelId: z.string(),
+    /** Providers with a legacy deployment-wide credential to remove. */
+    legacySharedProviders: z.array(modelSubscriptionProviderSchema),
   })
   .strict();
 
@@ -98,6 +119,12 @@ export const updateActiveModelBodySchema = z
   })
   .strict();
 
+export type ModelSubscriptionPolicy = z.infer<
+  typeof modelSubscriptionPolicySchema
+>;
+export type ModelSubscriptionPolicyResponse = z.infer<
+  typeof modelSubscriptionPolicyResponseSchema
+>;
 export type ModelSubscriptionProviderStatus = z.infer<
   typeof modelSubscriptionProviderStatusSchema
 >;

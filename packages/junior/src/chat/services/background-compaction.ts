@@ -42,7 +42,11 @@ import {
   withAgentRequest,
 } from "@/chat/pi/agent-history";
 import { getProviderApiKey } from "@/chat/pi/client";
-import { resolveGatewayModel } from "@/chat/pi/gateway-models";
+import {
+  isSubscriptionProvider,
+  resolveGatewayModel,
+} from "@/chat/pi/gateway-models";
+import { SubscriptionCredentialMissingError } from "@/chat/pi/subscription-auth";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import { tracedModelStreamFor } from "@/chat/pi/model-streams";
 import { withChatStreamTelemetry } from "@/chat/pi/chat-span";
@@ -88,6 +92,8 @@ interface RequestSnapshot extends BackgroundRequestPrefix {
   /** Provider-reported input of the last model request. */
   inputSize: number;
   modelId: string;
+  /** The User whose personal subscription the Turn's model uses. */
+  subscriptionUserId?: string;
 }
 
 function snapshotKey(message: BackgroundCompactionMessage): string {
@@ -224,6 +230,8 @@ export async function requestBackgroundCompaction(
     conversationId: string;
     conversationPrivacy: ConversationPrivacy | undefined;
     modelId: string;
+    /** The User whose personal subscription the Turn's model uses. */
+    subscriptionUserId?: string | undefined;
     contextWindowTokens: number;
     queue: BackgroundCompactionQueue | undefined;
     /** The agent history, whose last reply reports the request's input. */
@@ -265,6 +273,7 @@ async function requestAboveMark(
     conversationPrivacy: ConversationPrivacy | undefined;
     inputSize: number;
     modelId: string;
+    subscriptionUserId?: string | undefined;
     queue: BackgroundCompactionQueue;
     prefix: () => BackgroundRequestPrefix | undefined;
   },
@@ -324,6 +333,9 @@ async function requestAboveMark(
       conversationPrivacy: args.conversationPrivacy ?? "private",
       inputSize: args.inputSize,
       modelId: args.modelId,
+      ...(args.subscriptionUserId
+        ? { subscriptionUserId: args.subscriptionUserId }
+        : undefined),
     };
     // Write the snapshot first: the job can run as soon as the request
     // exists.
@@ -386,6 +398,24 @@ type JobOutcome = "ready" | "failed" | "stale" | "duplicate";
  * the current History version, because no Turn could use the summary.
  * `streamFn` replaces the model stream, for tests.
  */
+/**
+ * The credential of a background summary request. A subscription model
+ * runs only on its Turn's owner's credential, never on a shared one.
+ */
+export async function backgroundCompactionApiKey(
+  app: Pick<AppContext, "config" | "state">,
+  provider: string,
+  subscriptionUserId: string | undefined,
+): Promise<string> {
+  if (isSubscriptionProvider(provider) && !subscriptionUserId) {
+    throw new SubscriptionCredentialMissingError(
+      provider,
+      `A background summary on "${provider}" needs the Turn's subscription owner.`,
+    );
+  }
+  return await getProviderApiKey(app, provider, { userId: subscriptionUserId });
+}
+
 export async function processBackgroundCompaction(
   app: Pick<
     AppContext,
@@ -530,7 +560,12 @@ async function prepareSummary(
         // The live agent sets only these request options. Keep them equal,
         // or the request prefix differs and the provider cache misses.
         const agent = new Agent({
-          getApiKey: (provider) => getProviderApiKey(app, provider),
+          getApiKey: (provider) =>
+            backgroundCompactionApiKey(
+              app,
+              provider,
+              snapshot.subscriptionUserId,
+            ),
           sessionId: message.conversationId,
           transformContext: createContextImageFitter(),
           streamFn: withAgentRequest(summaryStreamFn, {
