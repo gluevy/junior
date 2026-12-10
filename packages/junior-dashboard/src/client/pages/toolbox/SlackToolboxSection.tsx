@@ -79,10 +79,10 @@ function SlackSetup(props: { slack: SlackStatus; onSaved(): void }) {
     <div className="grid gap-5">
       <div className="grid gap-3">
         <div className="grid gap-1">
-          <h3 className={stepHeadingClass}>1. Create the Slack app</h3>
+          <h3 className={stepHeadingClass}>1. Create and install the app</h3>
           <p className={hintClass}>
             {slack.createAppUrl
-              ? "Slack opens with every scope, event, and request URL filled in."
+              ? "Slack opens with every scope, event, and request URL filled in. Create the app, then click Install to Workspace under OAuth & Permissions. Ignore any unverified Request URL warning until step 3."
               : "Slack needs a public HTTPS URL. Set JUNIOR_BASE_URL, or paste the manifest once this deployment is public."}
           </p>
         </div>
@@ -104,10 +104,10 @@ function SlackSetup(props: { slack: SlackStatus; onSaved(): void }) {
       </div>
       <div className="grid gap-3 border-t border-dashboard-border-subtle pt-4">
         <div className="grid gap-1">
-          <h3 className={stepHeadingClass}>2. Connect it</h3>
+          <h3 className={stepHeadingClass}>2. Paste credentials</h3>
           <p className={hintClass}>
-            In the new app, click Install to Workspace under OAuth &amp;
-            Permissions. Then copy these two values.
+            Copy the Signing Secret (not Client Secret or Verification Token)
+            and the Bot User OAuth Token from the new app.
           </p>
         </div>
         {slack.signingSecretFromEnv || slack.botTokenFromEnv ? (
@@ -121,6 +121,10 @@ function SlackSetup(props: { slack: SlackStatus; onSaved(): void }) {
           primary
           slack={slack}
         />
+        <p className={hintClass}>
+          3. After saving, click Retry in Slack Event Subscriptions so Slack
+          verifies the Request URL and starts sending events.
+        </p>
       </div>
     </div>
   );
@@ -334,9 +338,14 @@ function SlackCredentialsForm(props: {
   const [checked, setChecked] = useState(false);
   const save = useSaveSlack();
   const token = botToken.trim();
+  const secret = signingSecret.trim();
   const tokenError =
     !botTokenFromEnv && checked && token && !token.startsWith("xoxb-")
       ? "The bot token starts with xoxb-."
+      : undefined;
+  const secretWarning =
+    !signingSecretFromEnv && secret && !/^[a-f0-9]{32}$/i.test(secret)
+      ? "Slack signing secrets are usually 32 hex characters. Double-check you copied Signing Secret under Basic Information → App Credentials, not Verification Token or a bot token."
       : undefined;
   return (
     <form
@@ -372,7 +381,7 @@ function SlackCredentialsForm(props: {
           />
         ) : (
           <SecretField
-            description="Basic Information, under App Credentials."
+            description="Basic Information → App Credentials → Signing Secret (32-char hex — not Client Secret or Verification Token)."
             id="toolbox-slack-signing-secret"
             label="Signing secret"
             onChange={setSigningSecret}
@@ -400,6 +409,7 @@ function SlackCredentialsForm(props: {
           Leave a field empty to keep its saved value.
         </p>
       ) : null}
+      {secretWarning ? <p className={hintClass}>{secretWarning}</p> : null}
       {tokenError ? <InlineError>{tokenError}</InlineError> : null}
       {save.isError ? (
         <InlineError>
