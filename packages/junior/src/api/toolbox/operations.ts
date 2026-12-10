@@ -20,6 +20,10 @@ import {
   configureSentryIntegration,
   SENTRY_ENV_VARS,
 } from "@/toolbox/sentry-setup";
+import {
+  connectSentryTelemetryProject,
+  listSentryTelemetryProjects,
+} from "@/toolbox/sentry-telemetry-setup";
 import { setPluginEnvOverrides } from "@/toolbox/store";
 import {
   defineOperation,
@@ -31,11 +35,13 @@ import {
 import { throwApiError } from "../http";
 import {
   configureSentryBodySchema,
+  connectSentryTelemetryBodySchema,
   createGitHubWorkspacesBodySchema,
   createGitHubWorkspacesResponseSchema,
   disconnectToolboxProviderResponseSchema,
   githubInstallLinkResponseSchema,
   githubInstallationRepositoriesResponseSchema,
+  sentryTelemetryProjectsResponseSchema,
   startGitHubManifestBodySchema,
   startGitHubManifestResponseSchema,
   toolboxOverviewQuerySchema,
@@ -218,6 +224,44 @@ export const configureToolboxSentryOperation = defineOperation({
   api: { method: "PUT", path: "/api/toolbox/sentry" },
 });
 
+/** List the projects that Junior's own telemetry can go to. */
+export const listToolboxSentryProjectsOperation = defineOperation({
+  name: "listToolboxSentryProjects",
+  description:
+    "List the projects in the connected Sentry org, to pick the one that receives this deployment's own telemetry.",
+  input: z.object({}),
+  output: sentryTelemetryProjectsResponseSchema,
+  annotations: readAnnotations,
+  run: async (viewer, _input, { app }) => {
+    assertAdmin(viewer);
+    return await toolboxStep(() => listSentryTelemetryProjects(app));
+  },
+  api: { method: "GET", path: "/api/toolbox/sentry/projects" },
+});
+
+/** Find and save the DSN of the project for Junior's own telemetry. */
+export const connectToolboxSentryTelemetryOperation = defineOperation({
+  name: "connectToolboxSentryTelemetry",
+  description:
+    "Read the public DSN of a Sentry project with the read token and save it as this deployment's telemetry project.",
+  input: connectSentryTelemetryBodySchema,
+  output: toolboxOverviewSchema,
+  annotations: writeAnnotations,
+  run: async (viewer, { origin, projectSlug }, { app }) => {
+    assertAdmin(viewer);
+    const callbackOrigin = resolveToolboxOrigin(app, origin);
+    return await toolboxStep(async () => {
+      await connectSentryTelemetryProject(app, {
+        projectSlug,
+        connectedBy: viewer.email,
+      });
+      logInfo("dashboard.toolbox.sentry_telemetry_connected", {});
+      return await toolboxOverviewAfterWrite(app, callbackOrigin);
+    });
+  },
+  api: { method: "PUT", path: "/api/toolbox/sentry/telemetry" },
+});
+
 /** Forget the Sentry credentials that the Toolbox stored. */
 export const disconnectToolboxSentryOperation = defineOperation({
   name: "disconnectToolboxSentry",
@@ -287,6 +331,8 @@ export const toolboxOperations: readonly SignedInOperation[] = [
   createToolboxGitHubWorkspacesOperation,
   disconnectToolboxGitHubOperation,
   configureToolboxSentryOperation,
+  listToolboxSentryProjectsOperation,
+  connectToolboxSentryTelemetryOperation,
   disconnectToolboxSentryOperation,
   updateToolboxPluginEnvOperation,
   ...toolboxSlackOperations,

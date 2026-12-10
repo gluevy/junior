@@ -1,0 +1,98 @@
+/**
+ * Find the DSN of the Sentry project that Junior's own telemetry goes to.
+ * The org read token reads it, because the project keys endpoint accepts
+ * `project:read`. The server reads `SENTRY_DSN` only from the deployment env.
+ */
+import * as z from "zod";
+import type { AppContext } from "@/app/context-types";
+import { putToolboxSentryApp, readToolboxSentryApp } from "./records";
+import { sentryGet } from "./sentry-setup";
+import {
+  hydrateToolboxPluginEnv,
+  ToolboxSetupError,
+  withToolboxWrite,
+} from "./store";
+
+type ToolboxApp = Pick<AppContext, "config" | "state" | "toolbox">;
+
+const projectsSchema = z.array(
+  z.object({ slug: z.string(), name: z.string() }),
+);
+const keysSchema = z.array(
+  z.object({ isActive: z.boolean(), dsn: z.object({ public: z.string() }) }),
+);
+
+async function readTokenAndOrg(
+  app: ToolboxApp,
+): Promise<{ token: string; orgSlug: string }> {
+  await hydrateToolboxPluginEnv(app);
+  const token = app.config.pluginEnv["SENTRY_READ_TOKEN"]?.trim();
+  if (!token) {
+    throw new ToolboxSetupError("Save a Sentry read token first.", 409);
+  }
+  const orgSlug =
+    (await readToolboxSentryApp(app))?.orgSlug ??
+    app.config.deployment.sentryOrgSlug;
+  if (!orgSlug) {
+    throw new ToolboxSetupError(
+      "Save the Sentry organization slug first.",
+      409,
+    );
+  }
+  return { token, orgSlug };
+}
+
+/** List the projects in the connected Sentry org. Sentry returns one page. */
+export async function listSentryTelemetryProjects(
+  app: ToolboxApp,
+): Promise<{
+  orgSlug: string;
+  projects: Array<{ slug: string; name: string }>;
+}> {
+  const { token, orgSlug } = await readTokenAndOrg(app);
+  const projects = await sentryGet(
+    `/organizations/${encodeURIComponent(orgSlug)}/projects/`,
+    token,
+    projectsSchema,
+    `The read token cannot list projects in "${orgSlug}". Grant it Project read access.`,
+  );
+  return {
+    orgSlug,
+    projects: projects
+      .map(({ slug, name }) => ({ slug, name }))
+      .sort((a, b) => a.slug.localeCompare(b.slug)),
+  };
+}
+
+/**
+ * Read the public DSN of one project's first active client key, and save it
+ * with the project as the Toolbox telemetry project.
+ */
+export async function connectSentryTelemetryProject(
+  app: ToolboxApp,
+  input: { projectSlug: string; connectedBy: string },
+): Promise<void> {
+  const { token, orgSlug } = await readTokenAndOrg(app);
+  const project = encodeURIComponent(input.projectSlug);
+  const keys = await sentryGet(
+    `/projects/${encodeURIComponent(orgSlug)}/${project}/keys/?status=active`,
+    token,
+    keysSchema,
+    `The read token cannot read the keys of "${input.projectSlug}". Grant it Project read access.`,
+  );
+  const dsn = keys.find((key) => key.isActive)?.dsn.public;
+  if (!dsn) {
+    throw new ToolboxSetupError(
+      `"${input.projectSlug}" has no active client key. Add one in Sentry.`,
+    );
+  }
+  await withToolboxWrite(app, async () => {
+    const current = await readToolboxSentryApp(app);
+    await putToolboxSentryApp(app, {
+      ...current,
+      telemetry: { orgSlug, projectSlug: input.projectSlug, dsn },
+      connectedAtMs: current?.connectedAtMs ?? Date.now(),
+      connectedBy: current?.connectedBy ?? input.connectedBy,
+    });
+  });
+}

@@ -37,6 +37,7 @@ import {
   readToolboxSentryApp,
   type ToolboxGitHubApp,
   type ToolboxMcpConnection,
+  type ToolboxSentryApp,
 } from "./records";
 import {
   getEnvVarStatuses,
@@ -160,6 +161,8 @@ export interface ToolboxOverview {
     telemetry: {
       /** Deployment settings that Junior's own Sentry telemetry still needs. */
       missing: Array<"SENTRY_DSN" | "SENTRY_ORG_SLUG">;
+      /** The project that the Toolbox found the DSN of. */
+      project?: ToolboxSentryApp["telemetry"];
     };
   };
   plugins: ToolboxPluginOverview[];
@@ -405,13 +408,15 @@ async function buildSentry(
     envVars,
     guide: buildSentrySetupGuide(origin, meta?.orgSlug),
     mcpOAuth,
-    telemetry: buildSentryTelemetry(),
+    telemetry: buildSentryTelemetry(meta),
   };
 }
 
 // Feedback, browser traces, and Sentry links need the DSN and org slug. The
 // read token is the plugin step's, so it is not listed here.
-function buildSentryTelemetry(): ToolboxOverview["sentry"]["telemetry"] {
+function buildSentryTelemetry(
+  meta: ToolboxSentryApp | undefined,
+): ToolboxOverview["sentry"]["telemetry"] {
   const telemetry = sentryTelemetry();
   const missing = "missing" in telemetry ? telemetry.missing : [];
   return {
@@ -419,6 +424,7 @@ function buildSentryTelemetry(): ToolboxOverview["sentry"]["telemetry"] {
       (name): name is "SENTRY_DSN" | "SENTRY_ORG_SLUG" =>
         name !== "SENTRY_READ_TOKEN",
     ),
+    project: meta?.telemetry,
   };
 }
 
