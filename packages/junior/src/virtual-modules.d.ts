@@ -30,8 +30,12 @@ declare module "#junior/config" {
 
 /** System prompt table rendered by juniorNitro() at build time. */
 declare module "#junior/system-prompts" {
-  import type { SystemPromptTable } from "@/chat/system-prompt-table";
+  import type {
+    BuiltPluginSystemPrompts,
+    SystemPromptTable,
+  } from "@/chat/system-prompt-table";
 
   export const systemPrompts: SystemPromptTable;
   export const personality: string;
+  export const pluginContributions: BuiltPluginSystemPrompts | undefined;
 }

@@ -83,7 +83,10 @@ export async function recordLoadedSkill(
 
 /** Discover skills for one slice; emits the startup discovery summary once per process. */
 export async function discoverRunSkills(
-  app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "paths" | "skillDiscovery" | "toolbox"
+  >,
   args: {
     skillDirs?: string[] | undefined;
   },

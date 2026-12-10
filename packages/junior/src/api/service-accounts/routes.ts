@@ -5,6 +5,7 @@ import {
   startServiceAccountSignIn,
 } from "@/chat/credentials/service-account";
 import { logInfo } from "@/chat/logging";
+import { setPluginEnabled } from "@/toolbox/plugin-enablement";
 import { escapeHtml } from "@/api/html";
 import { htmlCallbackResponse } from "@/handlers/oauth-html";
 import { jsonResponse } from "../http";
@@ -101,6 +102,7 @@ export function createServiceAccountRoutes(
       if (!result.ok) {
         return callbackPage(botName, "Connection failed", result.message, 400);
       }
+      await setPluginEnabled(services.app, provider, true);
       logInfo("dashboard.service_account.connected", {
         "app.credential.provider": provider,
       });

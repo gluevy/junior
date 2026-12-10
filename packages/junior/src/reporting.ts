@@ -2,6 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import { readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { enabledPluginProviders } from "@/toolbox/plugin-enablement";
 import {
   pluginOperationalReportFeedSchema,
   pluginsSchema,
@@ -54,7 +55,10 @@ function readDescriptionText(home: string): string | undefined {
 
 /** Read discovered skills for runtime diagnostics and the Automation editor. */
 export async function readSkillReports(
-  app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "paths" | "skillDiscovery" | "toolbox"
+  >,
 ): Promise<SkillReport[]> {
   const { discoverSkills } = await import("@/chat/skills");
   const skills = await discoverSkills(app);
@@ -73,7 +77,10 @@ export async function readSkillReports(
  * what the skill tells Junior. Returns null when no skill has that name.
  */
 export async function readSkillDetailReport(
-  app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "paths" | "skillDiscovery" | "toolbox"
+  >,
   name: string,
 ): Promise<SkillDetailReport | null> {
   const { discoverSkills, findSkillByName, parseSkillFile } =
@@ -94,12 +101,12 @@ export async function readSkillDetailReport(
   });
 }
 
-/** Read safe configured plugin metadata for authenticated runtime diagnostics. */
+/** Read safe enabled plugin metadata for authenticated runtime diagnostics. */
 export async function readPlugins(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<AppContext, "catalog" | "config" | "toolbox">,
 ): Promise<Plugin[]> {
   return pluginsSchema.parse(
-    app.catalog.getProviders().map((plugin) => ({
+    enabledPluginProviders(app).map((plugin) => ({
       configKeys: plugin.manifest.configKeys ?? [],
       description: plugin.manifest.description,
       displayName: plugin.manifest.displayName,
@@ -110,7 +117,10 @@ export async function readPlugins(
 
 /** Read authenticated runtime discovery data. */
 export async function readRuntimeInfoReport(
-  app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "paths" | "skillDiscovery" | "toolbox"
+  >,
 ): Promise<RuntimeInfoReport> {
   const [plugins, skills] = await Promise.all([
     readPlugins(app),
@@ -131,7 +141,14 @@ export async function readRuntimeInfoReport(
 export async function readPluginOperationalReportFeed(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "toolbox"
   >,
 ): Promise<PluginOperationalReportFeed> {
   const nowMs = Date.now();

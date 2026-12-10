@@ -145,7 +145,7 @@ async function logRunOutcome(args: {
 }
 
 async function applyDispatchResult(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "toolbox">,
   args: {
     dispatch: Dispatch;
     db: JuniorDatabase;
@@ -234,7 +234,7 @@ async function applyDispatchResult(
 }
 
 async function finishClaimedRun(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "toolbox">,
   args: {
     db: JuniorDatabase;
     errorMessage: string;
@@ -298,6 +298,7 @@ export async function runScheduledAutomationHeartbeat(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   args: {
     conversationWorkQueue: ConversationWorkQueue;

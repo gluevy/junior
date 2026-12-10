@@ -65,7 +65,7 @@ export const INBOX_ITEM_ERROR_STATUS = {
 
 /** Read one Inbox item that a User can see, or fail as not found. */
 export async function readInboxItemForUser(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "toolbox">,
   user: User,
   id: string,
 ): Promise<InboxItem> {
@@ -156,6 +156,7 @@ export async function actOnInboxItem(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   args: {
     action: InboxItemAction;
@@ -381,7 +382,16 @@ async function leavePluginItemOnDismiss(
  * after the item closed the same way by the same person succeeds.
  */
 async function closeTodoItem(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "toolbox"
+  >,
   item: InboxItem,
   user: User,
   nowMs: number,
@@ -452,7 +462,15 @@ function messageAnswer(
 export async function closeInboxItemsAnsweredByReply(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "toolbox"
   >,
   args: {
     /**

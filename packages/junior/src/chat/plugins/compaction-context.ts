@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { promptMessageSchema } from "@sentry/junior-plugin-api";
-import { getRegistrations } from "@/chat/plugins/hooks/registry";
+import { getEnabledRegistrations } from "@/chat/plugins/hooks/registry";
 import { basePluginContext } from "@/chat/plugins/hook-context";
 import { runPluginHooksAtOnce } from "@/chat/plugins/hook-runner";
 import type { PluginPromptContributionContext } from "@/chat/plugins/prompt";
@@ -15,13 +15,20 @@ import { renderPluginContextSection } from "@/chat/prompt";
 export async function appendPluginCompactionContext(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "toolbox"
   >,
   summaryText: string,
   conversationId: string,
 ): Promise<string> {
   const outcomes = await runPluginHooksAtOnce(
-    getRegistrations(app),
+    getEnabledRegistrations(app),
     (plugin) => {
       const hook = plugin.hooks?.compactionContext;
       return (

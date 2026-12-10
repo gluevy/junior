@@ -1,7 +1,7 @@
 import type { BotNames } from "@/chat/bot-name";
 import type { AppContext } from "@/app/context-types";
 import type { Platform } from "@sentry/junior-plugin-api";
-import { getRegistrations } from "@/chat/plugins/hooks/registry";
+import { getEnabledRegistrations } from "@/chat/plugins/hooks/registry";
 import {
   readPersonality,
   readSystemPromptFiles,
@@ -11,19 +11,22 @@ import type { PromptMode } from "@/chat/system-prompt-rules";
 import {
   buildModeSections,
   buildPluginSections,
+  renderPluginSectionFromContributions,
 } from "@/chat/system-prompt-table";
+import { isPluginEnabled } from "@/toolbox/plugin-enablement";
 
 /**
  * Give the system prompt of every Turn on this deployment for one platform
  * and Prompt mode. A `juniorNitro()` build reads it from the table that the
- * build made. With no build, such as in `nitro dev`, the CLI and tests, it
- * builds the sections of that platform and mode from the registered plugins
- * and `files`, which default to the files in `app.paths.home`.
+ * build made, filtering plugin contributions to enabled plugins. With no
+ * build, such as in `nitro dev`, the CLI and tests, it builds the sections
+ * from enabled plugins and `files`, which default to `app.paths.home`.
  */
 export async function buildDeploymentSystemPrompt(
   app: Pick<
     AppContext,
     | "builtSystemPrompts"
+    | "catalog"
     | "config"
     | "paths"
     | "plugins"
@@ -31,6 +34,7 @@ export async function buildDeploymentSystemPrompt(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   platform: Platform,
   mode: PromptMode,
@@ -39,13 +43,24 @@ export async function buildDeploymentSystemPrompt(
 ): Promise<string> {
   const built = app.builtSystemPrompts;
   const sections = built
-    ? built.systemPrompts[platform][mode]
+    ? built.pluginContributions
+      ? [
+          ...built.systemPrompts[platform][mode].filter(
+            (section) => section.name !== "plugins",
+          ),
+          ...renderPluginSectionFromContributions(
+            built.pluginContributions[platform].filter((contribution) =>
+              isPluginEnabled(app, contribution.pluginName),
+            ),
+          ),
+        ]
+      : built.systemPrompts[platform][mode]
     : buildModeSections({
         platform,
         mode,
         bot,
         pluginSections: await buildPluginSections(
-          getRegistrations(app),
+          getEnabledRegistrations(app),
           platform,
         ),
         files: files ?? readSystemPromptFiles(app.paths.home),

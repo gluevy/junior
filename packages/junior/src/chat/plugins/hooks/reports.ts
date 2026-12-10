@@ -12,7 +12,7 @@ import { createPluginLogger } from "@/chat/plugins/logging";
 import { basePluginContext } from "@/chat/plugins/hook-context";
 import { runPluginHooksAtOnce } from "@/chat/plugins/hook-runner";
 import { createPluginState } from "@/chat/plugins/state";
-import { getRegistrations } from "./registry";
+import { getEnabledRegistrations } from "./registry";
 
 const OPERATIONAL_REPORT_MAX_METRICS = 8;
 const OPERATIONAL_REPORT_MAX_WIDGETS = 12;
@@ -313,13 +313,20 @@ function failedOperationalReport(args: {
 export async function getPluginOperationalReports(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "toolbox"
   >,
   nowMs: number,
 ): Promise<PluginOperationalReport[]> {
   const reports: PluginOperationalReport[] = [];
   const outcomes = await runPluginHooksAtOnce(
-    getRegistrations(app),
+    getEnabledRegistrations(app),
     (plugin) => {
       const hook = plugin.hooks?.operationalReport;
       return (
@@ -369,7 +376,14 @@ export async function getPluginOperationalReports(
 export async function getPluginProfileReports(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "toolbox"
   >,
   args: {
     nowMs: number;
@@ -379,7 +393,7 @@ export async function getPluginProfileReports(
 ): Promise<PluginOperationalReport[]> {
   const reports: PluginOperationalReport[] = [];
   const outcomes = await runPluginHooksAtOnce(
-    getRegistrations(app),
+    getEnabledRegistrations(app),
     (plugin) => {
       const hook = plugin.hooks?.profileReport;
       return (

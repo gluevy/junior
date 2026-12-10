@@ -12,6 +12,10 @@ import type {
 import type { OAuthAuthorizationRequest } from "@/chat/oauth-authorization";
 import { startOAuthFlow } from "@/chat/oauth-flow";
 import type { PluginDefinition } from "@/chat/plugins/types";
+import {
+  enabledPluginProviders,
+  isPluginEnabled,
+} from "@/toolbox/plugin-enablement";
 
 /** One plugin account that a user can connect and disconnect. */
 export interface Connection {
@@ -39,22 +43,23 @@ export async function readConnectedOAuthTokens(
 }
 
 function connectablePlugin(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<AppContext, "catalog" | "config" | "toolbox">,
   provider: string,
 ): PluginDefinition | undefined {
+  if (!isPluginEnabled(app, provider)) return undefined;
   const plugin = app.catalog.getDefinition(provider);
   return plugin?.manifest.oauth ? plugin : undefined;
 }
 
-/** List OAuth plugins and the user's connection state for each one. */
+/** List enabled OAuth plugins and the user's connection state for each one. */
 export async function listConnections(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<AppContext, "catalog" | "config" | "toolbox">,
   userId: string,
   userTokenStore: UserTokenStore,
 ): Promise<Connection[]> {
-  const plugins = app.catalog
-    .getProviders()
-    .filter((plugin) => Boolean(plugin.manifest.oauth));
+  const plugins = enabledPluginProviders(app).filter((plugin) =>
+    Boolean(plugin.manifest.oauth),
+  );
   return await mapBounded(plugins, async (plugin) => {
     const tokens = await readConnectedOAuthTokens(
       userId,
@@ -81,7 +86,7 @@ export async function listConnections(
 
 /** True when the provider is an installed plugin with user OAuth. */
 export function isConnectableProvider(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<AppContext, "catalog" | "config" | "toolbox">,
   provider: string,
 ): boolean {
   return Boolean(connectablePlugin(app, provider));
@@ -92,7 +97,7 @@ export function isConnectableProvider(
  * The callback stores tokens under the viewer's web actor id.
  */
 export async function startConnection(
-  app: Pick<AppContext, "catalog" | "config" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "state" | "toolbox">,
   provider: string,
   actor: WebActor,
 ): Promise<

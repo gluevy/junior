@@ -29,6 +29,7 @@ export async function runPluginInboxItemAction(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   args: {
     action: string;

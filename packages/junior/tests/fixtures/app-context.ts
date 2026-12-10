@@ -113,6 +113,7 @@ function buildTestAppContext(
     });
   return modules.createAppContext({
     ...input,
+    defaultPluginsEnabled: input.defaultPluginsEnabled ?? true,
     // Without a test provider, config selects one, like createApp.
     sandboxProvider: input.sandboxProvider ?? modules.createSandboxProvider,
     paths: { ...modules.resolveAppPaths(), ...paths },

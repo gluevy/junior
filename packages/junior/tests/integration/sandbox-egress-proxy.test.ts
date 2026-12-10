@@ -180,6 +180,7 @@ async function registerManagedEgressPlugin(input?: {
 }) {
   const { createApp, defineJuniorPlugins } = await import("@/app");
   const { context: appContext } = await createApp({
+    defaultPluginsEnabled: true,
     paths: APP_PATHS,
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
@@ -247,6 +248,7 @@ async function registerManagedEgressPlugin(input?: {
 async function registerOAuthBrokerPlugin(hooks?: PluginHooks) {
   const { createApp, defineJuniorPlugins } = await import("@/app");
   const { context: appContext } = await createApp({
+    defaultPluginsEnabled: true,
     paths: APP_PATHS,
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
@@ -287,6 +289,7 @@ async function registerGitHubPlugin(
   const { createApp, defineJuniorPlugins } = await import("@/app");
   const plugin = githubPlugin(options);
   const { context: appContext } = await createApp({
+    defaultPluginsEnabled: true,
     paths: APP_PATHS,
     plugins: defineJuniorPlugins([
       {

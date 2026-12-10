@@ -40,7 +40,8 @@ export async function readBuild(): Promise<JuniorBuild | undefined> {
     return undefined;
   }
   // The build that bundles the config also bundles the system prompts.
-  const { personality, systemPrompts } = await import("#junior/system-prompts");
+  const { personality, pluginContributions, systemPrompts } =
+    await import("#junior/system-prompts");
   return {
     botName: config.botName,
     botSlackName: config.botSlackName,
@@ -50,6 +51,6 @@ export async function readBuild(): Promise<JuniorBuild | undefined> {
     pluginSet: config.pluginSet,
     plugins: config.plugins,
     pluginRuntimeRegistrations: config.pluginRuntimeRegistrations,
-    systemPrompts: { personality, systemPrompts },
+    systemPrompts: { personality, pluginContributions, systemPrompts },
   };
 }

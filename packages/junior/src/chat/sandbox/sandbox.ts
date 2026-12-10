@@ -206,6 +206,7 @@ export function createSandbox(
     | "sandboxProvider"
     | "sql"
     | "state"
+    | "toolbox"
   >,
   options: SandboxOptions,
 ): SandboxAccess {

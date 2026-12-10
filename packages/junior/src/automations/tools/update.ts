@@ -79,6 +79,7 @@ async function updateScheduled(
     | "slackBotTeamIds"
     | "sql"
     | "stores"
+    | "toolbox"
   >,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
@@ -172,6 +173,7 @@ async function updateEvent(
     | "slackBotTeamIds"
     | "sql"
     | "stores"
+    | "toolbox"
   >,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
@@ -285,6 +287,7 @@ export function createUpdateAutomationTool(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   context: AutomationToolContext,
   catalog: EventCatalog,

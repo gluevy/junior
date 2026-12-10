@@ -1,5 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/fan-out";
+import { isPluginEnabled } from "@/toolbox/plugin-enablement";
 import { createHash } from "node:crypto";
 import {
   CACHE_LOAD_TIMEOUT_MS,
@@ -420,6 +421,7 @@ export async function viewerCanViewPluginLink(
   url: URL,
   plugin: string,
 ): Promise<boolean> {
+  if (!isPluginEnabled(app, plugin)) return false;
   const linkType = findObjectLinkType(
     readObjectLinkTypes(app, app.plugins),
     url,
@@ -484,7 +486,10 @@ export async function resolveObjectLinks(
   urls: readonly string[],
   read: Pick<ObjectLinkRead, "cacheOnly"> = {},
 ): Promise<Array<{ object: OwnedObjectAnnotation; url: string }>> {
-  const linkTypes = readObjectLinkTypes(app, app.plugins);
+  const enabledPlugins = app.plugins.filter((plugin) =>
+    isPluginEnabled(app, plugin.manifest.name),
+  );
+  const linkTypes = readObjectLinkTypes(app, enabledPlugins);
   const links = [...new Set(urls)].flatMap((url) => {
     const parsed = URL.canParse(url) ? new URL(url) : undefined;
     const linkType = parsed && findObjectLinkType(linkTypes, parsed);

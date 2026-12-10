@@ -29,7 +29,14 @@ type IdleCompactionOutcome =
 interface IdleCompactionInput {
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "toolbox"
   >;
   conversationId: string;
   modelId: string;

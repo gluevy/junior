@@ -9,6 +9,10 @@ import {
 } from "@/chat/credentials/service-account";
 import { logInfo } from "@/chat/logging";
 import type { PluginDefinition } from "@/chat/plugins/types";
+import {
+  hydrateToolboxPluginEnablement,
+  isPluginEnabled,
+} from "@/toolbox/plugin-enablement";
 import { throwApiError } from "../http";
 import {
   defineOperation,
@@ -47,10 +51,14 @@ export const listServiceAccountsOperation = defineOperation({
   annotations: readAnnotations,
   run: async (viewer, _input, { app }) => {
     assertAdmin(viewer);
+    await hydrateToolboxPluginEnablement(app);
+    const statuses = await mapBounded(
+      serviceAccountPlugins(app.catalog.getProviders()),
+      (plugin) => getServiceAccountStatus(app, plugin),
+    );
     return {
-      serviceAccounts: await mapBounded(
-        serviceAccountPlugins(app.catalog.getProviders()),
-        (plugin) => getServiceAccountStatus(app, plugin),
+      serviceAccounts: statuses.filter(
+        (status) => status.connected || isPluginEnabled(app, status.provider),
       ),
     };
   },
@@ -71,6 +79,7 @@ export const disconnectServiceAccountOperation = defineOperation({
   run: async (viewer, { provider }, { app }) => {
     assertAdmin(viewer);
     await disconnectServiceAccount(app, requirePlugin(app, provider));
+    await hydrateToolboxPluginEnablement(app, { force: true });
     logInfo("dashboard.service_account.disconnected", {
       "app.credential.provider": provider,
     });

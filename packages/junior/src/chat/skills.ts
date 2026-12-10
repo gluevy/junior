@@ -7,6 +7,10 @@ import { skillBodyReferences, skillReferences } from "@/chat/skill-references";
 import type { PluginDefinition, PluginManifest } from "@/chat/plugins/types";
 import { mapBounded } from "@/fan-out";
 import type { AppContext } from "@/app/context-types";
+import {
+  enabledPluginProviders,
+  isPluginEnabled,
+} from "@/toolbox/plugin-enablement";
 
 // ---------------------------------------------------------------------------
 // Skill frontmatter parsing
@@ -248,13 +252,15 @@ export interface SkillDiscoveryCache {
 }
 
 function resolveSkillRoots(
-  app: Pick<AppContext, "catalog" | "config" | "paths">,
+  app: Pick<AppContext, "catalog" | "config" | "paths" | "toolbox">,
   options?: DiscoverSkillsOptions,
 ): string[] {
   const additionalRoots = options?.additionalRoots ?? [];
   const envRoots = app.config.skills.dirs;
   const defaults = app.paths.skillRoots;
-  const pluginRoots = app.catalog.getSkillRoots();
+  const pluginRoots = app.catalog.getSkillRoots((name) =>
+    isPluginEnabled(app, name),
+  );
 
   const seen = new Set<string>();
   const resolved: string[] = [];
@@ -274,12 +280,12 @@ function resolveSkillRoots(
   return resolved;
 }
 
-/** Log the skills that discovery found and the installed plugins. */
+/** Log the skills that discovery found and the enabled plugins. */
 export function logSkillDiscovery(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<AppContext, "catalog" | "config" | "toolbox">,
   availableSkills: readonly SkillMetadata[],
 ): void {
-  const plugins = app.catalog.getProviders();
+  const plugins = enabledPluginProviders(app);
   const roots = [
     ...new Set(availableSkills.map((skill) => skill.skillPath)),
   ].sort();
@@ -444,7 +450,10 @@ async function readSkillDirectory(
 
 /** Scan all configured skill roots and return discovered skill metadata, using a cache when roots match. */
 export async function discoverSkills(
-  app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "paths" | "skillDiscovery" | "toolbox"
+  >,
   options?: DiscoverSkillsOptions,
 ): Promise<SkillMetadata[]> {
   const roots = resolveSkillRoots(app, options);

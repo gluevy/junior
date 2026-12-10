@@ -46,6 +46,7 @@ import {
   mcpProvidersWithToolbox,
   toolboxMcpClientOptions,
 } from "@/toolbox/mcp-runtime";
+import { enabledPluginProviders } from "@/toolbox/plugin-enablement";
 import {
   getMcpAwareTelemetryMessage,
   getMcpProviderErrorAttributes,
@@ -273,7 +274,7 @@ export function appGuardian(
   const options = {
     completeObject,
     destinationFacts: guardianPluginFacts(
-      app.catalog.getProviders().map(({ manifest }) => manifest),
+      enabledPluginProviders(app).map(({ manifest }) => manifest),
     ),
     modelId: app.config.bot.guardianModelId,
   };

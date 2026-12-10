@@ -113,7 +113,15 @@ interface WebInputServices {
 export async function createConversationForViewer(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "toolbox"
   >,
   viewer: User,
   body: CreateConversationBody,
@@ -176,6 +184,7 @@ export async function createConversationForViewer(
 export async function appendConversationMessageForViewer(
   app: Pick<
     AppContext,
+    | "catalog"
     | "config"
     | "plugins"
     | "queue"
@@ -184,6 +193,7 @@ export async function appendConversationMessageForViewer(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   viewer: User,
   conversationId: string,

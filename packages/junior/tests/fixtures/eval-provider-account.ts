@@ -22,6 +22,7 @@ export async function createEvalProviderAccountApp(
   const { createApp, defineJuniorPlugins } = await import("@/app");
   const { context } = await createApp({
     dashboard,
+    defaultPluginsEnabled: true,
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
         manifest: {

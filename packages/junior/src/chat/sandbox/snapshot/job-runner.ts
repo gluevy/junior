@@ -34,6 +34,7 @@ const JOB_STOP_BUFFER_MS = 40_000;
 async function publishFinishedEvent(
   app: Pick<
     AppContext,
+    | "catalog"
     | "config"
     | "plugins"
     | "queue"
@@ -42,6 +43,7 @@ async function publishFinishedEvent(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   input: Parameters<typeof workspaceSnapshotFinishedEvent>[0],
 ): Promise<void> {
@@ -63,6 +65,7 @@ function createSnapshotBuildHelpers(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
 ) {
   const credentials = credentialContextForActor(SNAPSHOT_BUILD_SYSTEM_ACTOR);
@@ -108,6 +111,7 @@ export async function processWorkspaceSnapshotJob(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   message: WorkspaceSnapshotJobMessage,
   options: { signal?: AbortSignal } = {},
@@ -218,6 +222,7 @@ export async function ensureWorkspaceSnapshotBuild(
     | "sandboxProvider"
     | "sql"
     | "state"
+    | "toolbox"
   >,
   input: {
     workspace: Workspace;

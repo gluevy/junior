@@ -30,6 +30,7 @@ const PERSON = "person@example.com";
 async function createServiceAccountApp(): Promise<AppContext> {
   const { createApp, defineJuniorPlugins } = await import("@/app");
   const { context } = await createApp({
+    defaultPluginsEnabled: true,
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
         manifest: {

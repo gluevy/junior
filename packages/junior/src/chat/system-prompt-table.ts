@@ -1,6 +1,7 @@
 import type { BotNames } from "@/chat/bot-name";
 import type { Platform, PluginRegistration } from "@sentry/junior-plugin-api";
 import { getPluginSystemPromptContributions } from "@/chat/plugins/system-prompt-hook";
+import type { PluginPromptContributionContext } from "@/chat/plugins/prompt";
 import {
   buildCoreSystemPromptSections,
   buildPluginSystemPromptContributions,
@@ -19,22 +20,40 @@ export type SystemPromptTable = Record<
   Record<PromptMode, SystemPromptSection[]>
 >;
 
+/** Per-plugin system prompt contributions, for runtime filtering. */
+export type BuiltPluginSystemPrompts = Record<
+  Platform,
+  PluginPromptContributionContext[]
+>;
+
 /** What `#junior/system-prompts` exports. */
 export type BuiltSystemPrompts = {
   systemPrompts: SystemPromptTable;
   /** The `SOUL.md` text that the personality section holds. */
   personality: string;
+  /**
+   * Plugin `systemPrompt` contributions, kept per plugin so disabled ones drop
+   * at runtime.
+   */
+  pluginContributions?: BuiltPluginSystemPrompts | undefined;
 };
+
+/** Block 9: render pre-collected plugin contributions as a section, if any. */
+export function renderPluginSectionFromContributions(
+  contributions: readonly PluginPromptContributionContext[],
+): SystemPromptSection[] {
+  const text = buildPluginSystemPromptContributions([...contributions]);
+  return text ? [{ name: "plugins", text }] : [];
+}
 
 /** Block 9: the guidance of `plugins` for one platform, if they give any. */
 export async function buildPluginSections(
   plugins: readonly PluginRegistration[],
   platform: Platform,
 ): Promise<SystemPromptSection[]> {
-  const text = buildPluginSystemPromptContributions(
+  return renderPluginSectionFromContributions(
     await getPluginSystemPromptContributions(plugins, platform),
   );
-  return text ? [{ name: "plugins", text }] : [];
 }
 
 /** The core blocks for one platform and Prompt mode, then `pluginSections`. */
@@ -61,16 +80,26 @@ async function buildPlatformSections(
   platform: Platform,
   bot: BotNames,
   files: SystemPromptFiles,
-): Promise<Record<PromptMode, SystemPromptSection[]>> {
-  const pluginSections = await buildPluginSections(plugins, platform);
+): Promise<{
+  contributions: PluginPromptContributionContext[];
+  modes: Record<PromptMode, SystemPromptSection[]>;
+}> {
+  const contributions = await getPluginSystemPromptContributions(
+    plugins,
+    platform,
+  );
+  const pluginSections = renderPluginSectionFromContributions(contributions);
   const sections = (mode: PromptMode) =>
     buildModeSections({ platform, mode, bot, pluginSections, files });
   return {
-    automation: sections("automation"),
-    child_agent: sections("child_agent"),
-    conversation: sections("conversation"),
-    lead: sections("lead"),
-    thread: sections("thread"),
+    contributions,
+    modes: {
+      automation: sections("automation"),
+      child_agent: sections("child_agent"),
+      conversation: sections("conversation"),
+      lead: sections("lead"),
+      thread: sections("thread"),
+    },
   };
 }
 
@@ -91,5 +120,12 @@ export async function buildSystemPrompts(
     buildPlatformSections(plugins, "slack", bot, files),
     buildPlatformSections(plugins, "local", bot, files),
   ]);
-  return { systemPrompts: { slack, local }, personality: files.soul };
+  return {
+    systemPrompts: { slack: slack.modes, local: local.modes },
+    personality: files.soul,
+    pluginContributions: {
+      slack: slack.contributions,
+      local: local.contributions,
+    },
+  };
 }

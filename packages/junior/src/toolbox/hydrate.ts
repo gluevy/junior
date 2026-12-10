@@ -1,11 +1,12 @@
 /**
  * Load what an Admin set in the Toolbox into this instance: plugin env
- * overrides, Remote MCP providers, and Slack credentials. Callers run it
- * before plugin code, webhooks, or a Turn reads any of them.
+ * overrides, Remote MCP providers, Slack credentials, and plugin enablement.
+ * Callers run it before plugin code, webhooks, or a Turn reads any of them.
  */
 import type { AppContext } from "@/app/context-types";
 import { logWarn } from "@/chat/logging";
 import { hydrateToolboxMcpProviders } from "./mcp-runtime";
+import { hydrateToolboxPluginEnablement } from "./plugin-enablement";
 import { hydrateToolboxSlack } from "./slack-setup";
 import { hydrateToolboxPluginEnv } from "./store";
 
@@ -24,6 +25,7 @@ export async function hydrateToolbox(
     hydrateToolboxPluginEnv(app, options),
     hydrateToolboxMcpProviders(app, options),
     hydrateToolboxSlack(app, options),
+    hydrateToolboxPluginEnablement(app, options),
   ]);
   const failed = results.find((result) => result.status === "rejected");
   if (failed) throw failed.reason;

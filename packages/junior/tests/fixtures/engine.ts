@@ -217,6 +217,7 @@ export async function createEngineFixture({
       : undefined;
   const deployed = await createApp({
     allowedDomains,
+    defaultPluginsEnabled: true,
     paths,
     ...(dashboardUrl
       ? {

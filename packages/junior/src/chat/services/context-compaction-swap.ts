@@ -285,7 +285,14 @@ async function swapPreparedCompaction(
 export async function swapPreparedCompactionOnIdle(args: {
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "toolbox"
   >;
   beforeReplace: () => Promise<void>;
   conversationId: string;

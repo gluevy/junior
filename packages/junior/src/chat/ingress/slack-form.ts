@@ -49,6 +49,7 @@ export async function handleSlackForm(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   args: {
     adapter: SlackAdapter;

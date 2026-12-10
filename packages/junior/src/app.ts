@@ -35,6 +35,7 @@ import {
 } from "./plugins";
 import { hydrateToolboxFailOpen } from "@/toolbox/hydrate";
 import { hydrateToolboxSlackForIngress } from "@/toolbox/slack-setup";
+import { isPluginEnabled } from "@/toolbox/plugin-enablement";
 import { createToolboxCallbackRoutes } from "@/api/toolbox/callbacks";
 import { GET as healthGET } from "@/handlers/health";
 import { GET as heartbeatGET } from "@/handlers/heartbeat";
@@ -244,6 +245,7 @@ export async function createApp(
   const context = createAppContext({
     builtSystemPrompts: build?.systemPrompts,
     config,
+    defaultPluginsEnabled: options?.defaultPluginsEnabled,
     paths: options?.paths
       ? withBuiltInSkills(options.paths)
       : resolveAppPaths(),
@@ -620,7 +622,16 @@ async function mountApp({
       return handleMcpRequest(c.req.raw);
     });
   }
-  mountRoutes(app, pluginRoutes);
+  mountRoutes(
+    app,
+    pluginRoutes.map((route) => ({
+      ...route,
+      handler: (request) =>
+        isPluginEnabled(context, route.pluginName)
+          ? route.handler(request)
+          : new Response("Not Found", { status: 404 }),
+    })),
+  );
   mountRoutes(
     app,
     await createDashboardRouteRegistrations({
@@ -635,7 +646,15 @@ async function mountApp({
           ? { ...dashboard, baseURL: signInConfig.baseURL }
           : dashboard,
       createDashboardApp: build?.createDashboardApp,
-      pluginRoutes: pluginApiRoutes,
+      pluginRoutes: pluginApiRoutes.map((route) => ({
+        ...route,
+        app: {
+          fetch: (request) =>
+            isPluginEnabled(context, route.pluginName)
+              ? route.app.fetch(request)
+              : new Response("Not Found", { status: 404 }),
+        },
+      })),
     }),
   );
 

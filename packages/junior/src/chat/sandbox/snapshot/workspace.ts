@@ -98,7 +98,13 @@ function builderName(): string {
 async function snapshotFromSql(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   workspaceId: string,
   value: profile.Profile,
@@ -176,7 +182,13 @@ function requireBuildWrite(
 async function markFailed(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   workspace: Workspace,
   build: WorkspaceSnapshotBuild,
@@ -216,7 +228,13 @@ async function markFailed(
 async function requireRemainingBuildTime(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   workspace: Workspace,
   build: WorkspaceSnapshotBuild,
@@ -233,7 +251,13 @@ async function requireRemainingBuildTime(
 async function finishBuild(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   workspace: Workspace,
   value: profile.Profile,
@@ -345,7 +369,13 @@ async function finishBuild(
 async function startBuild(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   params: {
     workspace: Workspace;
@@ -440,7 +470,13 @@ async function startBuild(
 async function continueBuild(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   params: {
     workspace: Workspace;
@@ -581,7 +617,13 @@ async function continueBuild(
 async function advanceWorkspaceSnapshot(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   params: {
     workspace: Workspace;
@@ -702,7 +744,13 @@ function shouldStopForTimeLimit(shouldStop?: () => boolean): boolean {
 export async function requireReadyWorkspaceSnapshot(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   params: {
     workspace: Workspace;
@@ -734,7 +782,13 @@ export async function requireReadyWorkspaceSnapshot(
 export async function resolveWorkspaceSnapshot(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   params: {
     workspace: Workspace;

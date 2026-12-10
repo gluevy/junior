@@ -582,7 +582,14 @@ function planPromptReplay(args: PromptReplayArgs) {
 export async function loadPromptTurnContext(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "toolbox"
   >,
   args: PromptReplayArgs & {
     context: PromptHookContext;
@@ -660,6 +667,7 @@ export async function assemblePrompt(
   app: Pick<
     AppContext,
     | "builtSystemPrompts"
+    | "catalog"
     | "config"
     | "paths"
     | "plugins"
@@ -667,6 +675,7 @@ export async function assemblePrompt(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   args: {
     activeMcpCatalogs: ActiveMcpCatalogSummary[];

@@ -115,6 +115,7 @@ export default async function setup(
     Object.assign(process.env, fixtureEnv);
     appContext = createAppContext({
       config: loadConfig({ env: process.env }),
+      defaultPluginsEnabled: true,
       paths: resolveAppPaths(),
       plugins: runtimePlugins,
       pluginConfig,

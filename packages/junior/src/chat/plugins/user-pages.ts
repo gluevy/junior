@@ -16,7 +16,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { getRegistrations } from "@/chat/plugins/hooks/registry";
+import { getEnabledRegistrations } from "@/chat/plugins/hooks/registry";
 import { apiRoutePrefix } from "@/chat/plugins/core-registrations";
 
 /** Admin pages are hidden from everyone except Junior admins. */
@@ -31,12 +31,19 @@ function viewerCanSeePage(
 export function readPluginUserPageLinks(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "toolbox"
   >,
   viewer: User | undefined,
 ): PluginUserPageLink[] {
   return pluginUserPageLinksSchema.parse(
-    getRegistrations(app).flatMap((plugin) =>
+    getEnabledRegistrations(app).flatMap((plugin) =>
       (plugin.userPages ?? [])
         .filter((page) => viewerCanSeePage(page, viewer))
         .map((page) => ({
@@ -66,7 +73,14 @@ function actionBelongsToPlugin(href: string, pluginName: string): boolean {
 export async function readPluginUserPage(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "toolbox"
   >,
   input: {
     email: string;
@@ -75,7 +89,7 @@ export async function readPluginUserPage(
     query: PluginUserPageInput;
   },
 ): Promise<PluginUserPageContent | undefined> {
-  const plugin = getRegistrations(app).find(
+  const plugin = getEnabledRegistrations(app).find(
     (candidate) => candidate.manifest.name === input.pluginName,
   );
   const page = plugin?.userPages?.find(

@@ -29,7 +29,7 @@ import {
   promptModeTurnTools,
   type TurnBehavior,
 } from "@/conversations/kind-behavior";
-import { buildEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEnabledEventCatalog } from "@/chat/events/runtime-catalog";
 import { hasEventCatalogEntries } from "@/chat/events/catalog";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
@@ -111,7 +111,14 @@ export interface ToolDefinitionsKey {
 export interface ToolRegistryScope {
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "toolbox"
   >;
   platform: Platform;
   listedTools: TurnBehavior["tools"];
@@ -143,7 +150,7 @@ function always(definition: StaticZodToolDefinition): StaticToolEntry {
 
 const slackOnly = ({ platform }: ToolRegistryScope) => platform === "slack";
 const hasEvents = ({ app }: ToolRegistryScope) =>
-  hasEventCatalogEntries(buildEventCatalog(app));
+  hasEventCatalogEntries(buildEnabledEventCatalog(app));
 const hasChildAgents = ({ listedTools }: ToolRegistryScope) =>
   listedTools.agents === "children" ||
   listedTools.agents === "children_and_parent";
@@ -178,11 +185,12 @@ const CORE_TOOLS = {
   searchEventTypes: {
     when: hasEvents,
     definition: ({ app }) =>
-      searchEventTypesToolDefinition(buildEventCatalog(app)),
+      searchEventTypesToolDefinition(buildEnabledEventCatalog(app)),
   },
   watchEvents: {
     when: hasEvents,
-    definition: ({ app }) => watchEventsToolDefinition(buildEventCatalog(app)),
+    definition: ({ app }) =>
+      watchEventsToolDefinition(buildEnabledEventCatalog(app)),
   },
   listWatches: always(listWatchesToolDefinition),
   stopWatchingResources: always(stopWatchingResourcesToolDefinition),
@@ -435,7 +443,14 @@ function modelFacing(definition: StaticZodToolDefinition) {
 export function staticToolDefinitions(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "toolbox"
   >,
   key: ToolDefinitionsKey,
 ): ToolRegistry {

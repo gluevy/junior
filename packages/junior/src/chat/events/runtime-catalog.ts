@@ -10,22 +10,40 @@ import {
   SLACK_EVENT_NAMESPACE,
   slackChannelMessageEvents,
 } from "@/chat/slack/channel-message-events";
+import { isPluginEnabled } from "@/toolbox/plugin-enablement";
 
 /**
- * Enabled event registrations for search, guidance, and tool schemas.
- *
- * Includes core Workspace snapshot and agent update events under the
- * `junior` namespace, Slack channel-message events under the `slack`
- * namespace, plus every enabled plugin registration. Plugins may not use the `junior` or `slack` namespaces.
+ * Installed event registrations for rendering historical Automations,
+ * Watches, and Inbox items, even after a plugin is disabled.
  */
 export function buildEventCatalog(
   app: Pick<AppContext, "config" | "plugins">,
+): EventCatalog {
+  return buildCatalogForPlugins(app.config.bot.name, app.plugins);
+}
+
+/**
+ * Enabled event registrations for search, guidance, tool schemas, and new
+ * Automations or Watches. Disabled plugins are omitted.
+ */
+export function buildEnabledEventCatalog(
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "toolbox">,
+): EventCatalog {
+  return buildCatalogForPlugins(
+    app.config.bot.name,
+    app.plugins.filter((plugin) => isPluginEnabled(app, plugin.manifest.name)),
+  );
+}
+
+function buildCatalogForPlugins(
+  botName: string,
+  plugins: AppContext["plugins"],
 ): EventCatalog {
   const snapshot = workspaceSnapshotEvents();
   const agent = agentEvents();
   const catalog: Record<string, EventCatalog[string]> = {
     [CORE_EVENT_NAMESPACE]: eventCatalogEntry({
-      displayName: app.config.bot.name,
+      displayName: botName,
       resourceTypes: [
         ...snapshot.resourceTypes,
         ...agent.resourceTypes,
@@ -55,7 +73,7 @@ export function buildEventCatalog(
       displayName: "Slack",
     }),
   };
-  for (const plugin of app.plugins) {
+  for (const plugin of plugins) {
     const registration = plugin.events;
     if (!registration || registration.isEnabled?.() === false) {
       continue;

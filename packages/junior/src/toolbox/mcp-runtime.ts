@@ -24,6 +24,7 @@ import type { PluginDefinition } from "@/chat/plugins/types";
 import { mapBounded } from "@/fan-out";
 import { systemHostnameLookup } from "@/chat/tool-support/web/network";
 import { createToolboxMcpFetch } from "./mcp-fetch";
+import { isPluginEnabled } from "./plugin-enablement";
 import {
   listToolboxMcpConnections,
   readToolboxMcpBearerToken,
@@ -261,11 +262,16 @@ export function logToolboxRestoreFailure(
   });
 }
 
-/** The catalog's MCP providers, then this app's Toolbox providers. */
+/** The enabled catalog MCP providers, then this app's Toolbox providers. */
 export function mcpProvidersWithToolbox(
-  app: Pick<AppContext, "catalog" | "toolbox">,
+  app: Pick<AppContext, "catalog" | "config" | "toolbox">,
 ): PluginDefinition[] {
-  return [...app.catalog.getMcpProviders(), ...toolboxMcpProviders(app)];
+  return [
+    ...app.catalog
+      .getMcpProviders()
+      .filter((plugin) => isPluginEnabled(app, plugin.manifest.name)),
+    ...toolboxMcpProviders(app),
+  ];
 }
 
 async function loadDefinitions(

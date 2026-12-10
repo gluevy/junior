@@ -55,7 +55,14 @@ function configuredMcpProviders(app: Pick<AppContext, "catalog">) {
 function definitionsFingerprint(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "toolbox"
   >,
   key: ToolDefinitionsKey,
 ): string {
@@ -89,7 +96,14 @@ function definitionsFingerprint(
 export async function publishDefinitions(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "toolbox"
   >,
   state: ConnectedState,
   key: ToolDefinitionsKey,

@@ -24,6 +24,11 @@ export type { AppContext, AppPaths } from "@/app/context-types";
 export interface AppContextInput {
   builtSystemPrompts?: BuiltSystemPrompts | undefined;
   config: ChatConfig;
+  /**
+   * When true, installed plugins without a Toolbox override default to
+   * enabled. Leave unset in production so unconfigured plugins stay disabled.
+   */
+  defaultPluginsEnabled?: boolean | undefined;
   paths: AppPaths;
   plugins?: PluginRegistration[] | undefined;
   pluginConfig?: PluginCatalogConfig | undefined;
@@ -92,7 +97,9 @@ export function createAppContext(input: AppContextInput): AppContext {
     gatewayProviderCopies: createGatewayProviderCopies(),
     conversationTitles,
     stepToolPlans: new WeakMap(),
-    toolbox: createToolboxRuntimeState(),
+    toolbox: createToolboxRuntimeState({
+      defaultPluginsEnabled: input.defaultPluginsEnabled,
+    }),
     close: async () => {
       // Title work runs in the background and writes with this pool.
       await Promise.allSettled(conversationTitles.values());

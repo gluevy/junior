@@ -17,6 +17,26 @@ Add or update an entry in the same pull request as the change. Newest first.
 
 ## Entries
 
+### Admin plugin enable/disable controls
+
+- **What:** Installed plugins start disabled unless all required env vars are
+  configured or a service account is connected (zero-env hosted MCP plugins
+  like Hex and Notion start disabled). Admins toggle plugins in Admin →
+  Plugins (`PUT /api/toolbox/plugins/:plugin/enabled`); clicking Enable on an
+  unconfigured env-var plugin opens Configure with Save and enable. GitHub
+  and Sentry are omitted from the generic Plugins list. Runtime skills, MCP,
+  hooks, tools, system prompts, snapshot deps, active event catalog, routes,
+  OAuth, and service accounts are gated on `isPluginEnabled`.
+- **Why:** Installed zero-env plugins appeared "ready" in Admin with no way
+  to disable or configure them and injected skills, prompts, and MCP servers
+  into turns even when unused.
+- **Where:** `packages/junior/src/toolbox/plugin-enablement.ts`,
+  `packages/junior/src/api/toolbox/operations.ts`,
+  `packages/junior-dashboard/src/client/pages/toolbox/PluginsToolboxSection.tsx`,
+  and runtime plugin/MCP/hook/route/prompt/snapshot gates.
+- **PR:** [#15](https://github.com/gluevy/junior/pull/15)
+- **Upstream:** Needs rework.
+
 ### Workspace setup skill
 
 - **What:** A bundled `write-workspace-setup` skill. It tells the agent how

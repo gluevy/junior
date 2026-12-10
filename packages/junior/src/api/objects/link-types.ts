@@ -21,6 +21,7 @@ export type ObjectLinkApp = Pick<
   | "slackUsers"
   | "sql"
   | "state"
+  | "toolbox"
 >;
 
 /**

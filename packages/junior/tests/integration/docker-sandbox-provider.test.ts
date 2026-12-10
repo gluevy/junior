@@ -145,6 +145,7 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
     beforeEach(async () => {
       const { createApp, defineJuniorPlugins } = await import("@/app");
       ({ context: appContext } = await createApp({
+        defaultPluginsEnabled: true,
         plugins: defineJuniorPlugins([
           defineJuniorPlugin({
             manifest: {

@@ -49,7 +49,7 @@ import { inboxItemQuestion } from "@/inbox/request";
 // A question has no subject link or card. A snooze of it can still wait on
 // what its first related link names, such as a pull request.
 function subjectPayload(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "toolbox">,
   item: Pick<InboxItem, "ask" | "request" | "subject">,
   views: ReadonlyMap<string, InboxSubjectView>,
 ): InboxItemPayload["subject"] {
@@ -97,7 +97,7 @@ function subjectPayload(
 // The Event's source says how it reads after the resource's name, such as
 // "is merged" from the GitHub plugin.
 function eventPhrase(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "toolbox">,
   namespace: string,
   eventType: string,
 ) {
@@ -105,7 +105,7 @@ function eventPhrase(
 }
 
 function wakePayload(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "toolbox">,
   reason: InboxSnoozeWakeReason,
 ): InboxSnoozeWake {
   if (reason.kind === "time") return reason;
@@ -125,7 +125,7 @@ function isSnoozeTimer(trigger: ViewerInboxSnooze["triggers"][number]) {
 
 /** What ends the viewer's snooze of an item, as its row says it. */
 function viewerSnoozePayload(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "toolbox">,
   snooze: ViewerInboxSnooze,
 ): InboxViewerSnooze {
   const events = snooze.triggers
@@ -157,7 +157,7 @@ function viewerSnoozePayload(
 
 /** Build the API payload of one Inbox item for its viewer. */
 function inboxItemPayload(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "toolbox">,
   item: InboxItem,
   viewer: User,
   roots: Awaited<ReturnType<typeof readItemRoots>>,
@@ -247,6 +247,7 @@ export async function inboxItemPayloads(
     | "slackUsers"
     | "sql"
     | "state"
+    | "toolbox"
   >,
   items: readonly InboxItem[],
   viewer: User,

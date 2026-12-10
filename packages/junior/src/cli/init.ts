@@ -18,7 +18,6 @@ const [
 ]);
 
 const { app } = await createApp({
-  allowedDomains: ["example.com"],
   plugins,
 });
 

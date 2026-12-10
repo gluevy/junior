@@ -3,9 +3,7 @@
   "version": "10",
   "dialect": "postgres",
   "id": "1424465d-c29a-48bb-9510-e6749071e08a",
-  "prevIds": [
-    "5a4145c0-ad23-4ebe-90a9-355706e5b3cb"
-  ],
+  "prevIds": ["5a4145c0-ad23-4ebe-90a9-355706e5b3cb"],
   "footprints": [
     {
       "statementType": "add_column",
@@ -20,10 +18,7 @@
         "n|col|public.junior_turns.discarded_subscription_cost_micro_usd",
         "e|col|public.junior_turns.discarded_subscription_cost_micro_usd"
       ],
-      "reads": [
-        "n|tbl|public.junior_turns",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.junior_turns", "n|sch|public"]
     }
   ],
   "deltas": [

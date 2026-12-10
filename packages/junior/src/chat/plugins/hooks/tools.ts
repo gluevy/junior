@@ -51,7 +51,7 @@ import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-ca
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { createPluginPublicImages } from "@/chat/plugins/public-images";
 import { pluginMcpContext } from "./context";
-import { getRegistrations } from "./registry";
+import { getEnabledRegistrations } from "./registry";
 
 /** Convert manifest names into model-facing tool namespaces. */
 function pluginToolNamespace(pluginName: string): string {
@@ -110,11 +110,18 @@ function pluginToolDefinitions(
 export function getStaticPluginToolDefinitions(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "toolbox"
   >,
 ): Record<string, AnyToolDefinition> {
   const definitions: Record<string, AnyToolDefinition> = {};
-  for (const plugin of getRegistrations(app)) {
+  for (const plugin of getEnabledRegistrations(app)) {
     Object.assign(definitions, pluginToolDefinitions(plugin));
   }
   return definitions;
@@ -131,7 +138,7 @@ export function getPluginTools(
     context.attachmentStorage,
     context.conversationId,
   );
-  for (const plugin of getRegistrations(context.app)) {
+  for (const plugin of getEnabledRegistrations(context.app)) {
     const pluginName = plugin.manifest.name;
     const hook = plugin.hooks?.tools;
     if (!hook) {

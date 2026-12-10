@@ -140,7 +140,7 @@ describe("chat config", () => {
           AI_WEB_SEARCH_MODEL: "openai/search-model-not-real",
         },
       }),
-    ).toThrow(/Unknown AI Gateway model id/);
+    ).toThrow(/Unknown model id/);
   });
 
   it("uses the default image generation model when AI_IMAGE_MODEL is blank", () => {
@@ -569,7 +569,7 @@ describe("chat config", () => {
       loadConfig({
         env: { ...BASE_ENV, AI_MODEL: "openai/gpt-definitely-not-real" },
       }),
-    ).toThrow(/Unknown AI Gateway model id/);
+    ).toThrow(/Unknown model id/);
   });
 
   it("uses the default assistant loading messages when unset", () => {

@@ -196,7 +196,60 @@ describe("Toolbox API", () => {
     const overview = toolboxOverviewSchema.parse(await response.json());
     expect(
       overview.plugins.find((plugin) => plugin.name === "vercel-like"),
-    ).toMatchObject({ status: "needs_setup", totalEnvCount: 3 });
+    ).toMatchObject({
+      enabled: false,
+      status: "disabled",
+      totalEnvCount: 3,
+    });
+    expect(
+      overview.plugins.find((plugin) => plugin.name === "mcp-like"),
+    ).toMatchObject({
+      enabled: false,
+      status: "disabled",
+      totalEnvCount: 0,
+      requiredEnvVars: [],
+    });
+    // Dedicated Toolbox cards (GitHub, Sentry) stay out of the generic list.
+    expect(
+      overview.plugins.find((plugin) => plugin.name === "github"),
+    ).toBeUndefined();
+  });
+
+  it("enables and disables a zero-env-var MCP plugin and updates onboarding", async () => {
+    const app = testApp();
+    const request = createToolboxApi(app);
+
+    const enabled = await request("/api/toolbox/plugins/mcp-like/enabled", {
+      method: "PUT",
+      body: JSON.stringify({ enabled: true }),
+    });
+    expect(enabled.status).toBe(200);
+    const afterEnable = toolboxOverviewSchema.parse(await enabled.json());
+    expect(
+      afterEnable.plugins.find((plugin) => plugin.name === "mcp-like"),
+    ).toMatchObject({ enabled: true, status: "enabled" });
+    expect(
+      afterEnable.onboardingSteps.find((step) => step.key === "tools")?.done,
+    ).toBe(true);
+
+    const disabled = await request("/api/toolbox/plugins/mcp-like/enabled", {
+      method: "PUT",
+      body: JSON.stringify({ enabled: false }),
+    });
+    expect(disabled.status).toBe(200);
+    const afterDisable = toolboxOverviewSchema.parse(await disabled.json());
+    expect(
+      afterDisable.plugins.find((plugin) => plugin.name === "mcp-like"),
+    ).toMatchObject({ enabled: false, status: "disabled" });
+    expect(
+      afterDisable.onboardingSteps.find((step) => step.key === "tools")?.done,
+    ).toBe(false);
+
+    const missing = await request("/api/toolbox/plugins/nonexistent/enabled", {
+      method: "PUT",
+      body: JSON.stringify({ enabled: true }),
+    });
+    expect(missing.status).toBe(404);
   });
 
   it("saves Slack credentials and reports the workspace", async () => {
@@ -277,8 +330,20 @@ describe("Toolbox API", () => {
     const overview = toolboxOverviewSchema.parse(await response.json());
     expect(
       overview.plugins.find((plugin) => plugin.name === "vercel-like"),
-    ).toMatchObject({ status: "partial", configuredCount: 2 });
+    ).toMatchObject({ enabled: true, status: "partial", configuredCount: 2 });
     expect(JSON.stringify(overview)).not.toContain("vercel-token");
+    expect(app.config.pluginEnv["JUNIOR_VERCEL_TOKEN"]).toBe("vercel-token");
+
+    // Disabling keeps saved env vars intact.
+    const disabled = await request("/api/toolbox/plugins/vercel-like/enabled", {
+      method: "PUT",
+      body: JSON.stringify({ enabled: false }),
+    });
+    expect(disabled.status).toBe(200);
+    const afterDisable = toolboxOverviewSchema.parse(await disabled.json());
+    expect(
+      afterDisable.plugins.find((plugin) => plugin.name === "vercel-like"),
+    ).toMatchObject({ enabled: false, status: "disabled", configuredCount: 2 });
     expect(app.config.pluginEnv["JUNIOR_VERCEL_TOKEN"]).toBe("vercel-token");
   });
 

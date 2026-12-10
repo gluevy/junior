@@ -40,6 +40,16 @@ export interface ToolboxSlackBaseline {
   signingSecret: string | undefined;
 }
 
+/** The last plugin enablement hydration of one app. */
+export interface ToolboxPluginEnablementHydration {
+  checkedAtMs: number;
+  /** Explicit Admin overrides saved in Toolbox (`pluginName -> enabled`). */
+  overrides: Record<string, boolean>;
+  /** Plugins that currently have a connected service account. */
+  serviceAccountConnected: Set<string>;
+  revision: string | null;
+}
+
 /** The Toolbox state of one app. */
 export interface ToolboxRuntimeState {
   env?: ToolboxEnvHydration;
@@ -51,6 +61,14 @@ export interface ToolboxRuntimeState {
   slackHydration?: Promise<void> | undefined;
   /** Read once, before the first Slack hydration changes the config. */
   slackBaseline?: ToolboxSlackBaseline;
+  plugins?: ToolboxPluginEnablementHydration;
+  /** The enablement hydration that runs now, which other callers join. */
+  pluginsHydration?: Promise<void> | undefined;
+  /**
+   * When true, installed plugins without an explicit Toolbox override default
+   * to enabled. Used by test and eval harnesses that wire plugins directly.
+   */
+  defaultPluginsEnabled: boolean;
   /**
    * Deployment values of the `process.env` keys that the Toolbox overrode.
    * One app runs per process, so the app owns the process env it changes.
@@ -64,6 +82,12 @@ export interface ToolboxRuntimeState {
 }
 
 /** Create the empty Toolbox state of a new app. */
-export function createToolboxRuntimeState(): ToolboxRuntimeState {
-  return { processEnvBaseline: new Map(), pluginEnvBaselines: new WeakMap() };
+export function createToolboxRuntimeState(
+  options: { defaultPluginsEnabled?: boolean } = {},
+): ToolboxRuntimeState {
+  return {
+    defaultPluginsEnabled: options.defaultPluginsEnabled ?? false,
+    processEnvBaseline: new Map(),
+    pluginEnvBaselines: new WeakMap(),
+  };
 }

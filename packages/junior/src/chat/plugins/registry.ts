@@ -65,10 +65,14 @@ export interface PluginCatalogRuntime {
   getOAuthConfig(provider: string): OAuthProviderConfig | undefined;
   getPackageContent(): InstalledPluginPackageContent;
   getProviders(): PluginDefinition[];
-  getRuntimeDependencies(): PluginRuntimeDependency[];
-  getRuntimePostinstall(): PluginRuntimePostinstallCommand[];
+  getRuntimeDependencies(
+    includePlugin?: (pluginName: string) => boolean,
+  ): PluginRuntimeDependency[];
+  getRuntimePostinstall(
+    includePlugin?: (pluginName: string) => boolean,
+  ): PluginRuntimePostinstallCommand[];
   getSignature(): string;
-  getSkillRoots(): string[];
+  getSkillRoots(includePlugin?: (pluginName: string) => boolean): string[];
   isConfigKey(key: string): boolean;
   isProvider(provider: string): boolean;
   parseConfiguredInlineManifest(
@@ -530,11 +534,14 @@ export function createPluginCatalogRuntime(
         Boolean(plugin.manifest.mcp),
       );
     },
-    getRuntimeDependencies() {
+    getRuntimeDependencies(includePlugin) {
       const state = ensurePluginsLoaded(runtime);
       const seen = new Set<string>();
       const deps: PluginRuntimeDependency[] = [];
       for (const plugin of state.pluginDefinitions) {
+        if (includePlugin && !includePlugin(plugin.manifest.name)) {
+          continue;
+        }
         for (const dep of plugin.manifest.runtimeDependencies ?? []) {
           const key =
             dep.type === "npm"
@@ -571,10 +578,13 @@ export function createPluginCatalogRuntime(
         return 0;
       });
     },
-    getRuntimePostinstall() {
+    getRuntimePostinstall(includePlugin) {
       const state = ensurePluginsLoaded(runtime);
       const commands: PluginRuntimePostinstallCommand[] = [];
       for (const plugin of state.pluginDefinitions) {
+        if (includePlugin && !includePlugin(plugin.manifest.name)) {
+          continue;
+        }
         for (const command of plugin.manifest.runtimePostinstall ?? []) {
           commands.push({
             cmd: command.cmd,
@@ -613,14 +623,35 @@ export function createPluginCatalogRuntime(
         callbackPath: `/api/oauth/callback/${plugin.manifest.name}`,
       };
     },
-    getSkillRoots() {
+    getSkillRoots(includePlugin) {
       const state = ensurePluginsLoaded(runtime);
+      if (!includePlugin) {
+        return [
+          ...new Set([
+            ...state.pluginDefinitions.flatMap((plugin) =>
+              plugin.skillsDir ? [plugin.skillsDir] : [],
+            ),
+            ...state.packageSkillRoots,
+          ]),
+        ];
+      }
+      const excludedDirs = new Set(
+        state.pluginDefinitions
+          .filter((plugin) => !includePlugin(plugin.manifest.name))
+          .flatMap((plugin) =>
+            plugin.skillsDir ? [path.resolve(plugin.skillsDir)] : [],
+          ),
+      );
       return [
         ...new Set([
           ...state.pluginDefinitions.flatMap((plugin) =>
-            plugin.skillsDir ? [plugin.skillsDir] : [],
+            plugin.skillsDir && includePlugin(plugin.manifest.name)
+              ? [plugin.skillsDir]
+              : [],
           ),
-          ...state.packageSkillRoots,
+          ...[...state.packageSkillRoots].filter(
+            (root) => !excludedDirs.has(path.resolve(root)),
+          ),
         ]),
       ];
     },

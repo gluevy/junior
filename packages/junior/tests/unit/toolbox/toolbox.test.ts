@@ -11,7 +11,28 @@ import {
   buildSentrySetupGuide,
   configureSentryIntegration,
 } from "@/toolbox/sentry-setup";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
+import {
+  buildEnabledEventCatalog,
+  buildEventCatalog,
+} from "@/chat/events/runtime-catalog";
+import { getEnabledRegistrations } from "@/chat/plugins/hooks/registry";
+import * as profile from "@/chat/sandbox/snapshot/profile";
+import { discoverSkills } from "@/chat/skills";
+import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
+import { buildSystemPrompts } from "@/chat/system-prompt-table";
+import { readPlugins } from "@/reporting";
 import { SENTRY_MCP_PRESET_KEY, SENTRY_MCP_URL } from "@/toolbox/mcp-oauth";
+import { mcpProvidersWithToolbox } from "@/toolbox/mcp-runtime";
+import {
+  hydrateToolboxPluginEnablement,
+  isPluginEnabled,
+  requiredPluginEnvVarNames,
+  setPluginEnabled,
+} from "@/toolbox/plugin-enablement";
 import { findToolboxPreset, TOOLBOX_PRESETS } from "@/toolbox/presets";
 import { readToolboxGitHubApp, readToolboxSentryApp } from "@/toolbox/records";
 import {
@@ -22,7 +43,10 @@ import {
   TOOLBOX_HYDRATION_TTL_MS,
   ToolboxSetupError,
 } from "@/toolbox/store";
-import { useAppContext } from "../../fixtures/app-context";
+import {
+  createTestAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
 import { mswServer } from "../../msw/server";
 
 // No test here opens the database. Config still requires a URL when no
@@ -408,5 +432,247 @@ describe("Sentry setup", () => {
       orgSlug: "acme",
       connectedBy: ADMIN,
     });
+  });
+});
+
+describe("Toolbox plugin enablement", () => {
+  it("classifies required vs optional env vars from plugin manifests", () => {
+    expect(
+      requiredPluginEnvVarNames({
+        name: "vercel",
+        displayName: "Vercel",
+        description: "Vercel",
+        configKeys: [],
+        apiHeaders: { Authorization: "Bearer ${JUNIOR_VERCEL_TOKEN}" },
+        envVars: { JUNIOR_VERCEL_TOKEN: {}, VERCEL_WEBHOOK_SECRET: {} },
+      }),
+    ).toEqual(["JUNIOR_VERCEL_TOKEN"]);
+
+    expect(
+      requiredPluginEnvVarNames({
+        name: "linear",
+        displayName: "Linear",
+        description: "Linear",
+        configKeys: [],
+        envVars: { LINEAR_WEBHOOK_SECRET: {} },
+        mcp: { transport: "http", url: "https://mcp.linear.app/mcp" },
+      }),
+    ).toEqual([]);
+
+    expect(
+      requiredPluginEnvVarNames({
+        name: "hex",
+        displayName: "Hex",
+        description: "Hex",
+        configKeys: [],
+        envVars: { HEX_MCP_URL: { default: "https://app.hex.tech/mcp" } },
+        mcp: { transport: "http", url: "${HEX_MCP_URL}" },
+      }),
+    ).toEqual([]);
+
+    expect(
+      requiredPluginEnvVarNames({
+        name: "sentry",
+        displayName: "Sentry",
+        description: "Sentry",
+        configKeys: [],
+        envVars: {
+          SENTRY_READ_TOKEN: {},
+          SENTRY_WEBHOOK_SECRET: {},
+          SENTRY_CLIENT_ID: {},
+          SENTRY_CLIENT_SECRET: {},
+        },
+      }),
+    ).toEqual(["SENTRY_READ_TOKEN", "SENTRY_WEBHOOK_SECRET"]);
+  });
+
+  it("gates skills, MCP, hooks, events, system prompt, and snapshots on enabled plugins", async () => {
+    const tempDir = mkdtempSync(path.join(tmpdir(), "junior-plugin-toggle-"));
+    try {
+      const pluginDir = path.join(tempDir, "plugins", "demo");
+      const skillDir = path.join(pluginDir, "skills", "demo-skill");
+      mkdirSync(skillDir, { recursive: true });
+      writeFileSync(
+        path.join(pluginDir, "plugin.yaml"),
+        [
+          "name: demo",
+          "display-name: Demo",
+          "description: Demo hosted MCP plugin",
+          "mcp:",
+          "  url: https://mcp.demo.example/mcp",
+          "runtime-dependencies:",
+          "  - type: npm",
+          "    package: demo-cli",
+          "    version: 1.0.0",
+        ].join("\n"),
+      );
+      writeFileSync(
+        path.join(skillDir, "SKILL.md"),
+        "---\nname: demo-skill\ndescription: Demo skill\n---\nBody\n",
+      );
+
+      const demoRegistration = defineJuniorPlugin({
+        manifest: {
+          name: "demo",
+          displayName: "Demo",
+          description: "Demo hosted MCP plugin",
+          mcp: { transport: "http", url: "https://mcp.demo.example/mcp" },
+        },
+        events: {
+          resourceTypes: [{ type: "item", supportedEvents: ["item.created"] }],
+          events: { "item.created": { reach: "all" } },
+        },
+        hooks: {
+          systemPrompt() {
+            return [{ text: "DEMO_SYSTEM_PROMPT_MARKER" }];
+          },
+        },
+      });
+
+      const bot = { name: "junior", slackUserName: "junior" };
+      const builtSystemPrompts = await buildSystemPrompts(
+        [demoRegistration],
+        bot,
+        tempDir,
+      );
+      const app = createTestAppContext({
+        builtSystemPrompts,
+        defaultPluginsEnabled: false,
+        env: {
+          DATABASE_URL:
+            process.env["DATABASE_URL"] || "postgres://127.0.0.1:5432/junior",
+        },
+        paths: {
+          home: tempDir,
+          pluginRoots: [path.join(tempDir, "plugins")],
+          skillRoots: [],
+        },
+        plugins: [demoRegistration],
+      });
+
+      // Zero-env-var plugin starts disabled across every runtime surface.
+      expect(isPluginEnabled(app, "demo")).toBe(false);
+      expect(isPluginEnabled(app, "memory")).toBe(true);
+      expect(await readPlugins(app)).toEqual([]);
+      expect(mcpProvidersWithToolbox(app)).toEqual([]);
+      expect((await discoverSkills(app)).map((s) => s.name)).not.toContain(
+        "demo-skill",
+      );
+      expect(
+        getEnabledRegistrations(app).map((p) => p.manifest.name),
+      ).not.toContain("demo");
+      expect(buildEnabledEventCatalog(app)["demo"]).toBeUndefined();
+      // Historical event catalog keeps installed plugins for old rows.
+      expect(buildEventCatalog(app)["demo"]).toBeDefined();
+      expect(
+        await buildDeploymentSystemPrompt(app, "local", "conversation", bot),
+      ).not.toContain("DEMO_SYSTEM_PROMPT_MARKER");
+      expect(
+        profile
+          .create(app, "node22")
+          ?.dependencies.some(
+            (dep) => dep.type === "npm" && dep.package === "demo-cli",
+          ),
+      ).toBe(false);
+
+      // Enabling in Toolbox activates every runtime surface immediately.
+      await setPluginEnabled(app, "demo", true);
+      expect(isPluginEnabled(app, "demo")).toBe(true);
+      expect((await readPlugins(app)).map((p) => p.name)).toEqual(["demo"]);
+      expect(mcpProvidersWithToolbox(app).map((p) => p.manifest.name)).toEqual([
+        "demo",
+      ]);
+      expect((await discoverSkills(app)).map((s) => s.name)).toContain(
+        "demo-skill",
+      );
+      expect(
+        getEnabledRegistrations(app).map((p) => p.manifest.name),
+      ).toContain("demo");
+      expect(buildEnabledEventCatalog(app)["demo"]).toBeDefined();
+      expect(
+        await buildDeploymentSystemPrompt(app, "local", "conversation", bot),
+      ).toContain("DEMO_SYSTEM_PROMPT_MARKER");
+      expect(
+        profile
+          .create(app, "node22")
+          ?.dependencies.some(
+            (dep) => dep.type === "npm" && dep.package === "demo-cli",
+          ),
+      ).toBe(true);
+
+      // Cross-instance hydration picks up another instance's disable after TTL.
+      await createEncryptedState(app, app.state).set(
+        "junior:toolbox:plugin-enabled",
+        { demo: false },
+      );
+      await app.state.set("junior:toolbox:rev", "other-instance-toggle");
+      const now = Date.now();
+      vi.spyOn(Date, "now").mockReturnValue(now + TOOLBOX_HYDRATION_TTL_MS + 1);
+      await hydrateToolboxPluginEnablement(app);
+      expect(isPluginEnabled(app, "demo")).toBe(false);
+
+      // Unreadable stored overrides throw and preserve the last hydrated state.
+      await app.state.set("junior:toolbox:plugin-enabled", "corrupt-envelope");
+      await app.state.set("junior:toolbox:rev", "corrupt-rev");
+      await expect(
+        hydrateToolboxPluginEnablement(app, { force: true }),
+      ).rejects.toThrow(/JUNIOR_ENCRYPTION_KEYS/);
+      expect(isPluginEnabled(app, "demo")).toBe(false);
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("serializes forced enablement hydration after an in-flight read", async () => {
+    const app = createTestAppContext({
+      defaultPluginsEnabled: false,
+      plugins: [
+        defineJuniorPlugin({
+          manifest: {
+            name: "hosted",
+            displayName: "Hosted",
+            description: "Hosted MCP fixture",
+            mcp: { transport: "http", url: "https://hosted.example/mcp" },
+          },
+        }),
+      ],
+    });
+    await setPluginEnabled(app, "hosted", false);
+
+    // Hold the first read open while an admin enables the plugin and forces a
+    // refresh; the forced hydration must run after the stale one finishes.
+    let releaseFirstRead!: () => void;
+    const firstReadGate = new Promise<void>((resolve) => {
+      releaseFirstRead = resolve;
+    });
+    const originalGet = app.state.get.bind(app.state);
+    let intercepted = false;
+    vi.spyOn(app.state, "get").mockImplementation(async (key) => {
+      if (key === "junior:toolbox:plugin-enabled" && !intercepted) {
+        intercepted = true;
+        const stale = await originalGet(key);
+        await firstReadGate;
+        return stale;
+      }
+      return await originalGet(key);
+    });
+
+    await app.state.set("junior:toolbox:rev", "stale-rev");
+    vi.spyOn(Date, "now").mockReturnValue(
+      Date.now() + TOOLBOX_HYDRATION_TTL_MS + 1,
+    );
+    const staleHydration = hydrateToolboxPluginEnablement(app);
+    await createEncryptedState(app, app.state).set(
+      "junior:toolbox:plugin-enabled",
+      { hosted: true },
+    );
+    await app.state.set("junior:toolbox:rev", "fresh-rev");
+    const forcedHydration = hydrateToolboxPluginEnablement(app, {
+      force: true,
+    });
+    releaseFirstRead();
+    await Promise.all([staleHydration, forcedHydration]);
+
+    expect(isPluginEnabled(app, "hosted")).toBe(true);
   });
 });
