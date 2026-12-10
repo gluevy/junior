@@ -126,13 +126,11 @@ function isHydratedGrant(
 type GrantField = "clientInformation" | "discoveryState" | "tokens";
 
 /**
- * The OAuth provider of a connected Toolbox `oauth` server. A turn uses the
- * provider definition, and so the URL, of the last hydration. It may use
- * only the grant that the same hydration loaded: after an Admin edits the
- * URL and reconnects, the new grant is for the new URL, so this turn fails
- * instead of sending its tokens to the old one. A lost grant fails the call
- * with a message for the model instead of asking the person to sign in: only
- * an Admin can reconnect it, from the Toolbox.
+ * The OAuth provider of a connected Toolbox `oauth` server. A turn uses only
+ * the URL and grant of one hydration, so after an Admin edits the URL and
+ * reconnects, it fails instead of sending tokens to the old URL. A lost grant
+ * fails the call with a message for the model, not a sign-in request: only
+ * an Admin can reconnect it.
  */
 function toolboxOAuthProvider(
   app: Pick<AppContext, "config" | "state">,

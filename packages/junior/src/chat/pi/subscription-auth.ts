@@ -139,26 +139,14 @@ export type SubscriptionOAuthProvider = NonNullable<
   NonNullable<ReturnType<typeof anthropicProvider>["auth"]>["oauth"]
 >;
 
-let bundledOAuthFlowsRegistered = false;
-
-/**
- * Register pi-ai's statically-bundled OAuth flows before calling any lazy
- * provider auth hook. Without this, pi-ai falls back to a variable dynamic
- * `import("./anthropic.ts")` that Nitro/Rolldown `.mjs` bundles cannot resolve.
- */
-function ensureBundledOAuthFlowsRegistered(): void {
-  if (bundledOAuthFlowsRegistered) {
-    return;
-  }
-  registerBunOAuthFlows();
-  bundledOAuthFlowsRegistered = true;
-}
-
 /** Return pi-ai's built-in OAuth handler for a subscription provider. */
 export function getSubscriptionOAuthProvider(
   provider: SubscriptionProviderId,
 ): SubscriptionOAuthProvider {
-  ensureBundledOAuthFlowsRegistered();
+  // Without the statically bundled flows, pi-ai falls back to a dynamic
+  // `import("./anthropic.ts")` that Nitro `.mjs` bundles cannot resolve.
+  // Registering overwrites one reference, so it is safe on every call.
+  registerBunOAuthFlows();
   const oauth =
     provider === "anthropic"
       ? anthropicProvider().auth?.oauth

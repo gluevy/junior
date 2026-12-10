@@ -54,7 +54,7 @@ export const GITHUB_APP_PERMISSIONS = {
   metadata: "read",
   pull_requests: "write",
   workflows: "write",
-  // Manifests require GitHub's internal `emails` key (not REST's `email_addresses`).
+  // Manifests take GitHub's internal `emails` key, not `email_addresses`.
   emails: "read",
 } as const;
 

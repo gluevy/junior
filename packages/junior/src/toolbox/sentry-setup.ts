@@ -84,7 +84,7 @@ export function buildSentrySetupGuide(
     webhookEvents: ["issue"],
     metricAlertSteps: [
       "In the same internal integration, enable Alert Rule Action.",
-      "On each metric alert that Junior should receive, add the integration as a trigger action.",
+      "On each metric alert that the agent should receive, add the integration as a trigger action.",
     ],
     oauthScopes: [...SENTRY_OAUTH_SCOPES],
     envVars: [...SENTRY_ENV_VARS],

@@ -47,7 +47,7 @@ const SOURCE_LABEL = {
   none: "Not set",
 } as const;
 
-/** Name where a value comes from: the Toolbox, the deployment env, or nowhere. */
+/** Name where a value comes from: the Toolbox, the deployment env, or none. */
 export function SourceChip(props: { source: keyof typeof SOURCE_LABEL }) {
   const tone: StatusChipTone =
     props.source === "toolbox"

@@ -391,14 +391,6 @@ function failureLabel(error: unknown, signal: AbortSignal): string {
 type JobOutcome = "ready" | "failed" | "stale" | "duplicate";
 
 /**
- * Run one background compaction job.
- *
- * It writes `compaction_prepared` once for the request, with a summary or a
- * fixed failure label. It writes nothing when the request is no longer in
- * the current History version, because no Turn could use the summary.
- * `streamFn` replaces the model stream, for tests.
- */
-/**
  * The credential of a background summary request. A subscription model
  * runs only on its Turn's owner's credential, never on a shared one.
  */
@@ -416,6 +408,14 @@ export async function backgroundCompactionApiKey(
   return await getProviderApiKey(app, provider, { userId: subscriptionUserId });
 }
 
+/**
+ * Run one background compaction job.
+ *
+ * It writes `compaction_prepared` once for the request, with a summary or a
+ * fixed failure label. It writes nothing when the request is no longer in
+ * the current History version, because no Turn could use the summary.
+ * `streamFn` replaces the model stream, for tests.
+ */
 export async function processBackgroundCompaction(
   app: Pick<
     AppContext,

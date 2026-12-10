@@ -306,10 +306,9 @@ export async function startSentryMcpOAuth(
 /**
  * Finish an Admin's OAuth sign-in from the callback parameters. Only the
  * Admin who started it may finish it, once, for the same server URL. The
- * token exchange saves the grant under a sign-in name. Under the Toolbox
- * lock, which every server edit takes, the grant moves to the runtime name
- * only if the server is still there with the same URL. So no agent turn can
- * pair it with a moved or removed server. The grant then serves every turn.
+ * grant is saved under a sign-in name, then moves to the runtime name under
+ * the Toolbox lock only if the server still has the same URL, so no turn can
+ * pair it with a moved or removed server.
  */
 export async function completeToolboxMcpOAuth(
   app: ToolboxApp,

@@ -126,7 +126,7 @@ export function SentryToolboxSection(props: { sentry: SentryStatus }) {
   );
 }
 
-/** The one-click Sentry MCP OAuth connection: connect, reconnect, or drop it. */
+/** The one-click Sentry MCP OAuth connection: connect, reconnect, or drop. */
 function SentryMcpPanel(props: { mcpOAuth: SentryMcpOAuth }) {
   const { mcpOAuth } = props;
   const start = useStartSentryMcpOAuth();
