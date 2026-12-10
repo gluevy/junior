@@ -79,6 +79,7 @@ describe("buildToolboxOverview", () => {
     );
     expect(overview.presets).toBe(TOOLBOX_PRESETS);
     expect(overview.onboardingSteps.map((step) => step.key)).toEqual([
+      "vercel",
       "slack",
       "model",
       "github_app",

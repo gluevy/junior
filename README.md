@@ -6,6 +6,14 @@ Junior is a Slack bot runtime powered by Hono.
 
 Use it to investigate issues, summarize context, and take action from Slack with connected tools.
 
+## Deploy
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fgluevy%2Fjunior&root-directory=apps%2Fexample&project-name=junior&repository-name=junior&env=JUNIOR_ALLOWED_DOMAINS%2CJUNIOR_SECRET%2CJUNIOR_ENCRYPTION_KEYS%2CCRON_SECRET%2CGOOGLE_CLIENT_ID%2CGOOGLE_CLIENT_SECRET%2CVERCEL_SANDBOX_KEEPALIVE_MS&envDefaults=%7B%22VERCEL_SANDBOX_KEEPALIVE_MS%22%3A%22900000%22%7D&envDescription=Email%20domains%20that%20may%20use%20Junior%2C%20three%20generated%20secrets%2C%20and%20a%20Google%20OAuth%20client%20for%20dashboard%20sign-in.&envLink=https%3A%2F%2Fjunior.sentry.dev%2Fstart-here%2Fdeploy-to-vercel%2F%23deploy-with-one-click&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22neon%22%2C%22productSlug%22%3A%22neon%22%2C%22protocol%22%3A%22storage%22%7D%2C%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22upstash%22%2C%22productSlug%22%3A%22upstash-kv%22%2C%22protocol%22%3A%22storage%22%7D%2C%7B%22type%22%3A%22blob%22%2C%22access%22%3A%22private%22%7D%5D&integration-ids=oac_5lUsiANun1DEzgLg0NZx5Es3&skippable-integrations=1)
+
+The button deploys `apps/example` with Postgres, Redis, and Blob storage.
+[Deploy with one click](https://junior.sentry.dev/start-here/deploy-to-vercel/#deploy-with-one-click)
+lists the values that it asks for and the steps after the first deploy.
+
 ## Documentation
 
 Canonical docs live at **https://junior.sentry.dev/**.

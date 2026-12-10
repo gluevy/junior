@@ -14,23 +14,14 @@ const [
   import("./live-preview.ts"),
 ]);
 
-const hasAllowedDomainsEnv = Boolean(
-  process.env["JUNIOR_ALLOWED_DOMAINS"]?.trim(),
-);
-const appOptions: Parameters<typeof createApp>[0] = {
+// Allowed domains come from `JUNIOR_ALLOWED_DOMAINS`. The example sets no
+// org defaults, so each deployment trusts only the domains that it names.
+const { app } = await createApp({
   dashboard: {
     authRequired: exampleDashboardAuthRequired(),
     mockConversations: exampleDashboardMockConversations(),
   },
   plugins,
-  configDefaults: {
-    "sentry.org": "sentry",
-  },
-};
-if (!hasAllowedDomainsEnv) {
-  appOptions.allowedDomains = ["sentry.io"];
-}
-
-const { app } = await createApp(appOptions);
+});
 
 export default withExampleLivePreview(app);

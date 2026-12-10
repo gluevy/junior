@@ -6,10 +6,6 @@ import { notionPlugin } from "@sentry/junior-notion";
 import { sentryPlugin } from "@sentry/junior-sentry";
 import { vercelPlugin } from "@sentry/junior-vercel";
 
-process.env.GITHUB_APP_BOT_NAME ||= "sentry-junior[bot]";
-process.env.GITHUB_APP_BOT_EMAIL ||=
-  "264270552+sentry-junior[bot]@users.noreply.github.com";
-
 export const plugins = defineJuniorPlugins([
   "@sentry/junior-agent-browser",
   "@sentry/junior-amplitude",

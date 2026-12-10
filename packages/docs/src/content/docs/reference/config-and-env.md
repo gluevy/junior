@@ -457,6 +457,9 @@ agent calls, full rewrites, warmups, idle period outcomes, and breaker changes.
 It reads the project of `SENTRY_DSN` in the `SENTRY_ORG_SLUG` org with
 `SENTRY_READ_TOKEN`, an internal integration token with **Issue & Event** read
 access. Without them, the panel names the setting to add.
+When `SENTRY_ORG_SLUG` is unset, Junior reads `SENTRY_ORG`, which the Sentry
+Vercel integration sets. In the same way, when `SENTRY_DSN` is unset, Junior
+reads `NEXT_PUBLIC_SENTRY_DSN`.
 
 ## Install-wide config defaults
 

@@ -15,6 +15,7 @@ type OnboardingStep = ToolboxOverview["onboardingSteps"][number];
 
 // The Admin section where each setup step is done.
 const STEP_SECTION: Record<OnboardingStep["key"], string> = {
+  vercel: NAV_PAGES.adminVercel.to,
   slack: NAV_PAGES.adminSlack.to,
   model: NAV_PAGES.adminModels.to,
   github_app: NAV_PAGES.adminGithub.to,

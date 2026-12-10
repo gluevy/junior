@@ -21,8 +21,13 @@ function escapeRegExp(value: string): string {
 export function sentryConversationUrl(
   conversationId: string,
 ): string | undefined {
-  const dsn = process.env["SENTRY_DSN"]?.trim();
-  const orgSlug = process.env["SENTRY_ORG_SLUG"]?.trim();
+  // The Sentry Vercel integration writes `NEXT_PUBLIC_SENTRY_DSN`.
+  const dsn =
+    process.env["SENTRY_DSN"]?.trim() ||
+    process.env["NEXT_PUBLIC_SENTRY_DSN"]?.trim();
+  // The Sentry Vercel integration writes `SENTRY_ORG`.
+  const orgSlug =
+    process.env["SENTRY_ORG_SLUG"]?.trim() || process.env["SENTRY_ORG"]?.trim();
   if (!dsn || !orgSlug) {
     return undefined;
   }

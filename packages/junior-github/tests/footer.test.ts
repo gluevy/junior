@@ -30,6 +30,7 @@ describe("GitHub conversation footer", () => {
   it("uses only the Junior dashboard when Sentry is disabled", () => {
     delete process.env["SENTRY_DSN"];
     delete process.env["SENTRY_ORG_SLUG"];
+    delete process.env["SENTRY_ORG"];
 
     expect(
       appendGitHubFooter(
@@ -51,9 +52,20 @@ describe("GitHub conversation footer", () => {
     );
   });
 
+  it("reads the org from SENTRY_ORG, as the Sentry Vercel integration writes it", () => {
+    process.env["SENTRY_DSN"] = "https://public@o450000.ingest.sentry.io/12345";
+    delete process.env["SENTRY_ORG_SLUG"];
+    process.env["SENTRY_ORG"] = "acme";
+
+    expect(appendGitHubFooter("PR body", conversationId)).toContain(
+      "[View Session in Sentry](https://acme.sentry.io/explore/conversations/slack%3AC123%3A1712345.0001/?project=12345)",
+    );
+  });
+
   it("omits the footer when neither dashboard nor Sentry is enabled", () => {
     delete process.env["SENTRY_DSN"];
     delete process.env["SENTRY_ORG_SLUG"];
+    delete process.env["SENTRY_ORG"];
 
     expect(appendGitHubFooter("PR body", conversationId)).toBe("PR body");
   });

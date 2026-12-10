@@ -27,6 +27,7 @@ import {
   getBrowserSentryConfig,
   nameRequestRoute,
   routeNameMiddleware,
+  readSentryDsn,
 } from "@sentry/junior/instrumentation";
 import { JUNIOR_VERSION } from "@sentry/junior/version";
 import { DASHBOARD_VERSION_HEADER } from "./dashboard-version";
@@ -188,7 +189,10 @@ type Variables = JuniorApiVariables & { authSession: DashboardSession };
 
 function hasSentryConversationLinks(): boolean {
   return Boolean(
-    process.env["SENTRY_DSN"]?.trim() && process.env["SENTRY_ORG_SLUG"]?.trim(),
+    readSentryDsn(process.env) &&
+    // The Sentry Vercel integration writes `SENTRY_ORG`.
+    (process.env["SENTRY_ORG_SLUG"]?.trim() ||
+      process.env["SENTRY_ORG"]?.trim()),
   );
 }
 
@@ -462,7 +466,9 @@ export function createDashboardApp(
   }
 
   if (authRequired && allowedDomains.length === 0) {
-    throw new Error("Dashboard auth requires allowedDomains");
+    throw new Error(
+      "Dashboard auth requires allowedDomains. Set JUNIOR_ALLOWED_DOMAINS to the email domains that may sign in.",
+    );
   }
 
   // Core owns the Google sign-in session.
