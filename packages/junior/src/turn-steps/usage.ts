@@ -13,7 +13,8 @@ import { microUsdToUsd } from "@/db/micro-usd";
 
 /**
  * Sums the usage of the model replies in `history`, the Turn's own history,
- * and of the replies that the Turn paid for but dropped.
+ * and of the replies that the Turn paid for but dropped. `cost.subscription`
+ * is the part of the cost that a person's own subscription paid.
  */
 export async function turnUsage(
   ctx: Pick<EngineContext, "executor">,
@@ -30,10 +31,14 @@ export async function turnUsage(
   if (keptCostUsd === undefined && !discarded?.costMicroUsd) {
     return tokens;
   }
+  const subscription =
+    (kept.cost?.subscription ?? 0) +
+    microUsdToUsd(discarded?.subscriptionCostMicroUsd ?? 0);
   return {
     ...tokens,
     cost: {
       total: (keptCostUsd ?? 0) + microUsdToUsd(discarded?.costMicroUsd ?? 0),
+      ...(subscription ? { subscription } : undefined),
     },
   };
 }

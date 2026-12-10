@@ -1,0 +1,1 @@
+ALTER TABLE "junior_turns" ADD COLUMN "discarded_subscription_cost_micro_usd" bigint DEFAULT 0 NOT NULL;

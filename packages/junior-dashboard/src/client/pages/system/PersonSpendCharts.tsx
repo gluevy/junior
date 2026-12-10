@@ -26,13 +26,27 @@ const PER_PERSON = {
 } as const;
 
 // Stacked bottom to top. Each key names its `*CostUsd` field and its
-// `*Share` point, and every key after `person` is overhead.
-const ACTOR_KEYS = ["person", "automation", "event", "other"] as const;
+// `*Share` point. People split into what AI Gateway billed and what their
+// own subscriptions paid; every key after them is overhead.
+const ACTOR_KEYS = [
+  "personGateway",
+  "personSubscription",
+  "automation",
+  "event",
+  "other",
+] as const;
 
 type ActorKey = (typeof ACTOR_KEYS)[number];
 
 const BY_ACTOR = {
-  person: { color: "var(--color-amber-400)", label: "People" },
+  personGateway: {
+    color: "var(--color-amber-400)",
+    label: "People (AI Gateway)",
+  },
+  personSubscription: {
+    color: "var(--color-emerald-400)",
+    label: "People (Subscriptions)",
+  },
   automation: { color: "var(--color-violet-400)", label: "Automations" },
   event: { color: "var(--color-cyan-400)", label: "Events" },
   other: { color: "var(--color-slate-400)", label: "Other" },
@@ -94,7 +108,8 @@ export function PersonSpendCharts(props: {
         automationShare: share(day.automationCostUsd, total),
         eventShare: share(day.eventCostUsd, total),
         otherShare: share(day.otherCostUsd, total),
-        personShare: share(day.personCostUsd, total),
+        personGatewayShare: share(day.personGatewayCostUsd, total),
+        personSubscriptionShare: share(day.personSubscriptionCostUsd, total),
       };
     });
   const keys = data.map((day) => day.date);
@@ -102,7 +117,8 @@ export function PersonSpendCharts(props: {
   const periodCost = (key: ActorKey) =>
     data.reduce((total, day) => total + actorCost(day, key), 0);
   const actorTotals: Record<ActorKey, number> = {
-    person: periodCost("person"),
+    personGateway: periodCost("personGateway"),
+    personSubscription: periodCost("personSubscription"),
     automation: periodCost("automation"),
     event: periodCost("event"),
     other: periodCost("other"),
@@ -111,7 +127,9 @@ export function PersonSpendCharts(props: {
     (total, key) => total + actorTotals[key],
     0,
   );
-  const periodMean = personDays ? actorTotals.person / personDays : null;
+  const periodMean = personDays
+    ? (actorTotals.personGateway + actorTotals.personSubscription) / personDays
+    : null;
   const meanMaximum = Math.max(
     Number.EPSILON,
     ...data.map((day) => day.mean ?? 0),
@@ -202,7 +220,7 @@ export function PersonSpendCharts(props: {
       <Card className="flex flex-col">
         <ChartHeader
           className="grow content-start"
-          description="Overhead is spend with no verified person. Events are Turns that an Event, such as a Watch, started in a person's Conversation."
+          description="Subscriptions are estimated spend on people's own plans. Overhead is spend with no verified person. Events are Turns that an Event, such as a Watch, started in a person's Conversation."
           title="Spend by Actor"
           trailing={
             <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">

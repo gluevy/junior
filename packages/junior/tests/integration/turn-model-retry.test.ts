@@ -316,7 +316,7 @@ describe("advanceTurn after a failed model request", () => {
     // An error response bills nothing.
     await expect(
       findDiscardedUsage(harness.engineCtx, turnId),
-    ).resolves.toEqual({ costMicroUsd: 0 });
+    ).resolves.toEqual({ costMicroUsd: 0, subscriptionCostMicroUsd: 0 });
     await expect(findUnreadInputs(harness.engineCtx, turnId)).resolves.toEqual(
       [],
     );

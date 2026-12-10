@@ -21,6 +21,8 @@ export const CONVERSATION_METRICS = [
   "reasoning_tokens",
   // Whole micro-USD. A double holds every integer up to 2^53 exactly.
   "cost_micro_usd",
+  // The part of `cost_micro_usd` that personal subscriptions paid.
+  "subscription_cost_micro_usd",
 ] as const;
 
 export type ConversationMetric = (typeof CONVERSATION_METRICS)[number];

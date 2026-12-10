@@ -26,6 +26,8 @@ test.describe("new UI", () => {
     const eventCostUsd = 0.1 + (index % 4) * 0.03;
     const otherCostUsd = 0.05;
     const personCostUsd = 1.5 - automationCostUsd - eventCostUsd - otherCostUsd;
+    // A third of the people's spend is on their own plans.
+    const personSubscriptionCostUsd = personCostUsd / 3;
     return {
       automationCostUsd,
       eventCostUsd,
@@ -33,6 +35,8 @@ test.describe("new UI", () => {
       otherCostUsd,
       people,
       personCostUsd,
+      personGatewayCostUsd: personCostUsd - personSubscriptionCostUsd,
+      personSubscriptionCostUsd,
     };
   }
 
@@ -51,6 +55,7 @@ test.describe("new UI", () => {
         cacheCreationTokens: index === 25 ? 190_000 : 10_000 + index * 100,
         tokens: 205_000,
         costUsd: 1.5,
+        subscriptionCostUsd: 0.45,
         ...unitCostDay(index),
       }));
       const metricHours = Array.from({ length: 24 }, (_, index) => ({

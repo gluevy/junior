@@ -332,7 +332,11 @@ async function discardedUsageUpdate(
   { executor }: Pick<EngineContext, "executor">,
   lease: TurnLease,
   usage: AgentTurnUsage | undefined,
-): Promise<{ discardedCostMicroUsd?: number; discardedTokens?: UsageTokens }> {
+): Promise<{
+  discardedCostMicroUsd?: number;
+  discardedSubscriptionCostMicroUsd?: number;
+  discardedTokens?: UsageTokens;
+}> {
   const current = usage
     ? await selectDiscardedUsage({ executor }, leaseFence(lease))
     : undefined;
@@ -340,9 +344,12 @@ async function discardedUsageUpdate(
     return {};
   }
   const { cost: _, ...tokens } = addAgentTurnUsage(current.tokens, usage) ?? {};
+  const costUsd = agentTurnCostUsd(usage) ?? 0;
   return {
-    discardedCostMicroUsd:
-      current.costMicroUsd + usdToMicroUsd(agentTurnCostUsd(usage) ?? 0),
+    discardedCostMicroUsd: current.costMicroUsd + usdToMicroUsd(costUsd),
+    discardedSubscriptionCostMicroUsd:
+      current.subscriptionCostMicroUsd +
+      usdToMicroUsd(Math.min(usage?.cost?.subscription ?? 0, costUsd)),
     discardedTokens: tokens,
   };
 }

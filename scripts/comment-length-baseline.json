@@ -181,7 +181,6 @@
     "packages/junior/src/conversations/detail-etag.ts": 7,
     "packages/junior/src/conversations/outcome-buckets.ts": 1,
     "packages/junior/src/conversations/outline.ts": 2,
-    "packages/junior/src/conversations/person-spend-days.ts": 1,
     "packages/junior/src/conversations/pin.ts": 2,
     "packages/junior/src/conversations/priority.ts": 1,
     "packages/junior/src/conversations/routes.ts": 1,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractGenAiUsageSummary } from "@/usage";
+import { addAgentTurnUsage, extractGenAiUsageSummary } from "@/usage";
 import { extractGenAiUsageAttributes } from "@/chat/logging";
 
 describe("extractGenAiUsageSummary", () => {
@@ -42,6 +42,55 @@ describe("extractGenAiUsageSummary", () => {
         total: 0.0037,
       },
     });
+  });
+
+  it("keeps the cost that personal subscriptions paid in a mixed Turn", () => {
+    const reply = (provider: string, total: number) => ({
+      role: "assistant",
+      provider,
+      usage: { input: 10, output: 5, cost: { total } },
+    });
+    // Main steps on personal plans, and a fallback step on AI Gateway.
+    const usage = extractGenAiUsageSummary(
+      reply("anthropic", 0.003),
+      reply("openai-codex", 0.001),
+      reply("vercel-ai-gateway", 0.002),
+      reply("anthropic", 0),
+    );
+
+    expect(usage.cost).toEqual({ total: 0.006, subscription: 0.004 });
+    // A later slice adds its share, as checkpoints sum a Turn's slices.
+    expect(
+      addAgentTurnUsage(usage, extractGenAiUsageSummary(reply("anthropic", 1)))
+        ?.cost,
+    ).toEqual({ total: 1.006, subscription: 1.004 });
+    expect(
+      extractGenAiUsageSummary(reply("vercel-ai-gateway", 0.002)).cost,
+    ).toEqual({ total: 0.002 });
+  });
+
+  it("adds a reply priced only by components to a reply priced by total", () => {
+    const usage = extractGenAiUsageSummary(
+      {
+        role: "assistant",
+        provider: "anthropic",
+        usage: { cost: { input: 2 } },
+      },
+      {
+        role: "assistant",
+        provider: "vercel-ai-gateway",
+        usage: { cost: { total: 3 } },
+      },
+    );
+
+    // $2 on a personal plan and $3 on AI Gateway.
+    expect(usage.cost).toEqual({ input: 2, subscription: 2, total: 5 });
+    expect(
+      addAgentTurnUsage(
+        { cost: { input: 2, subscription: 2 } },
+        { cost: { total: 3 } },
+      )?.cost,
+    ).toEqual({ input: 2, subscription: 2, total: 5 });
   });
 
   it("accepts a bare pi-ai Usage record as a source", () => {

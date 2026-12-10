@@ -2,7 +2,12 @@ import type {
   ConversationMetricDay,
   ConversationStatsReport,
 } from "@sentry/junior/api/schema";
-import { CircleDollarSign, MessageSquare, Sigma } from "lucide-react";
+import {
+  CircleDollarSign,
+  CreditCard,
+  MessageSquare,
+  Sigma,
+} from "lucide-react";
 
 import { EmptyTelemetry } from "../../components/EmptyTelemetry";
 import {
@@ -19,6 +24,7 @@ import { formatCompactNumber, formatCostSummary } from "../../format";
 import { ConversationActivityChart } from "./ConversationActivityChart";
 import { GuardianActivity } from "./GuardianActivity";
 import { MergedChangeCostChart } from "./MergedChangeCostChart";
+import { PersonSpendBreakdown } from "./PersonSpendBreakdown";
 import { PersonSpendCharts } from "./PersonSpendCharts";
 import { SystemActivityLoading } from "./SystemActivityLoading";
 
@@ -27,11 +33,14 @@ function periodTotals(days: ConversationMetricDay[]) {
     (total, day) => ({
       conversations: total.conversations + day.conversations,
       costUsd: total.costUsd + (day.costUsd ?? 0),
+      subscriptionCostUsd:
+        total.subscriptionCostUsd + (day.subscriptionCostUsd ?? 0),
       tokens: total.tokens + (day.tokens ?? 0),
     }),
     {
       conversations: 0,
       costUsd: 0,
+      subscriptionCostUsd: 0,
       tokens: 0,
     },
   );
@@ -101,7 +110,7 @@ export function SystemActivity(props: {
           Metrics refresh failed. Showing cached data.
         </p>
       ) : null}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           detail={`Root conversations in the ${timeRangeDetail(props.range)}`}
           icon={MessageSquare}
@@ -115,10 +124,18 @@ export function SystemActivity(props: {
           value={formatCompactNumber(totals.tokens)}
         />
         <StatCard
-          detail="Estimated model cost"
+          detail="Estimated Turn model spend via AI Gateway, without Guardian and helper calls"
           icon={CircleDollarSign}
-          label="Model spend"
-          value={formatCostSummary({ total: totals.costUsd })}
+          label="AI Gateway (Turns)"
+          value={formatCostSummary({
+            total: Math.max(0, totals.costUsd - totals.subscriptionCostUsd),
+          })}
+        />
+        <StatCard
+          detail="Estimated Turn model value on personal plans"
+          icon={CreditCard}
+          label="Personal subscriptions"
+          value={formatCostSummary({ total: totals.subscriptionCostUsd })}
         />
       </div>
       <MergedChangeCostChart
@@ -128,6 +145,11 @@ export function SystemActivity(props: {
       />
       <PersonSpendCharts
         days={props.stats.personSpendDays}
+        range={props.range}
+      />
+      <PersonSpendBreakdown
+        overhead={props.stats.overheadSpend}
+        people={props.stats.personSpendByUser}
         range={props.range}
       />
       <SystemMetricCharts bucketUnit={bucketUnit} cacheBreakdown days={days} />

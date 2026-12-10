@@ -9,7 +9,7 @@ import {
   readOverheadSpendDays,
   readPersonSpendDays,
   type OverheadSpendDayRow,
-  type PersonSpendDayRow,
+  type PersonSpendRow,
 } from "./person-spend-days";
 import {
   outcomeBuckets,
@@ -23,13 +23,19 @@ import type {
   ConversationStatsReport,
   GuardianMetricDay,
   GuardianStats,
+  PersonSpend,
   PersonSpendDay,
+  SpendRanges,
 } from "./schema/stats";
 import {
   WINDOW_SEVEN_DAY_HOURS,
   fillUtcDays,
   sumUtcHoursIntoSixHours,
   startOfUtcHour,
+  trailingUtcDayWindow,
+  trailingUtcHourWindow,
+  trailingUtcSixHourWindow,
+  utcDayKey,
   utcHourKey,
 } from "@/api/reporting-window";
 
@@ -62,6 +68,7 @@ type MetricRow = {
   inputTokens: number | null;
   mergedCodeChangeCostUsd: number | null;
   mergedCodeChanges: number | null;
+  subscriptionCostUsd: number | null;
   tokens: number | null;
 };
 
@@ -76,6 +83,7 @@ function emptyMetricRow(date: string): MetricRow {
     inputTokens: null,
     mergedCodeChangeCostUsd: null,
     mergedCodeChanges: null,
+    subscriptionCostUsd: null,
     tokens: null,
   };
 }
@@ -107,6 +115,8 @@ function applyMetricBuckets(
       row.costUsd = microUsdToUsd(metric.value);
     } else if (metric.metric === "duration_ms") {
       row.durationMs = metric.value;
+    } else if (metric.metric === "subscription_cost_micro_usd") {
+      row.subscriptionCostUsd = microUsdToUsd(metric.value);
     } else if (metric.metric === "input_tokens") {
       row.inputTokens = metric.value;
     } else if (metric.metric === "total_tokens") {
@@ -138,6 +148,7 @@ function metricPoint(
         inputTokens?: number | null;
         mergedCodeChangeCostUsd?: number | null;
         mergedCodeChanges?: number | null;
+        subscriptionCostUsd?: number | null;
         tokens?: number | null;
       }
     | undefined,
@@ -167,6 +178,10 @@ function metricPoint(
           ),
           mergedCodeChanges: row.mergedCodeChanges,
         }
+      : undefined),
+    ...(row?.subscriptionCostUsd !== null &&
+    row?.subscriptionCostUsd !== undefined
+      ? { subscriptionCostUsd: row.subscriptionCostUsd }
       : undefined),
     ...(row?.tokens !== null && row?.tokens !== undefined
       ? { tokens: row.tokens }
@@ -324,12 +339,25 @@ function emptyPersonSpendDay(date: string): PersonSpendDay {
     otherCostUsd: 0,
     people: 0,
     personCostUsd: 0,
+    personGatewayCostUsd: 0,
+    personSubscriptionCostUsd: 0,
   };
+}
+
+// The middle value, or the mean of the two middle values, as Postgres's
+// `percentile_cont(0.5)` gives.
+function median(values: number[]): number | undefined {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  if (sorted.length === 0) return undefined;
+  return sorted.length % 2
+    ? sorted[middle]
+    : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
 }
 
 /** Join the person and overhead rows of each UTC day. */
 function personSpendDays(
-  people: readonly PersonSpendDayRow[],
+  people: readonly PersonSpendRow[],
   overhead: readonly OverheadSpendDayRow[],
 ): Map<string, PersonSpendDay> {
   const days = new Map<string, PersonSpendDay>();
@@ -338,12 +366,26 @@ function personSpendDays(
     days.set(date, current);
     return current;
   };
-  for (const row of people) {
-    const current = day(row.date);
-    current.people = row.people;
-    current.personCostUsd = microUsdToUsd(row.personCostMicroUsd);
-    if (row.medianPersonCostMicroUsd !== null) {
-      current.medianPersonCostUsd = microUsdToUsd(row.medianPersonCostMicroUsd);
+  const byDate = groupBy(
+    people.filter((row) => row.userId !== null),
+    (row) => row.date,
+  );
+  for (const [date, rows] of byDate) {
+    const current = day(date);
+    const cost = rows.reduce((sum, row) => sum + row.costMicroUsd, 0);
+    const subscription = rows.reduce(
+      (sum, row) => sum + row.subscriptionMicroUsd,
+      0,
+    );
+    current.people = rows.length;
+    current.personCostUsd = microUsdToUsd(cost);
+    current.personSubscriptionCostUsd = microUsdToUsd(subscription);
+    current.personGatewayCostUsd = microUsdToUsd(
+      Math.max(0, cost - subscription),
+    );
+    const middle = median(rows.map((row) => row.costMicroUsd));
+    if (middle !== undefined) {
+      current.medianPersonCostUsd = microUsdToUsd(middle);
     }
   }
   for (const row of overhead) {
@@ -353,6 +395,107 @@ function personSpendDays(
     current.otherCostUsd = microUsdToUsd(row.otherCostMicroUsd);
   }
   return days;
+}
+
+function groupBy<T, K>(rows: readonly T[], key: (row: T) => K): Map<K, T[]> {
+  const groups = new Map<K, T[]>();
+  for (const row of rows) {
+    const group = groups.get(key(row));
+    if (group) group.push(row);
+    else groups.set(key(row), [row]);
+  }
+  return groups;
+}
+
+/**
+ * Where the 24-hour and 7-day spend ranges start: at the first hour and
+ * six-hour bucket of the series that the dashboard's spend cards sum, so the
+ * spend by person adds up to the cards. 30 and 90 days start on a UTC day.
+ */
+function spendRangeStarts(nowMs: number) {
+  return {
+    dayStart: trailingUtcHourWindow(nowMs, 24).start,
+    weekStart: trailingUtcSixHourWindow(nowMs).start,
+  };
+}
+
+/**
+ * Sum the spend of `rows` in each trailing range. The 24-hour and 7-day
+ * ranges read their `day*` and `week*` sums; the others read whole UTC days.
+ */
+function spendRanges(
+  rows: readonly PersonSpendRow[],
+  nowMs: number,
+): SpendRanges {
+  const split = (cost: number, subscription: number) => ({
+    gatewayCostUsd: microUsdToUsd(Math.max(0, cost - subscription)),
+    subscriptionCostUsd: microUsdToUsd(subscription),
+    totalCostUsd: microUsdToUsd(cost),
+  });
+  const sum = (
+    inRange: readonly PersonSpendRow[],
+    cost: (row: PersonSpendRow) => number,
+    subscription: (row: PersonSpendRow) => number,
+  ) =>
+    split(
+      inRange.reduce((total, row) => total + cost(row), 0),
+      inRange.reduce((total, row) => total + subscription(row), 0),
+    );
+  const days = (range: 30 | 90) => {
+    const since = utcDayKey(trailingUtcDayWindow(nowMs, range).start);
+    return sum(
+      rows.filter((row) => row.date >= since),
+      (row) => row.costMicroUsd,
+      (row) => row.subscriptionMicroUsd,
+    );
+  };
+  return {
+    1: sum(
+      rows,
+      (row) => row.dayCostMicroUsd,
+      (row) => row.daySubscriptionMicroUsd,
+    ),
+    7: sum(
+      rows,
+      (row) => row.weekCostMicroUsd,
+      (row) => row.weekSubscriptionMicroUsd,
+    ),
+    30: days(30),
+    90: days(90),
+  };
+}
+
+/**
+ * Split the spend rows into each verified person's ranges, by 30-day spend
+ * then email, and the overhead of Turns with no verified person.
+ */
+function personSpendRanges(
+  rows: readonly PersonSpendRow[],
+  nowMs: number,
+): { overheadSpend: SpendRanges; personSpendByUser: PersonSpend[] } {
+  const byUser = groupBy(rows, (row) => row.userId);
+  const personSpendByUser = [...byUser].flatMap(([userId, userRows]) => {
+    const email = userRows.find((row) => row.email)?.email;
+    if (userId === null || !email) return [];
+    const name = userRows.find((row) => row.name)?.name;
+    return [
+      {
+        email,
+        ...(name ? { name } : undefined),
+        ranges: spendRanges(userRows, nowMs),
+        userId,
+      },
+    ];
+  });
+  personSpendByUser.sort(
+    (a, b) =>
+      b.ranges[30].totalCostUsd - a.ranges[30].totalCostUsd ||
+      a.email.localeCompare(b.email),
+  );
+  return {
+    overheadSpend: spendRanges(byUser.get(null) ?? [], nowMs),
+    personSpendByUser,
+  };
 }
 
 /** Sum hour rows into UTC day rows, one per day and `key`. */
@@ -400,7 +543,7 @@ export async function readConversationStatsFromSql(
       readConversationMetricBuckets(db, { start, end }),
       readWindowMerges(db, { start, end }),
       readGuardianHours(db, app.state, { start, end }),
-      readPersonSpendDays(db, { start, end }),
+      readPersonSpendDays(db, { start, end, ...spendRangeStarts(nowMs) }),
       readOverheadSpendDays(db, { start, end }),
     ]);
   const activity = activityHours(windowRoots);
@@ -451,6 +594,7 @@ export async function readConversationStatsFromSql(
       nowMs,
       rows: personSpendDays(personSpend, overheadSpend),
     }),
+    ...personSpendRanges(personSpend, nowMs),
     source: "conversation_index",
     windowEnd: end.toISOString(),
     windowStart: start.toISOString(),

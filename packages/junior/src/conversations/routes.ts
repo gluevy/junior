@@ -100,7 +100,8 @@ export function createConversationRoutes(
     },
   );
 
-  app.get("/stats", async () =>
+  // The report names people and their spend, so only a viewer reads it.
+  app.get("/stats", requireViewer, async () =>
     jsonResponse(
       conversationStatsReportSchema,
       await readConversationStats({

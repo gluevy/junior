@@ -22,13 +22,21 @@ function finite(value: number | undefined): number | undefined {
     : undefined;
 }
 
-/** Convert one Run summary to metric rows. */
+/**
+ * Convert one Run summary to metric rows. `subscription_cost_micro_usd` is
+ * the part of `cost_micro_usd` that personal subscriptions paid, so AI
+ * Gateway spend is their difference.
+ */
 export function conversationMetricValues(args: {
   durationMs: number;
   usage?: AgentTurnUsage | undefined;
 }): Partial<Record<ConversationMetric, number>> {
   const usage = args.usage;
   const costUsd = agentTurnCostUsd(usage);
+  const subscriptionCostUsd = Math.min(
+    finite(usage?.cost?.subscription) ?? 0,
+    costUsd ?? 0,
+  );
   return {
     duration_ms: Math.max(0, args.durationMs),
     total_tokens: agentTurnTotalTokens(usage),
@@ -38,13 +46,16 @@ export function conversationMetricValues(args: {
     cache_creation_tokens: finite(usage?.cacheCreationTokens),
     reasoning_tokens: finite(usage?.reasoningTokens),
     cost_micro_usd: costUsd === undefined ? undefined : usdToMicroUsd(costUsd),
+    subscription_cost_micro_usd:
+      subscriptionCostUsd > 0 ? usdToMicroUsd(subscriptionCostUsd) : undefined,
   };
 }
 
 /**
  * Read one Run's stored totals from its metric rows.
  *
- * Returns undefined when the Run has no rows. Cost keeps only its total.
+ * Returns undefined when the Run has no rows. Cost keeps only its total and
+ * its subscription share.
  */
 export async function readConversationRunMetrics(
   executor: JuniorSqlDatabase,
@@ -76,6 +87,7 @@ export async function readConversationRunMetrics(
     (value) => value !== undefined,
   );
   const costMicroUsd = values.get("cost_micro_usd");
+  const subscriptionMicroUsd = values.get("subscription_cost_micro_usd");
   const usage = Object.fromEntries(
     Object.entries({
       ...components,
@@ -85,7 +97,12 @@ export async function readConversationRunMetrics(
       cost:
         costMicroUsd === undefined
           ? undefined
-          : { total: microUsdToUsd(costMicroUsd) },
+          : {
+              total: microUsdToUsd(costMicroUsd),
+              ...(subscriptionMicroUsd
+                ? { subscription: microUsdToUsd(subscriptionMicroUsd) }
+                : undefined),
+            },
     }).filter(([, value]) => value !== undefined),
   ) as AgentTurnUsage;
   return {
@@ -174,7 +191,10 @@ export async function replaceConversationMetrics(
   `;
   // Usage JSON keeps the provider's USD shape.
   const cost = sql`case when ${metric("cost_micro_usd")} is null then null
-    else jsonb_build_object('total', ${microUsdToUsdSql(metric("cost_micro_usd"))}) end`;
+    else jsonb_build_object(
+      'total', ${microUsdToUsdSql(metric("cost_micro_usd"))},
+      'subscription', ${microUsdToUsdSql(metric("subscription_cost_micro_usd"))}
+    ) end`;
   const db = executor.db();
   // The usage update and the copy of its cost to the Conversation's run are
   // one statement, so they commit together. RETURNING gives the new usage; the

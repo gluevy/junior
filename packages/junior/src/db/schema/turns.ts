@@ -72,6 +72,13 @@ export const juniorTurns = pgTable(
     })
       .default(0)
       .notNull(),
+    // The part of `discarded_cost_micro_usd` that personal subscriptions paid.
+    discardedSubscriptionCostMicroUsd: bigint(
+      "discarded_subscription_cost_micro_usd",
+      { mode: "number" },
+    )
+      .default(0)
+      .notNull(),
     // Token counts only. The cost is in `discarded_cost_micro_usd`.
     discardedTokens: jsonb("discarded_tokens").$type<UsageTokens>(),
     // No code reads or writes it. It stays until no deployed code reads it.

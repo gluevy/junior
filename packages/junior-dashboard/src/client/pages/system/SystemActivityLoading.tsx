@@ -1,5 +1,10 @@
 import type { ReactNode } from "react";
-import { CircleDollarSign, MessageSquare, Sigma } from "lucide-react";
+import {
+  CircleDollarSign,
+  CreditCard,
+  MessageSquare,
+  Sigma,
+} from "lucide-react";
 
 import { CACHE_INPUT_SERIES } from "../../components/charts/cache-input";
 import { ChartHeader } from "../../components/charts/ChartHeader";
@@ -38,7 +43,7 @@ export function SystemActivityLoading(props: { range: TimeRangeDays }) {
     <div aria-busy="true" role="status">
       <span className="sr-only">Loading conversation metrics</span>
       <div aria-hidden="true" className="grid gap-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
             detail={`Root conversations in the ${timeRangeDetail(props.range)}`}
             icon={MessageSquare}
@@ -52,9 +57,15 @@ export function SystemActivityLoading(props: { range: TimeRangeDays }) {
             value={<SkeletonText className="w-20" />}
           />
           <StatCard
-            detail="Estimated model cost"
+            detail="Estimated Turn model spend via AI Gateway, without Guardian and helper calls"
             icon={CircleDollarSign}
-            label="Model spend"
+            label="AI Gateway (Turns)"
+            value={<SkeletonText className="w-24" />}
+          />
+          <StatCard
+            detail="Estimated Turn model value on personal plans"
+            icon={CreditCard}
+            label="Personal subscriptions"
             value={<SkeletonText className="w-24" />}
           />
         </div>
@@ -80,12 +91,18 @@ export function SystemActivityLoading(props: { range: TimeRangeDays }) {
             }
           />
           <ChartCardLoading
-            description="Overhead is spend with no verified person. Events are Turns that an Event, such as a Watch, started in a person's Conversation."
+            description="Subscriptions are estimated spend on people's own plans. Overhead is spend with no verified person. Events are Turns that an Event, such as a Watch, started in a person's Conversation."
             title="Spend by Actor"
             trailing={
               <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
                 <LegendLoading
-                  labels={["People", "Automations", "Events", "Other"]}
+                  labels={[
+                    "People (AI Gateway)",
+                    "People (Subscriptions)",
+                    "Automations",
+                    "Events",
+                    "Other",
+                  ]}
                   values
                 />
                 <Skeleton className="h-7 w-36" />
@@ -93,6 +110,7 @@ export function SystemActivityLoading(props: { range: TimeRangeDays }) {
             }
           />
         </div>
+        <PersonSpendBreakdownLoading />
         <InputCacheLoading />
         <div className="grid gap-4 lg:grid-cols-2">
           <ChartCardLoading title="Model spend" total />
@@ -142,6 +160,25 @@ function LegendLoading(props: { labels: string[]; values?: boolean }) {
         value: props.values ? <SkeletonText className="w-8" /> : undefined,
       }))}
     />
+  );
+}
+
+function PersonSpendBreakdownLoading() {
+  return (
+    <Card>
+      <ChartHeader
+        description="Estimated Turn model spend, without Guardian and helper calls. Personal subscriptions count Turns since per-person subscription tracking began; earlier Turns show under AI Gateway."
+        title="Turn spend by person"
+      />
+      <div className="grid gap-3 px-4 pt-3.5 pb-4 sm:px-5">
+        {[0, 1, 2, 3, 4].map((row) => (
+          <div className="flex items-center justify-between gap-6" key={row}>
+            <SkeletonText className="w-32" />
+            <SkeletonText className="w-16" />
+          </div>
+        ))}
+      </div>
+    </Card>
   );
 }
 

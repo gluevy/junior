@@ -125,6 +125,7 @@ function systemData(): SystemFixture {
           date: "2026-01-01",
           durationMs: 12_000,
           inputTokens: 3_000,
+          subscriptionCostUsd: 1.2,
           tokens: 12_345,
         },
       ],
@@ -137,8 +138,27 @@ function systemData(): SystemFixture {
           otherCostUsd: 0.06,
           people: 2,
           personCostUsd: 4,
+          personGatewayCostUsd: 2.8,
+          personSubscriptionCostUsd: 1.2,
         },
       ],
+      personSpendByUser: [
+        {
+          email: "avery@example.com",
+          name: "Avery Example",
+          ranges: everyRange({
+            gatewayCostUsd: 2.8,
+            subscriptionCostUsd: 1.2,
+            totalCostUsd: 4,
+          }),
+          userId: "user-avery",
+        },
+      ],
+      overheadSpend: everyRange({
+        gatewayCostUsd: 0.56,
+        subscriptionCostUsd: 0,
+        totalCostUsd: 0.56,
+      }),
       source: "conversation_index",
       windowEnd: "2026-01-01T00:00:00.000Z",
       windowStart: "2025-10-03T00:00:00.000Z",
@@ -153,6 +173,13 @@ function systemData(): SystemFixture {
     plugins: [],
     skills: [],
   };
+}
+
+// The same spend in every trailing range of the time range selector.
+function everyRange(
+  split: ConversationStatsReport["overheadSpend"][1],
+): ConversationStatsReport["overheadSpend"] {
+  return { 1: split, 7: split, 30: split, 90: split };
 }
 
 // Seed the queries that the System page reads, so it renders without a fetch.
@@ -1625,6 +1652,12 @@ describe("dashboard canonical-event components", () => {
     expect(systemHtml).toContain("Missing data in 1 of 1");
     expect(systemHtml).toContain("Input cache");
     expect(systemHtml).toContain("Model spend");
+    // Spend splits into AI Gateway and personal subscriptions, in total and
+    // per person.
+    expect(systemHtml).toContain("$3.36");
+    expect(systemHtml).toContain("Turn spend by person");
+    expect(systemHtml).toContain('href="/people/avery%40example.com"');
+    expect(systemHtml).toContain("Automations, events &amp; other");
     expect(systemHtml).toContain("Runtime");
     expect(systemHtml).toContain("Guardian reviews");
     expect(systemHtml).toContain("Daily Guardian review results");

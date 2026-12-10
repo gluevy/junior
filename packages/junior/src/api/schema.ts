@@ -156,7 +156,10 @@ export type {
   ConversationStatsReport,
   GuardianMetricDay,
   GuardianStats,
+  PersonSpend,
   PersonSpendDay,
+  SpendRanges,
+  SpendSplit,
 } from "../conversations/schema/stats";
 export { stopConversationTurnResponseSchema } from "../conversations/schema/stop";
 export {

@@ -7,6 +7,8 @@ export const usageCostSchema = z
     cacheRead: z.number().finite().nonnegative().optional(),
     cacheWrite: z.number().finite().nonnegative().optional(),
     total: z.number().finite().nonnegative().optional(),
+    /** Part of `total` that a person's own subscription paid. */
+    subscription: z.number().finite().nonnegative().optional(),
   })
   .strict();
 

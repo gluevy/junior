@@ -33,6 +33,8 @@ export const conversationMetricDaySchema = z
     mergedCodeChangeCostUsd: z.number().optional(),
     /** Code changes merged in this bucket. */
     mergedCodeChanges: z.number().optional(),
+    /** Part of `costUsd` that personal subscriptions paid. */
+    subscriptionCostUsd: z.number().optional(),
     tokens: z.number().optional(),
   })
   .strict();
@@ -55,6 +57,42 @@ export const personSpendDaySchema = z
     otherCostUsd: z.number(),
     people: z.number(),
     personCostUsd: z.number(),
+    /** Part of `personCostUsd` that AI Gateway billed. */
+    personGatewayCostUsd: z.number(),
+    /** Part of `personCostUsd` that personal subscriptions paid. */
+    personSubscriptionCostUsd: z.number(),
+  })
+  .strict();
+
+/** Model spend in one trailing range, split by who paid for it. */
+export const spendSplitSchema = z
+  .object({
+    gatewayCostUsd: z.number(),
+    subscriptionCostUsd: z.number(),
+    totalCostUsd: z.number(),
+  })
+  .strict();
+
+/**
+ * Spend in each trailing range of the time range selector: the last 24
+ * hours, then the last 7, 30, and 90 UTC days.
+ */
+export const spendRangesSchema = z
+  .object({
+    1: spendSplitSchema,
+    7: spendSplitSchema,
+    30: spendSplitSchema,
+    90: spendSplitSchema,
+  })
+  .strict();
+
+/** Spend of one verified person, who counts once across their Identities. */
+export const personSpendSchema = z
+  .object({
+    email: z.string(),
+    name: z.string().optional(),
+    ranges: spendRangesSchema,
+    userId: z.string(),
   })
   .strict();
 
@@ -90,6 +128,10 @@ export const conversationStatsReportSchema = z
     metricHours: z.array(conversationMetricDaySchema).optional(),
     metricSixHours: z.array(conversationMetricDaySchema).optional(),
     personSpendDays: z.array(personSpendDaySchema),
+    /** Every person with a Turn in 90 days, by 30-day spend, highest first. */
+    personSpendByUser: z.array(personSpendSchema),
+    /** Spend of Turns with no verified person: Automations, Events, other. */
+    overheadSpend: spendRangesSchema,
     source: z.literal("conversation_index"),
     windowEnd: z.string(),
     windowStart: z.string(),
@@ -99,6 +141,9 @@ export const conversationStatsReportSchema = z
 export type ConversationStatsItem = z.infer<typeof conversationStatsItemSchema>;
 export type ConversationMetricDay = z.infer<typeof conversationMetricDaySchema>;
 export type PersonSpendDay = z.infer<typeof personSpendDaySchema>;
+export type SpendSplit = z.infer<typeof spendSplitSchema>;
+export type SpendRanges = z.infer<typeof spendRangesSchema>;
+export type PersonSpend = z.infer<typeof personSpendSchema>;
 export type GuardianMetricDay = z.infer<typeof guardianMetricDaySchema>;
 export type GuardianStats = z.infer<typeof guardianStatsSchema>;
 export type ConversationStatsReport = z.infer<

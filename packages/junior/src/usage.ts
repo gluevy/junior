@@ -17,6 +17,12 @@ export const agentTurnUsageSchema = usageSchema;
  */
 export type AgentTurnUsage = Usage;
 
+/**
+ * Direct OAuth providers whose model calls a person's own plan pays for, not
+ * AI Gateway. Usage keeps their share of the cost in `cost.subscription`.
+ */
+export const SUBSCRIPTION_PROVIDERS = ["anthropic", "openai-codex"] as const;
+
 const COMPONENT_USAGE_FIELDS = [
   "inputTokens",
   "outputTokens",
@@ -91,6 +97,30 @@ export function agentTurnCostUsd(
   return hasComponent ? componentTotal : undefined;
 }
 
+// Sum cost records. The sum's `total` adds each record's own total, its
+// `total` or else its components, so a record without `total` still counts.
+// A sum of records without `total` keeps only components, as they were.
+function addCosts(
+  costs: ReadonlyArray<AgentTurnCost | undefined>,
+): AgentTurnCost | undefined {
+  const sum: AgentTurnCost = {};
+  let total: number | undefined;
+  let hasTotal = false;
+  for (const cost of costs) {
+    if (!cost) continue;
+    for (const field of [...COST_COMPONENT_FIELDS, "subscription"] as const) {
+      const value = getFiniteCost(cost[field]);
+      if (value === undefined) continue;
+      sum[field] = addCost(sum[field], value);
+    }
+    hasTotal ||= getFiniteCost(cost.total) !== undefined;
+    const costUsd = agentTurnCostUsd({ cost });
+    if (costUsd !== undefined) total = addCost(total, costUsd);
+  }
+  if (hasTotal && total !== undefined) sum.total = total;
+  return Object.keys(sum).length > 0 ? sum : undefined;
+}
+
 /** Total token count from one usage record, preferring component counters. */
 export function agentTurnTotalTokens(
   usage: AgentTurnUsage | undefined,
@@ -109,20 +139,13 @@ export function addAgentTurnUsage(
   let componentTotal: number | undefined;
   let totalOnlyTokens: number | undefined;
   let reasoningTokens: number | undefined;
-  const cost: AgentTurnCost = {};
+  const cost = addCosts(usages.map((usage) => usage?.cost));
 
   for (const usage of usages) {
     if (!usage) continue;
     const reasoning = getFiniteCount(usage.reasoningTokens);
     if (reasoning !== undefined) {
       reasoningTokens = (reasoningTokens ?? 0) + reasoning;
-    }
-    if (usage.cost) {
-      for (const field of [...COST_COMPONENT_FIELDS, "total"] as const) {
-        const value = getFiniteCost(usage.cost[field]);
-        if (value === undefined) continue;
-        cost[field] = addCost(cost[field], value);
-      }
     }
     const usageComponentTotal = getComponentTotal(usage);
     if (usageComponentTotal !== undefined) {
@@ -145,14 +168,14 @@ export function addAgentTurnUsage(
     return {
       totalTokens: totalOnlyTokens + (componentTotal ?? 0),
       ...(reasoningTokens !== undefined ? { reasoningTokens } : undefined),
-      ...(Object.keys(cost).length > 0 ? { cost } : undefined),
+      ...(cost ? { cost } : undefined),
     };
   }
 
   const result: AgentTurnUsage = {
     ...components,
     ...(reasoningTokens !== undefined ? { reasoningTokens } : undefined),
-    ...(Object.keys(cost).length > 0 ? { cost } : undefined),
+    ...(cost ? { cost } : undefined),
   };
   return hasAgentTurnUsage(result) ? result : undefined;
 }
@@ -191,6 +214,7 @@ const PI_COST_FIELDS = [
   "cacheRead",
   "cacheWrite",
   "total",
+  "subscription",
 ] as const satisfies ReadonlyArray<keyof AgentTurnCost>;
 
 function readPiUsage(source: unknown): AgentTurnUsage {
@@ -222,7 +246,24 @@ function readPiUsage(source: unknown): AgentTurnUsage {
       summary.cost = cost;
     }
   }
+  const subscriptionCost = subscriptionCostUsd(record.data, summary);
+  if (subscriptionCost) {
+    summary.cost = { ...summary.cost, subscription: subscriptionCost };
+  }
   return summary;
+}
+
+// A message from a subscription provider puts its whole cost in
+// `subscription`. A bare usage record keeps the share that it carries.
+function subscriptionCostUsd(
+  message: Record<string, unknown>,
+  usage: AgentTurnUsage,
+): number | undefined {
+  const provider = message["provider"];
+  if (!SUBSCRIPTION_PROVIDERS.some((id) => id === provider)) {
+    return undefined;
+  }
+  return agentTurnCostUsd(usage);
 }
 
 /**
@@ -236,9 +277,8 @@ export function extractGenAiUsageSummary(
   ...sources: unknown[]
 ): AgentTurnUsage {
   const summary: AgentTurnUsage = {};
-  const cost: AgentTurnCost = {};
-  for (const source of sources) {
-    const single = readPiUsage(source);
+  const singles = sources.map(readPiUsage);
+  for (const single of singles) {
     for (const field of [
       "inputTokens",
       "outputTokens",
@@ -251,13 +291,9 @@ export function extractGenAiUsageSummary(
       if (value === undefined) continue;
       summary[field] = (summary[field] ?? 0) + value;
     }
-    for (const field of PI_COST_FIELDS) {
-      const value = single.cost?.[field];
-      if (value === undefined) continue;
-      cost[field] = addCost(cost[field], value);
-    }
   }
-  if (Object.keys(cost).length > 0) {
+  const cost = addCosts(singles.map((single) => single.cost));
+  if (cost) {
     summary.cost = cost;
   }
   return summary;

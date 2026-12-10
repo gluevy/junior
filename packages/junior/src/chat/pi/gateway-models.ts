@@ -3,19 +3,19 @@
 import { getModels, type Api, type Model } from "@earendil-works/pi-ai/compat";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
+import { SUBSCRIPTION_PROVIDERS } from "@/usage";
 
 /** Pi provider name for AI Gateway models. */
 export const GATEWAY_PROVIDER = "vercel-ai-gateway" as const;
 
-/** Direct OAuth subscription providers supported through pi-ai. */
-export const SUBSCRIPTION_PROVIDERS = ["anthropic", "openai-codex"] as const;
+export { SUBSCRIPTION_PROVIDERS };
 export type SubscriptionProviderId = (typeof SUBSCRIPTION_PROVIDERS)[number];
 
 /** True when `provider` is a direct pi-ai OAuth subscription provider. */
 export function isSubscriptionProvider(
   provider: string,
 ): provider is SubscriptionProviderId {
-  return provider === "anthropic" || provider === "openai-codex";
+  return SUBSCRIPTION_PROVIDERS.some((id) => id === provider);
 }
 
 /** Parse `<provider>:<model>` into a subscription provider and model id. */

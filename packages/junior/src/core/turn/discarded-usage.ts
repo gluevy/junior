@@ -5,8 +5,16 @@ import type { EngineContext } from "@/core/engine-context";
 import { juniorTurns } from "@/db/schema/turns";
 import { usageTokensSchema, type UsageTokens } from "@/usage-schema";
 
-/** The usage of the model replies that a Turn paid for but did not keep. */
-export type DiscardedUsage = { costMicroUsd: number; tokens?: UsageTokens };
+/**
+ * The usage of the model replies that a Turn paid for but did not keep.
+ * `subscriptionCostMicroUsd` is the part of the cost that personal
+ * subscriptions paid.
+ */
+export type DiscardedUsage = {
+  costMicroUsd: number;
+  subscriptionCostMicroUsd: number;
+  tokens?: UsageTokens;
+};
 
 /** Reads a Turn's discarded usage. Undefined when the Turn does not exist. */
 export async function findDiscardedUsage(
@@ -25,6 +33,7 @@ export async function selectDiscardedUsage(
     .db()
     .select({
       costMicroUsd: juniorTurns.discardedCostMicroUsd,
+      subscriptionCostMicroUsd: juniorTurns.discardedSubscriptionCostMicroUsd,
       tokens: juniorTurns.discardedTokens,
     })
     .from(juniorTurns)
@@ -32,10 +41,8 @@ export async function selectDiscardedUsage(
   if (!turn) {
     return undefined;
   }
-  return turn.tokens === null
-    ? { costMicroUsd: turn.costMicroUsd }
-    : {
-        costMicroUsd: turn.costMicroUsd,
-        tokens: usageTokensSchema.parse(turn.tokens),
-      };
+  const { tokens, ...cost } = turn;
+  return tokens === null
+    ? cost
+    : { ...cost, tokens: usageTokensSchema.parse(tokens) };
 }

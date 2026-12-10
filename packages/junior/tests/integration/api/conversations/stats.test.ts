@@ -1,5 +1,7 @@
+import { Hono } from "hono";
 import { describe, expect, test, vi } from "vitest";
 import { createJuniorApi } from "@/api";
+import type { JuniorApiEnv } from "@/api/route";
 import type { StoredSlackActor } from "@/chat/actor";
 import { recordCodeChange } from "@/chat/code/store";
 import { readConversationStatsFromSql } from "@/conversations/stats.query";
@@ -18,8 +20,24 @@ import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { createWaitUntilCollector } from "../../../fixtures/wait-until";
 import { recordTurn, turnActorIdentityId } from "../people/fixture";
 import { useAppContext } from "../../../fixtures/app-context";
+import { testViewer } from "../../../fixtures/user";
 
 const testApp = useAppContext();
+
+// The report names people and their spend, so only a viewer reads it.
+function viewerApi(
+  options: Omit<Parameters<typeof createJuniorApi>[0], "app"> = {},
+) {
+  const api = new Hono<JuniorApiEnv>();
+  api.use("*", async (context, next) => {
+    context.set("viewer", testViewer("reader@example.com"));
+    await next();
+  });
+  api.route("/", createJuniorApi({ app: testApp(), ...options }));
+  return api;
+}
+
+const micro = (usd: number) => Math.round(usd * 1e6);
 
 describe("conversation stats API", () => {
   test("aggregates normalized SQL conversation dimensions", async () => {
@@ -71,7 +89,13 @@ describe("conversation stats API", () => {
             inputTokens: 100,
             outputTokens: 20,
             reasoningTokens: 5,
-            cost: { input: 0.001, output: 0.002, total: 0.003 },
+            // Alice's own subscription paid for part of this Turn.
+            cost: {
+              input: 0.001,
+              output: 0.002,
+              subscription: 0.002,
+              total: 0.003,
+            },
           },
         },
         source: "slack",
@@ -374,10 +398,7 @@ describe("conversation stats API", () => {
       // One round of hour-grained reads when the report is not cached.
       await seedDashboardScale(testApp());
       const response = await expectSqlBudget(
-        () =>
-          createJuniorApi({ app: testApp() }).request(
-            "http://localhost/api/conversations/stats",
-          ),
+        () => viewerApi().request("http://localhost/api/conversations/stats"),
         { statements: 6, serialRounds: 1 },
       );
       expect(response.status).toBe(200);
@@ -461,6 +482,7 @@ describe("conversation stats API", () => {
           inputTokens: 100,
           mergedCodeChangeCostUsd: 0.003,
           mergedCodeChanges: 2,
+          subscriptionCostUsd: 0.002,
           tokens: 444,
         }),
       );
@@ -476,6 +498,8 @@ describe("conversation stats API", () => {
           otherCostUsd: 0,
           people: 1,
           personCostUsd: 0.0015,
+          personGatewayCostUsd: 0.0015,
+          personSubscriptionCostUsd: 0,
         },
         {
           automationCostUsd: 0,
@@ -485,6 +509,8 @@ describe("conversation stats API", () => {
           otherCostUsd: 0.001,
           people: 1,
           personCostUsd: 0.003,
+          personGatewayCostUsd: 0.001,
+          personSubscriptionCostUsd: 0.002,
         },
       ]);
       expect(
@@ -497,6 +523,8 @@ describe("conversation stats API", () => {
         otherCostUsd: 0,
         people: 3,
         personCostUsd: 0.015,
+        personGatewayCostUsd: 0.015,
+        personSubscriptionCostUsd: 0,
       });
       expect(
         report.personSpendDays.find((day) => day.date === "2026-06-03"),
@@ -507,6 +535,8 @@ describe("conversation stats API", () => {
         otherCostUsd: 0,
         people: 0,
         personCostUsd: 0,
+        personGatewayCostUsd: 0,
+        personSubscriptionCostUsd: 0,
       });
       expect(
         report.personSpendDays.find((day) => day.date === "2026-06-08"),
@@ -517,6 +547,62 @@ describe("conversation stats API", () => {
         otherCostUsd: 0.002,
         people: 0,
         personCostUsd: 0,
+        personGatewayCostUsd: 0,
+        personSubscriptionCostUsd: 0,
+      });
+      // Each person's spend in the last 24 hours and 30 days, split into
+      // what AI Gateway billed and what their own subscription paid, ordered
+      // by 30-day spend. Turns with no verified person are overhead.
+      const split = (gatewayCostUsd: number, subscriptionCostUsd = 0) => ({
+        gatewayCostUsd,
+        subscriptionCostUsd,
+        totalCostUsd:
+          Math.round((gatewayCostUsd + subscriptionCostUsd) * 1e6) / 1e6,
+      });
+      expect(
+        report.personSpendByUser.map(({ email, name, ranges }) => ({
+          email,
+          name,
+          day: ranges[1],
+          month: ranges[30],
+        })),
+      ).toEqual([
+        {
+          email: "person-0@example.com",
+          name: undefined,
+          day: split(0),
+          month: split(0.01),
+        },
+        {
+          email: "Alice@Example.com",
+          name: "Alice Example",
+          day: split(0.001, 0.002),
+          month: split(0.001, 0.002),
+        },
+        {
+          email: "person-2@example.com",
+          name: undefined,
+          day: split(0),
+          month: split(0.003),
+        },
+        {
+          email: "person-1@example.com",
+          name: undefined,
+          day: split(0),
+          month: split(0.002),
+        },
+        {
+          email: "bob@example.com",
+          name: "Bob Example",
+          day: split(0.0015),
+          month: split(0.0015),
+        },
+      ]);
+      expect(report.overheadSpend).toEqual({
+        1: split(0.001),
+        7: split(0.001),
+        30: split(0.01),
+        90: split(0.01),
       });
       expect(report.metricHours).toHaveLength(7 * 24);
       expect(report.metricSixHours).toHaveLength(7 * 4);
@@ -626,6 +712,108 @@ describe("conversation stats API", () => {
     }
   });
 
+  test("asks for a viewer, since the report names people", async () => {
+    const response = await createJuniorApi({ app: testApp() }).request(
+      "http://localhost/api/conversations/stats",
+    );
+
+    expect(response.status).toBe(401);
+  });
+
+  test("sums the same spend in each range's cards and its spend by person", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // At noon the 7-day series starts at 18:00 on June 8, not at midnight.
+    vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
+    const actor = {
+      email: "pat@example.com",
+      platform: "slack",
+      slackUserId: "UPAT",
+      teamId: "T1",
+    } satisfies StoredSlackActor;
+    const conversationId = "slack:C3:pat";
+    try {
+      await migrateSchema(fixture.sql);
+      await store.recordActivity({
+        actor,
+        conversationId,
+        destination: { platform: "slack", teamId: "T1", channelId: "C3" },
+        nowMs: Date.parse("2026-05-01T00:00:00.000Z"),
+        source: "slack",
+      });
+      // Each pair of Turns falls just before and just after a range starts.
+      const turns = [
+        ["2026-05-16T23:00:00.000Z", 0.000_001],
+        ["2026-05-17T01:00:00.000Z", 0.000_002],
+        ["2026-06-08T17:00:00.000Z", 0.000_004],
+        ["2026-06-08T20:00:00.000Z", 0.000_008],
+        ["2026-06-14T12:30:00.000Z", 0.000_016],
+        ["2026-06-14T13:30:00.000Z", 0.000_032],
+      ] as const;
+      for (const [index, [at, costUsd]] of turns.entries()) {
+        await recordTurn(testApp(), fixture, {
+          actor,
+          atMs: Date.parse(at),
+          conversationId,
+          costUsd,
+          runId: `turn-range-${index}`,
+        });
+        // The same spend again with no person, as overhead.
+        await store.recordExecution({
+          conversationId,
+          createdAtMs: Date.parse(at),
+          execution: {
+            runId: `turn-range-overhead-${index}`,
+            status: "idle",
+            updatedAtMs: Date.parse(at),
+          },
+          lastActivityAtMs: Date.parse(at),
+          metrics: { durationMs: 1, usage: { cost: { total: costUsd * 100 } } },
+          updatedAtMs: Date.parse(at),
+        });
+      }
+
+      const report = await readConversationStatsFromSql(testApp());
+
+      // The series that the time range selector shows for each range.
+      const cards = {
+        1: report.metricHours?.slice(-24) ?? [],
+        7: report.metricSixHours ?? [],
+        30: report.metricDays.slice(-30),
+        90: report.metricDays,
+      };
+      const expected = {
+        1: 0.000_032,
+        7: 0.000_056,
+        30: 0.000_062,
+        90: 0.000_063,
+      };
+      for (const range of [1, 7, 30, 90] as const) {
+        const card = cards[range].reduce(
+          (sum, day) => sum + (day.costUsd ?? 0),
+          0,
+        );
+        const people = report.personSpendByUser.reduce(
+          (sum, person) => sum + person.ranges[range].totalCostUsd,
+          0,
+        );
+        expect(report.personSpendByUser[0]?.ranges[range].totalCostUsd).toBe(
+          expected[range],
+        );
+        expect(micro(report.overheadSpend[range].totalCostUsd)).toBe(
+          micro(expected[range] * 100),
+        );
+        expect(micro(people + report.overheadSpend[range].totalCostUsd)).toBe(
+          micro(card),
+        );
+      }
+    } finally {
+      vi.useRealTimers();
+      await fixture.close();
+    }
+  });
+
   test("aggregates every conversation beyond the former row cap", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
@@ -653,7 +841,7 @@ describe("conversation stats API", () => {
           ),
         );
 
-      const response = await createJuniorApi({ app: testApp() }).request(
+      const response = await viewerApi().request(
         "http://localhost/api/conversations/stats",
       );
       expect(response.status).toBe(200);
@@ -670,10 +858,7 @@ describe("conversation stats API", () => {
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
     const fixture = createConfiguredJuniorSqlFixture(testApp());
     const background = createWaitUntilCollector();
-    const api = createJuniorApi({
-      app: testApp(),
-      waitUntil: background.fn,
-    });
+    const api = viewerApi({ waitUntil: background.fn });
     const readStats = async () =>
       conversationStatsReportSchema.parse(
         await (

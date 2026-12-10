@@ -2834,6 +2834,21 @@ function addTurnCounts(
   target.failed += failedIds.has(summary.conversationId) ? 1 : 0;
 }
 
+// Morgan and Riley run on personal subscriptions, with AI Gateway fallbacks
+// for part of their Turns, so the mock System page shows both sources.
+const MOCK_SUBSCRIPTION_SHARE: Readonly<Record<string, number>> = {
+  "dev@example.com": 0.8,
+  "riley@sentry.io": 0.5,
+};
+
+function summarySubscriptionCost(summary: ConversationSummaryReport): number {
+  const cost = summary.cumulativeUsage?.cost;
+  if (cost?.subscription !== undefined) return cost.subscription;
+  const email = summary.actorIdentity?.email?.toLowerCase();
+  const share = email ? (MOCK_SUBSCRIPTION_SHARE[email] ?? 0) : 0;
+  return (cost?.total ?? 0) * share;
+}
+
 function summaryTokenTotal(summary: ConversationSummaryReport): number {
   const usage = summary.cumulativeUsage;
   return (
@@ -2942,6 +2957,11 @@ function conversationMetricDays(
     if (costUsd !== undefined) {
       day.costUsd = (day.costUsd ?? 0) + costUsd;
     }
+    const subscriptionCostUsd = summarySubscriptionCost(summary);
+    if (subscriptionCostUsd) {
+      day.subscriptionCostUsd =
+        (day.subscriptionCostUsd ?? 0) + subscriptionCostUsd;
+    }
   }
   addMockMergedCodeChanges(days, nowMs, 10);
   return [...days.values()];
@@ -2955,7 +2975,10 @@ function mockPersonSpendDays(
   type Overhead = "automationCostUsd" | "eventCostUsd" | "otherCostUsd";
   const byDate = new Map<
     string,
-    { people: Map<string, number> } & Record<Overhead, number>
+    { people: Map<string, number>; subscriptionCostUsd: number } & Record<
+      Overhead,
+      number
+    >
   >();
   for (const summary of summaries) {
     const date = summary.lastSeenAt.slice(0, 10);
@@ -2964,6 +2987,7 @@ function mockPersonSpendDays(
       eventCostUsd: 0,
       otherCostUsd: 0,
       people: new Map<string, number>(),
+      subscriptionCostUsd: 0,
     };
     byDate.set(date, day);
     const costUsd = summary.cumulativeUsage?.cost?.total ?? 0;
@@ -2975,20 +2999,29 @@ function mockPersonSpendDays(
         : summary.parentConversationId
           ? "eventCostUsd"
           : "otherCostUsd";
-    if (email) day.people.set(email, (day.people.get(email) ?? 0) + costUsd);
-    else day[overhead] += costUsd;
+    if (email) {
+      day.people.set(email, (day.people.get(email) ?? 0) + costUsd);
+      day.subscriptionCostUsd += summarySubscriptionCost(summary);
+    } else day[overhead] += costUsd;
   }
   return activityDates(nowMs, 90).map((date) => {
     const day = byDate.get(date);
     const costs = [...(day?.people.values() ?? [])].sort((a, b) => a - b);
     const middle = Math.floor(costs.length / 2);
+    const personCostUsd = costs.reduce((sum, cost) => sum + cost, 0);
+    const personSubscriptionCostUsd = day?.subscriptionCostUsd ?? 0;
     return {
       automationCostUsd: day?.automationCostUsd ?? 0,
       date,
       eventCostUsd: day?.eventCostUsd ?? 0,
       otherCostUsd: day?.otherCostUsd ?? 0,
       people: costs.length,
-      personCostUsd: costs.reduce((sum, cost) => sum + cost, 0),
+      personCostUsd,
+      personGatewayCostUsd: Math.max(
+        0,
+        personCostUsd - personSubscriptionCostUsd,
+      ),
+      personSubscriptionCostUsd,
       ...(costs.length
         ? {
             medianPersonCostUsd:
@@ -2999,6 +3032,79 @@ function mockPersonSpendDays(
         : undefined),
     };
   });
+}
+
+/** Sum mock spend per verified person, and overhead, in each trailing range. */
+function mockPersonSpendRanges(
+  nowMs: number,
+  summaries: ConversationSummaryReport[],
+): Pick<ConversationStatsReport, "overheadSpend" | "personSpendByUser"> {
+  type Ranges = ConversationStatsReport["overheadSpend"];
+  const dayStart = (days: number) => {
+    const start = new Date(nowMs);
+    start.setUTCHours(0, 0, 0, 0);
+    start.setUTCDate(start.getUTCDate() - (days - 1));
+    return start.getTime();
+  };
+  const hourMs = 60 * 60 * 1_000;
+  const hourStart = new Date(nowMs);
+  hourStart.setUTCMinutes(0, 0, 0);
+  // The 7-day series starts with the six-hour bucket 27 buckets back.
+  const sixHourStart = new Date(hourStart);
+  sixHourStart.setUTCHours(Math.floor(sixHourStart.getUTCHours() / 6) * 6);
+  const starts = {
+    1: hourStart.getTime() - 23 * hourMs,
+    7: sixHourStart.getTime() - 27 * 6 * hourMs,
+    30: dayStart(30),
+    90: dayStart(90),
+  } as const;
+  const emptyRanges = (): Ranges => {
+    const empty = () => ({
+      gatewayCostUsd: 0,
+      subscriptionCostUsd: 0,
+      totalCostUsd: 0,
+    });
+    return { 1: empty(), 7: empty(), 30: empty(), 90: empty() };
+  };
+  const add = (ranges: Ranges, summary: ConversationSummaryReport) => {
+    const atMs = Date.parse(summary.lastSeenAt);
+    const totalCostUsd = summary.cumulativeUsage?.cost?.total ?? 0;
+    const subscriptionCostUsd = summarySubscriptionCost(summary);
+    for (const range of [1, 7, 30, 90] as const) {
+      if (atMs < starts[range]) continue;
+      const split = ranges[range];
+      split.totalCostUsd += totalCostUsd;
+      split.subscriptionCostUsd += subscriptionCostUsd;
+      split.gatewayCostUsd += Math.max(0, totalCostUsd - subscriptionCostUsd);
+    }
+  };
+  const overheadSpend = emptyRanges();
+  const people = new Map<
+    string,
+    ConversationStatsReport["personSpendByUser"][number]
+  >();
+  for (const summary of summaries) {
+    const email = summary.actorIdentity?.email?.toLowerCase();
+    if (!email) {
+      add(overheadSpend, summary);
+      continue;
+    }
+    const name = summary.actorIdentity?.fullName;
+    const person = people.get(email) ?? {
+      email,
+      ...(name ? { name } : undefined),
+      ranges: emptyRanges(),
+      userId: `mock-user:${email}`,
+    };
+    people.set(email, person);
+    add(person.ranges, summary);
+  }
+  return {
+    overheadSpend,
+    personSpendByUser: [...people.values()].sort(
+      (a, b) => b.ranges[30].totalCostUsd - a.ranges[30].totalCostUsd,
+    ),
+  };
 }
 
 function conversationMetricHours(
@@ -3036,6 +3142,11 @@ function conversationMetricHours(
     const costUsd = summary.cumulativeUsage?.cost?.total;
     if (costUsd !== undefined) {
       hour.costUsd = (hour.costUsd ?? 0) + costUsd;
+    }
+    const subscriptionCostUsd = summarySubscriptionCost(summary);
+    if (subscriptionCostUsd) {
+      hour.subscriptionCostUsd =
+        (hour.subscriptionCostUsd ?? 0) + subscriptionCostUsd;
     }
   }
   addMockMergedCodeChanges(hours, nowMs, 13);
@@ -3884,6 +3995,7 @@ export function readMockConversationStats(): ConversationStatsReport {
       };
     })(),
     personSpendDays: mockPersonSpendDays(nowMs, summaries),
+    ...mockPersonSpendRanges(nowMs, summaries),
     source: "conversation_index",
     ...windowBounds(nowMs),
   };

@@ -53,6 +53,7 @@ interface UsageAggregateRow {
   costCacheRead: number | null;
   costCacheWrite: number | null;
   costTotal: number | null;
+  costSubscription: number | null;
 }
 
 function usageFromAggregate(
@@ -76,6 +77,9 @@ function usageFromAggregate(
       ? undefined
       : { cacheWrite: row.costCacheWrite }),
     ...(row.costTotal === null ? undefined : { total: row.costTotal }),
+    ...(row.costSubscription === null
+      ? undefined
+      : { subscription: row.costSubscription }),
   };
   const result: AgentTurnUsage = {
     ...(row.totalOnlyTokens === null
@@ -144,6 +148,7 @@ export async function readConversationTreeMetricsFromSql(
       costCacheRead: summedCostNumber("cacheRead"),
       costCacheWrite: summedCostNumber("cacheWrite"),
       costTotal: summedCostNumber("total"),
+      costSubscription: summedCostNumber("subscription"),
     })
     .from(juniorConversations)
     .innerJoin(

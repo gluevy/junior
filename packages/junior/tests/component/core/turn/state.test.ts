@@ -15,7 +15,7 @@ import type { PromptMessage } from "@/core/prompt/assemble";
 import { findDiscardedUsage } from "@/core/turn/discarded-usage";
 import { loadTurnStepFacts, type StepFact } from "@/core/turn/step-facts";
 import { findUnreadInputs, markInputsAttempted } from "@/core/turn/inbox";
-import { stopTurns } from "@/core/turn/schedule";
+import { billedUsage, stopTurns } from "@/core/turn/schedule";
 import { claimTurn, commitStep, failTurn, holdsLease } from "@/core/turn/state";
 import {
   juniorConversationEvents,
@@ -32,6 +32,7 @@ import {
 } from "../../../fixtures/sql";
 import { useAppContext } from "../../../fixtures/app-context";
 import { engineLogger } from "@/turn-steps/engine-context";
+import { turnUsage } from "@/turn-steps/usage";
 import { engineTracer } from "@/turn-steps/tracer";
 import { MOVE_EVERY_INPUT } from "../../../fixtures/turn-engine";
 
@@ -356,6 +357,31 @@ describe("Turn state", () => {
     });
   });
 
+  it("keeps a dropped subscription reply's cost apart from the AI Gateway fallback that replaced it", async () => {
+    const claimed = (await claim())!;
+    const priced = (provider: string, total: number): AssistantMessage => ({
+      ...reply([{ type: "text", text: "Three Turns." }], "stop"),
+      provider,
+      usage: { ...reply([], "stop").usage, cost: { ...zeroCost, total } },
+    });
+    // The person's own plan answered first, and the Turn dropped that reply.
+    await commitStep(
+      engineCtx,
+      claimed,
+      { outcome: "continue", messages: [toolCallReply(), toolResult()] },
+      [],
+      [],
+      { discarded: billedUsage(priced("anthropic", 0.004)), facts: [] },
+    );
+
+    // AI Gateway answered the retry, and the Turn kept that reply.
+    const usage = await turnUsage(engineCtx, turnId, [
+      priced("vercel-ai-gateway", 0.003),
+    ]);
+
+    expect(usage.cost).toEqual({ total: 0.007, subscription: 0.004 });
+  });
+
   it("stores a step's facts in its commit, for the Turn's later steps", async () => {
     const claimed = (await claim())!;
     const facts: StepFact[] = [
@@ -585,6 +611,8 @@ describe("Turn state", () => {
   });
 });
 
+const zeroCost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
+
 function reply(
   content: AssistantMessage["content"],
   stopReason: AssistantMessage["stopReason"],
@@ -601,7 +629,7 @@ function reply(
       cacheRead: 0,
       cacheWrite: 0,
       totalTokens: 15,
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      cost: { ...zeroCost },
     },
     stopReason,
     timestamp: 1_718_123_456_000,
