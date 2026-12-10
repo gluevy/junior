@@ -5,13 +5,10 @@ import {
   modelSubscriptionPolicyResponseSchema,
   type ModelSubscriptionPolicy,
   type ModelSubscriptionPolicyResponse,
-  type ModelSubscriptionProvider,
 } from "@sentry/junior/api/schema";
-import { FormNotice } from "../../components/FormNotice";
 import { InlineError } from "../../components/InlineError";
 import { AnchorHeading } from "../../components/layout/AnchorHeading";
 import { Card } from "../../components/layout/Card";
-import { Button } from "../../components/ui/button";
 import { Checkbox } from "../../components/ui/checkbox";
 import {
   Field,
@@ -20,17 +17,12 @@ import {
   FieldLabel,
 } from "../../components/ui/field";
 import { RadioGroup, RadioGroupItem } from "../../components/ui/radio-group";
-import { del, fetchDashboardJson, put } from "../../http";
+import { fetchDashboardJson, put } from "../../http";
 import { NAV_PAGES } from "../../navPages";
 import { dashboardInlineLinkClass } from "../../styles";
 
 const queryKey = ["dashboard", "model-subscription-policy"] as const;
 const PATH = "/api/model-subscriptions/policy";
-
-const PROVIDER_NAMES: Readonly<Record<ModelSubscriptionProvider, string>> = {
-  anthropic: "Anthropic (Claude Pro/Max)",
-  "openai-codex": "OpenAI (ChatGPT Plus/Pro)",
-};
 
 type Fallback = "gateway" | "required";
 
@@ -52,10 +44,7 @@ const fallbackOptions: {
   },
 ];
 
-/**
- * Let an admin set the workspace policy for personal model subscriptions
- * and remove legacy workspace-shared subscription credentials.
- */
+/** Let an admin set the workspace policy for personal model subscriptions. */
 export function AdminModelPolicySection() {
   const query = useQuery({
     queryKey,
@@ -94,22 +83,11 @@ function PolicyForm({ data }: { data: ModelSubscriptionPolicyResponse }) {
     onError: (cause) =>
       setError(cause instanceof Error ? cause.message : "Could not save."),
   });
-  const removeLegacy = useMutation({
-    mutationFn: (provider: ModelSubscriptionProvider) =>
-      del(
-        modelSubscriptionPolicyResponseSchema,
-        `${PATH}/legacy/${encodeURIComponent(provider)}`,
-      ),
-    onMutate: () => setError(null),
-    onSuccess: (updated) => queryClient.setQueryData(queryKey, updated),
-    onError: (cause) =>
-      setError(cause instanceof Error ? cause.message : "Could not remove."),
-  });
   const policy: ModelSubscriptionPolicy = {
     allowPersonalSubscriptions: data.allowPersonalSubscriptions,
     fallbackToGateway: data.fallbackToGateway,
   };
-  const busy = save.isPending || removeLegacy.isPending;
+  const busy = save.isPending;
   const allowed = policy.allowPersonalSubscriptions;
 
   return (
@@ -174,36 +152,6 @@ function PolicyForm({ data }: { data: ModelSubscriptionPolicyResponse }) {
           ({data.defaultModelId}).
         </p>
       </div>
-
-      {data.legacySharedProviders.length > 0 ? (
-        <FormNotice title="Legacy workspace-shared subscriptions">
-          <p className="m-0">
-            These credentials were shared by the whole workspace. Turns no
-            longer use them. Disconnect them; people connect their own instead.
-          </p>
-          <ul className="mt-3 mb-0 grid list-none gap-2 p-0">
-            {data.legacySharedProviders.map((provider) => (
-              <li
-                className="flex flex-wrap items-center justify-between gap-2"
-                key={provider}
-              >
-                <span className="text-dashboard-text">
-                  {PROVIDER_NAMES[provider]}
-                </span>
-                <Button
-                  aria-label={`Disconnect legacy ${PROVIDER_NAMES[provider]}`}
-                  disabled={busy}
-                  onClick={() => removeLegacy.mutate(provider)}
-                  type="button"
-                  variant="outline"
-                >
-                  Disconnect
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </FormNotice>
-      ) : null}
 
       <Link
         className={`${dashboardInlineLinkClass} text-sm`}

@@ -19,9 +19,7 @@ import {
   SubscriptionCredentialMissingError,
 } from "@/chat/pi/subscription-auth";
 import {
-  deleteLegacySharedSubscription,
   disconnectUserSubscription,
-  listLegacySharedSubscriptions,
   PersonalModelSubscriptionRequiredError,
   readModelSubscriptionPolicy,
   readUserActiveModelOverride,
@@ -166,7 +164,7 @@ describe("personal model subscription credentials", () => {
     expect(tokens).toEqual(["token-a", "token-b", "token-a", "token-b"]);
   });
 
-  it("never runs a request on a legacy shared credential", async () => {
+  it("never runs a request on an unscoped shared credential", async () => {
     await saveLegacyClaude("legacy-token");
 
     await expect(
@@ -175,20 +173,6 @@ describe("personal model subscription credentials", () => {
     await expect(
       resolveProviderCredential(testApp(), "anthropic", { userId: USER_A }),
     ).rejects.toBeInstanceOf(SubscriptionCredentialMissingError);
-  });
-
-  it("lists and removes legacy shared credentials", async () => {
-    await saveLegacyClaude("legacy-token");
-    expect(await listLegacySharedSubscriptions(testApp())).toEqual([
-      "anthropic",
-    ]);
-
-    await deleteLegacySharedSubscription(testApp(), "anthropic");
-
-    expect(await listLegacySharedSubscriptions(testApp())).toEqual([]);
-    expect(await testApp().state.get("junior:model-auth:active_model")).toBe(
-      null,
-    );
   });
 });
 

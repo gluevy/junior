@@ -1,13 +1,12 @@
 /**
- * Workspace policy for personal model subscriptions, each User's preferred
- * subscription model, and cleanup of legacy deployment-wide credentials.
+ * Workspace policy for personal model subscriptions and each User's preferred
+ * subscription model.
  */
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import {
   findGatewayModel,
   parseSubscriptionModelId,
-  SUBSCRIPTION_PROVIDERS,
   type SubscriptionProviderId,
 } from "@/chat/pi/gateway-models";
 import {
@@ -18,10 +17,8 @@ import {
   userModelAuthKeyPrefix,
 } from "@/chat/pi/subscription-auth";
 import { fenceLock, MUTATION_LOCK_TTL_MS, withLock } from "@/chat/state/locks";
-import { mapBounded } from "@/fan-out";
 
 const POLICY_KEY = `${MODEL_AUTH_KEY_PREFIX}:policy`;
-const LEGACY_ACTIVE_MODEL_KEY = `${MODEL_AUTH_KEY_PREFIX}:active_model`;
 
 export const modelSubscriptionPolicySchema = z
   .object({
@@ -201,41 +198,4 @@ export async function disconnectUserSubscription(
     }
     await deleteSubscriptionCredential(app, provider, { userId });
   });
-}
-
-function legacyCredentialKey(provider: SubscriptionProviderId): string {
-  return `${MODEL_AUTH_KEY_PREFIX}:${provider}`;
-}
-
-/**
- * List the providers that still have a legacy deployment-wide credential.
- * Turns never use these; admins remove them.
- */
-export async function listLegacySharedSubscriptions(
-  app: StateApp,
-): Promise<SubscriptionProviderId[]> {
-  // Presence is enough: an unreadable value still needs removal.
-  const found = await mapBounded(SUBSCRIPTION_PROVIDERS, async (provider) => {
-    const raw = await app.state.get<unknown>(legacyCredentialKey(provider));
-    return raw === null || raw === undefined ? undefined : provider;
-  });
-  return found.filter((provider) => provider !== undefined);
-}
-
-/**
- * Remove one legacy deployment-wide credential, and the legacy shared model
- * choice when it pointed at that provider.
- */
-export async function deleteLegacySharedSubscription(
-  app: StateApp,
-  provider: SubscriptionProviderId,
-): Promise<void> {
-  await app.state.delete(legacyCredentialKey(provider));
-  const legacyModel = await app.state.get<unknown>(LEGACY_ACTIVE_MODEL_KEY);
-  if (
-    typeof legacyModel === "string" &&
-    parseSubscriptionModelId(legacyModel.trim())?.provider === provider
-  ) {
-    await app.state.delete(LEGACY_ACTIVE_MODEL_KEY);
-  }
 }

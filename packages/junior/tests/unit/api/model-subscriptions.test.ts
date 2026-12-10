@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { User } from "@sentry/junior-plugin-api";
-import { createEncryptedState } from "@/chat/encryption/state";
 import { saveSubscriptionCredential } from "@/chat/pi/subscription-auth";
 import { startAnthropicWebAuth } from "@/chat/pi/subscription-web-oauth";
 import { useAppContext } from "../../fixtures/app-context";
@@ -180,37 +179,18 @@ describe("model subscription policy API", () => {
         })
       ).status,
     ).toBe(403);
-    expect(
-      (await member(`${PATH}/policy/legacy/anthropic`, { method: "DELETE" }))
-        .status,
-    ).toBe(403);
   });
 
-  it("lists and removes legacy shared credentials", async () => {
+  it("reads the default policy", async () => {
     const app = testApp();
-    await createEncryptedState(app, app.state).set(
-      "junior:model-auth:openai-codex",
-      {
-        type: "oauth",
-        access: "legacy",
-        refresh: "legacy-refresh",
-        expires: Date.now() + 3_600_000,
-      },
-    );
     const admin = createToolboxApi(app, TOOLBOX_ADMIN);
 
-    const before = await (await admin(`${PATH}/policy`)).json();
-    expect(before).toMatchObject({
+    const report = await (await admin(`${PATH}/policy`)).json();
+    expect(report).toEqual({
       allowPersonalSubscriptions: true,
       fallbackToGateway: true,
       defaultModelId: app.config.bot.modelId,
-      legacySharedProviders: ["openai-codex"],
     });
-
-    const removed = await admin(`${PATH}/policy/legacy/openai-codex`, {
-      method: "DELETE",
-    });
-    expect(await removed.json()).toMatchObject({ legacySharedProviders: [] });
   });
 
   it("saves the policy", async () => {

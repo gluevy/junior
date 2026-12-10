@@ -53,8 +53,6 @@ export const modelSubscriptionPolicyResponseSchema = z
     allowPersonalSubscriptions: z.boolean(),
     fallbackToGateway: z.boolean(),
     defaultModelId: z.string(),
-    /** Providers with a legacy deployment-wide credential to remove. */
-    legacySharedProviders: z.array(modelSubscriptionProviderSchema),
   })
   .strict();
 

@@ -2,8 +2,7 @@
  * Operations for personal model subscriptions and their workspace policy.
  *
  * Each signed-in User manages only their own subscriptions: every read and
- * write is scoped to `viewer.id`. Admins own the workspace policy and the
- * removal of legacy deployment-wide credentials.
+ * write is scoped to `viewer.id`. Admins own the workspace policy.
  */
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
@@ -15,9 +14,7 @@ import {
 } from "@/chat/pi/gateway-models";
 import { listSubscriptionAuthStatus } from "@/chat/pi/subscription-auth";
 import {
-  deleteLegacySharedSubscription,
   disconnectUserSubscription,
-  listLegacySharedSubscriptions,
   readModelSubscriptionPolicy,
   readUserActiveModelOverride,
   saveModelSubscriptionPolicy,
@@ -279,22 +276,17 @@ async function buildPolicyReport(
   app: SubscriptionApp,
   policy?: ModelSubscriptionPolicy,
 ): Promise<ModelSubscriptionPolicyResponse> {
-  const [current, legacySharedProviders] = await Promise.all([
-    policy ?? readModelSubscriptionPolicy(app),
-    listLegacySharedSubscriptions(app),
-  ]);
+  const current = policy ?? (await readModelSubscriptionPolicy(app));
   return {
     ...current,
     defaultModelId: gatewayFallbackModelId(app),
-    legacySharedProviders,
   };
 }
 
 /** Read the workspace model subscription policy. Admins only. */
 export const getModelSubscriptionPolicyOperation = defineOperation({
   name: "getModelSubscriptionPolicy",
-  description:
-    "Read the workspace policy for personal model subscriptions and any legacy shared credentials.",
+  description: "Read the workspace policy for personal model subscriptions.",
   input: z.object({}),
   output: modelSubscriptionPolicyResponseSchema,
   annotations: readAnnotations,
@@ -322,34 +314,11 @@ export const updateModelSubscriptionPolicyOperation = defineOperation({
   api: { method: "PUT", path: "/api/model-subscriptions/policy" },
 });
 
-/** Remove one legacy deployment-wide credential. Admins only. */
-export const deleteLegacyModelSubscriptionOperation = defineOperation({
-  name: "deleteLegacyModelSubscription",
-  description:
-    "Remove a legacy workspace-shared subscription credential. Turns no longer use it.",
-  input: modelSubscriptionProviderParamsSchema,
-  output: modelSubscriptionPolicyResponseSchema,
-  annotations: destructiveAnnotations,
-  run: async (viewer, { provider }, { app }) => {
-    assertAdmin(viewer);
-    await deleteLegacySharedSubscription(app, provider);
-    logInfo("dashboard.model_subscription.legacy_removed", {
-      "app.credential.provider": provider,
-    });
-    return await buildPolicyReport(app);
-  },
-  api: {
-    method: "DELETE",
-    path: "/api/model-subscriptions/policy/legacy/:provider",
-  },
-});
-
 /** Every operation for personal model subscriptions and their policy. */
 export const modelSubscriptionOperations: readonly SignedInOperation[] = [
   getModelSubscriptionsOperation,
   getModelSubscriptionPolicyOperation,
   updateModelSubscriptionPolicyOperation,
-  deleteLegacyModelSubscriptionOperation,
   startModelSubscriptionAuthOperation,
   completeAnthropicSubscriptionOperation,
   pollOpenAICodexSubscriptionOperation,
