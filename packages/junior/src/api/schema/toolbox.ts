@@ -186,6 +186,12 @@ export const toolboxOverviewSchema = z
             connectedBy: z.string().optional(),
           })
           .strict(),
+        telemetry: z
+          .object({
+            /** Deployment settings that Junior's own telemetry still needs. */
+            missing: z.array(z.enum(["SENTRY_DSN", "SENTRY_ORG_SLUG"])),
+          })
+          .strict(),
       })
       .strict(),
     plugins: z.array(toolboxPluginSchema),
@@ -200,6 +206,7 @@ export const toolboxOverviewSchema = z
             "model",
             "github_app",
             "workspaces",
+            "sentry_telemetry",
             "sentry",
             "tools",
           ]),

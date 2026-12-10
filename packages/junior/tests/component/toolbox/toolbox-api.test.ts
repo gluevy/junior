@@ -34,6 +34,8 @@ const TOOLBOX_TEST_ENV_VARS = [
   "GITHUB_APP_PRIVATE_KEY",
   "GITHUB_INSTALLATION_ID",
   "JUNIOR_VERCEL_TOKEN",
+  "SENTRY_DSN",
+  "SENTRY_ORG_SLUG",
   "SENTRY_READ_TOKEN",
   "SENTRY_WEBHOOK_SECRET",
   "SLACK_BOT_TOKEN",
@@ -84,6 +86,7 @@ describe("buildToolboxOverview", () => {
       "model",
       "github_app",
       "workspaces",
+      "sentry_telemetry",
       "sentry",
       "tools",
     ]);
@@ -119,6 +122,29 @@ describe("buildToolboxOverview Disconnect and checklist", () => {
       source: "none",
       hasToolboxOverrides: true,
     });
+  });
+
+  it("marks Sentry telemetry done only with the DSN and org slug", async () => {
+    const app = testApp();
+    const step = async () => {
+      const overview = await buildToolboxOverview(app, TOOLBOX_ORIGIN);
+      return {
+        missing: overview.sentry.telemetry.missing,
+        done: overview.onboardingSteps.find(
+          (entry) => entry.key === "sentry_telemetry",
+        )?.done,
+      };
+    };
+    // The plugin's read token does not send telemetry.
+    await setPluginEnvOverrides(app, { SENTRY_READ_TOKEN: "token" });
+    expect(await step()).toEqual({
+      missing: ["SENTRY_DSN", "SENTRY_ORG_SLUG"],
+      done: false,
+    });
+
+    vi.stubEnv("SENTRY_DSN", "https://key@o1.ingest.us.sentry.io/42");
+    vi.stubEnv("SENTRY_ORG_SLUG", "acme");
+    expect(await step()).toEqual({ missing: [], done: true });
   });
 
   it("counts a saved OAuth server as a team tool only once connected", async () => {

@@ -20,6 +20,7 @@ const STEP_SECTION: Record<OnboardingStep["key"], string> = {
   model: NAV_PAGES.adminModels.to,
   github_app: NAV_PAGES.adminGithub.to,
   workspaces: NAV_PAGES.adminGithub.to,
+  sentry_telemetry: NAV_PAGES.adminSentry.to,
   sentry: NAV_PAGES.adminSentry.to,
   tools: NAV_PAGES.adminRemoteMcp.to,
 };

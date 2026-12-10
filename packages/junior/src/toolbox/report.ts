@@ -5,6 +5,7 @@
 import type { AppContext } from "@/app/context-types";
 import { getMcpServiceAccountCredentials } from "@/chat/mcp/service-account";
 import { resolveGatewayCredential } from "@/chat/pi/gateway-auth";
+import { sentryTelemetry } from "@/chat/sentry-telemetry";
 import {
   readModelSubscriptionPolicy,
   type ModelSubscriptionPolicy,
@@ -78,6 +79,7 @@ export interface ToolboxOnboardingStep {
     | "model"
     | "github_app"
     | "workspaces"
+    | "sentry_telemetry"
     | "sentry"
     | "tools";
   title: string;
@@ -154,6 +156,10 @@ export interface ToolboxOverview {
       connectionId?: string;
       connectedAtMs?: number;
       connectedBy?: string;
+    };
+    telemetry: {
+      /** Deployment settings that Junior's own Sentry telemetry still needs. */
+      missing: Array<"SENTRY_DSN" | "SENTRY_ORG_SLUG">;
     };
   };
   plugins: ToolboxPluginOverview[];
@@ -399,6 +405,20 @@ async function buildSentry(
     envVars,
     guide: buildSentrySetupGuide(origin, meta?.orgSlug),
     mcpOAuth,
+    telemetry: buildSentryTelemetry(),
+  };
+}
+
+// Feedback, browser traces, and Sentry links need the DSN and org slug. The
+// read token is the plugin step's, so it is not listed here.
+function buildSentryTelemetry(): ToolboxOverview["sentry"]["telemetry"] {
+  const telemetry = sentryTelemetry();
+  const missing = "missing" in telemetry ? telemetry.missing : [];
+  return {
+    missing: missing.filter(
+      (name): name is "SENTRY_DSN" | "SENTRY_ORG_SLUG" =>
+        name !== "SENTRY_READ_TOKEN",
+    ),
   };
 }
 
@@ -482,7 +502,16 @@ export async function buildToolboxOverview(
         title: "GitHub repositories",
         done: github.workspaceCount > 0,
       },
-      { key: "sentry", title: "Sentry", done: sentry.status === "connected" },
+      {
+        key: "sentry_telemetry",
+        title: "Sentry telemetry",
+        done: sentry.telemetry.missing.length === 0,
+      },
+      {
+        key: "sentry",
+        title: "Sentry",
+        done: sentry.status === "connected",
+      },
       { key: "tools", title: "Team tools", done: toolsConnected },
     ],
   };
