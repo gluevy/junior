@@ -45,6 +45,7 @@ import {
 import { assertAdmin } from "../viewer";
 import { toolboxMcpOperations } from "./mcp-operations";
 import { toolboxSlackOperations } from "./slack-operations";
+import { toolboxVercelOperations } from "./vercel-operations";
 import {
   resolveToolboxOrigin,
   toolboxOverviewAfterWrite,
@@ -290,4 +291,5 @@ export const toolboxOperations: readonly SignedInOperation[] = [
   updateToolboxPluginEnvOperation,
   ...toolboxSlackOperations,
   ...toolboxMcpOperations,
+  ...toolboxVercelOperations,
 ];

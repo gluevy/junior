@@ -427,6 +427,14 @@ export type {
   VerifySlackResponse,
 } from "./schema/toolbox";
 export {
+  connectToolboxVercelBodySchema,
+  toolboxVercelStatusSchema,
+} from "./schema/toolbox-vercel";
+export type {
+  ConnectToolboxVercelBody,
+  ToolboxVercelStatus,
+} from "./schema/toolbox-vercel";
+export {
   disconnectServiceAccountResponseSchema,
   serviceAccountListSchema,
   serviceAccountParamsSchema,
