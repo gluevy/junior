@@ -163,6 +163,8 @@ export interface ToolboxOverview {
       missing: Array<"SENTRY_DSN" | "SENTRY_ORG_SLUG">;
       /** The project that the Toolbox found the DSN of. */
       project?: ToolboxSentryApp["telemetry"];
+      /** Picking a project sets the env on Vercel and redeploys. */
+      redeploys: boolean;
     };
   };
   plugins: ToolboxPluginOverview[];
@@ -389,9 +391,10 @@ async function buildSentry(
   origin: string,
   connections: readonly ToolboxMcpConnectionOverview[],
 ): Promise<ToolboxOverview["sentry"]> {
-  const [envVars, meta] = await Promise.all([
+  const [envVars, meta, vercel] = await Promise.all([
     getEnvVarStatuses(app, SENTRY_ENV_VARS),
     readToolboxSentryApp(app),
+    readToolboxVercelStatus(app),
   ]);
   // Sentry MCP OAuth or an org read token gives the agent Sentry. Webhooks
   // and user OAuth are extra.
@@ -408,7 +411,7 @@ async function buildSentry(
     envVars,
     guide: buildSentrySetupGuide(origin, meta?.orgSlug),
     mcpOAuth,
-    telemetry: buildSentryTelemetry(meta),
+    telemetry: buildSentryTelemetry(meta, vercel.connected),
   };
 }
 
@@ -416,6 +419,7 @@ async function buildSentry(
 // read token is the plugin step's, so it is not listed here.
 function buildSentryTelemetry(
   meta: ToolboxSentryApp | undefined,
+  redeploys: boolean,
 ): ToolboxOverview["sentry"]["telemetry"] {
   const telemetry = sentryTelemetry();
   const missing = "missing" in telemetry ? telemetry.missing : [];
@@ -425,6 +429,7 @@ function buildSentryTelemetry(
         name !== "SENTRY_READ_TOKEN",
     ),
     project: meta?.telemetry,
+    redeploys,
   };
 }
 

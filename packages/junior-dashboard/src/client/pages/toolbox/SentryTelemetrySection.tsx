@@ -33,7 +33,7 @@ type SentryStatus = ToolboxOverview["sentry"];
  * start, so only the deployment env can set it. The Toolbox finds the DSN.
  */
 export function SentryTelemetrySection(props: { sentry: SentryStatus }) {
-  const { missing, project } = props.sentry.telemetry;
+  const { missing, project, redeploys } = props.sentry.telemetry;
   const done = missing.length === 0;
   const canFind = props.sentry.envVars.some(
     (env) => env.name === "SENTRY_READ_TOKEN" && env.configured,
@@ -72,24 +72,31 @@ export function SentryTelemetrySection(props: { sentry: SentryStatus }) {
           {project && missing.includes("SENTRY_ORG_SLUG") ? (
             <CopyRow label="SENTRY_ORG_SLUG" value={project.orgSlug} />
           ) : null}
-          <p className="m-0 text-sm text-dashboard-text">
-            Set{" "}
-            {missing.map((name, index) => (
-              <span key={name}>
-                {index > 0 ? " and " : null}
-                <code className="font-mono text-xs">{name}</code>
-              </span>
-            ))}{" "}
-            in your host&apos;s env, then redeploy.
-          </p>
+          {redeploys && project ? (
+            <p className="m-0 text-sm text-dashboard-text">
+              Set on Vercel. It works once the redeploy finishes.
+            </p>
+          ) : redeploys ? null : (
+            <p className="m-0 text-sm text-dashboard-text">
+              Set{" "}
+              {missing.map((name, index) => (
+                <span key={name}>
+                  {index > 0 ? " and " : null}
+                  <code className="font-mono text-xs">{name}</code>
+                </span>
+              ))}{" "}
+              in your host&apos;s env, then redeploy.
+            </p>
+          )}
           {canFind ? (
             <SentryProjectPicker
               current={project?.projectSlug}
               orgSlug={props.sentry.orgSlug}
+              redeploys={redeploys}
             />
           ) : (
             <p className="m-0 text-xs text-dashboard-text-muted">
-              Save a Sentry read token below to find the DSN here.
+              Save a Sentry read token above to find the DSN here.
             </p>
           )}
         </div>
@@ -98,7 +105,11 @@ export function SentryTelemetrySection(props: { sentry: SentryStatus }) {
   );
 }
 
-function SentryProjectPicker(props: { current?: string; orgSlug?: string }) {
+function SentryProjectPicker(props: {
+  current?: string;
+  orgSlug?: string;
+  redeploys: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState(props.current ?? "");
   const projects = useSentryTelemetryProjects(open);
@@ -153,7 +164,11 @@ function SentryProjectPicker(props: { current?: string; orgSlug?: string }) {
               </NativeSelect>
             </Field>
             <Button disabled={connect.isPending || !selected} type="submit">
-              {connect.isPending ? "Reading…" : "Get DSN"}
+              {connect.isPending
+                ? "Reading…"
+                : props.redeploys
+                  ? "Set and redeploy"
+                  : "Get DSN"}
             </Button>
           </form>
         ) : null}

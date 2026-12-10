@@ -12,6 +12,11 @@ import {
   ToolboxSetupError,
   withToolboxWrite,
 } from "./store";
+import {
+  readToolboxVercelStatus,
+  redeployVercelProduction,
+  setVercelProjectEnv,
+} from "./vercel-project";
 
 type ToolboxApp = Pick<AppContext, "config" | "state" | "toolbox">;
 
@@ -64,7 +69,8 @@ export async function listSentryTelemetryProjects(app: ToolboxApp): Promise<{
 
 /**
  * Read the public DSN of one project's first active client key, and save it
- * with the project as the Toolbox telemetry project.
+ * with the project as the Toolbox telemetry project. With Vercel access, also
+ * set it on the Vercel project and redeploy, which finishes the step.
  */
 export async function connectSentryTelemetryProject(
   app: ToolboxApp,
@@ -93,6 +99,14 @@ export async function connectSentryTelemetryProject(
       connectedBy: current?.connectedBy ?? input.connectedBy,
     });
   });
+  // The server reads these at start, so only a redeploy gives them to it.
+  if ((await readToolboxVercelStatus(app)).connected) {
+    await setVercelProjectEnv(app, {
+      SENTRY_DSN: dsn,
+      SENTRY_ORG_SLUG: orgSlug,
+    });
+    await redeployVercelProduction(app);
+  }
 }
 
 /**

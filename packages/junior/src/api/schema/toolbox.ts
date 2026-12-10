@@ -199,6 +199,8 @@ export const toolboxOverviewSchema = z
               })
               .strict()
               .optional(),
+            /** Picking a project sets the env on Vercel and redeploys. */
+            redeploys: z.boolean(),
           })
           .strict(),
       })

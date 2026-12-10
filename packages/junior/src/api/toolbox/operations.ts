@@ -243,7 +243,7 @@ export const listToolboxSentryProjectsOperation = defineOperation({
 export const connectToolboxSentryTelemetryOperation = defineOperation({
   name: "connectToolboxSentryTelemetry",
   description:
-    "Read the public DSN of a Sentry project with the read token and save it as this deployment's telemetry project.",
+    "Read the public DSN of a Sentry project with the read token and save it as this deployment's telemetry project. With Vercel access, also set SENTRY_DSN and SENTRY_ORG_SLUG on the Vercel project and redeploy.",
   input: connectSentryTelemetryBodySchema,
   output: toolboxOverviewSchema,
   annotations: writeAnnotations,
