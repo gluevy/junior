@@ -20,7 +20,7 @@ A Workspace setup script installs what the repositories need after checkout: lan
 
 - Amazon Linux 2023, x86_64. Use `sudo dnf install -y`. There is no `apt-get`.
 - Node 24 is the default. Docker and passwordless `sudo` work.
-- Agent commands run in non-login shells, so `/etc/profile.d` changes do not apply. To put another runtime version first on PATH, link it into `/usr/local/bin`.
+- Agent commands run in non-login shells with `/vercel/runtimes/node24/bin` first on PATH, so `/etc/profile.d` changes and links in `/usr/local/bin` do not change the default `node`. When a repo needs another Node version, install it at a fixed path, such as `/opt/node22`, and name that path in the report so the agent prepends it to PATH.
 - Playwright: run `playwright install chromium` without `--with-deps`. `--with-deps` needs `apt-get` and fails.
 - Default size is 2 vCPUs and about 4 GB of memory. Parallel test runners and type-aware linters on a large repo can run out of memory. Ask for more vCPUs when the proof run shows it.
 
