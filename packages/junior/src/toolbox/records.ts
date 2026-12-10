@@ -42,6 +42,14 @@ export const toolboxSentryAppSchema = z.object({
   orgSlug: z.string().optional(),
   orgName: z.string().optional(),
   projectsCount: z.number().optional(),
+  /** The project that Junior's own telemetry goes to, and its DSN. */
+  telemetry: z
+    .object({
+      orgSlug: z.string().min(1),
+      projectSlug: z.string().min(1),
+      dsn: z.string().min(1),
+    })
+    .optional(),
   connectedAtMs: z.number(),
   connectedBy: z.string(),
 });

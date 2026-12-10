@@ -46,6 +46,7 @@ import {
 } from "./reporting";
 
 export { authenticatePersonalToken } from "./personal-tokens/store";
+export { readToolboxSentryDsn } from "./toolbox/sentry-telemetry-setup";
 export { isAllowedDomain, parseEmail } from "./chat/identities/trust";
 export {
   DEFAULT_USER_SETTINGS,

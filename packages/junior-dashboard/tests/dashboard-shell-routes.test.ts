@@ -1,6 +1,7 @@
 import type { AppContext } from "@/app/context";
 import { upsertIdentity } from "@/chat/identities/sql";
 import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
+import { saveToolboxSentryApp } from "@/toolbox/records";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDashboardApp } from "../src/app";
 import type { DashboardSession } from "../src/auth";
@@ -131,6 +132,35 @@ describe("dashboard shell routes", () => {
       config: await config.json(),
       me,
     });
+  });
+
+  it("gives the page the Toolbox DSN until the env sets one", async () => {
+    const app = dashboard(appContext, {
+      user: { email: "person@sentry.io", emailVerified: true },
+    });
+    const pageDsn = async () => {
+      const html = await (
+        await app.fetch(new Request("http://localhost/"))
+      ).text();
+      const match =
+        /window\.__JUNIOR_DASHBOARD_SENTRY__ = (.*);<\/script>/.exec(html);
+      return match ? (JSON.parse(match[1]!) as { dsn: string }).dsn : undefined;
+    };
+    expect(await pageDsn()).toBeUndefined();
+
+    await saveToolboxSentryApp(appContext, {
+      telemetry: {
+        orgSlug: "acme",
+        projectSlug: "junior",
+        dsn: "https://toolbox@o1.ingest.us.sentry.io/2",
+      },
+      connectedAtMs: 1,
+      connectedBy: "admin@sentry.io",
+    });
+    expect(await pageDsn()).toBe("https://toolbox@o1.ingest.us.sentry.io/2");
+
+    process.env["SENTRY_DSN"] = "https://env@o1.ingest.us.sentry.io/1";
+    expect(await pageDsn()).toBe("https://env@o1.ingest.us.sentry.io/1");
   });
 
   it("ends a Conversation page with the response of its first detail read", async () => {

@@ -186,6 +186,23 @@ export const toolboxOverviewSchema = z
             connectedBy: z.string().optional(),
           })
           .strict(),
+        telemetry: z
+          .object({
+            /** Deployment settings that Junior's own telemetry still needs. */
+            missing: z.array(z.enum(["SENTRY_DSN", "SENTRY_ORG_SLUG"])),
+            /** The project that the Toolbox found the public DSN of. */
+            project: z
+              .object({
+                orgSlug: z.string(),
+                projectSlug: z.string(),
+                dsn: z.string(),
+              })
+              .strict()
+              .optional(),
+            /** Picking a project sets the env on Vercel and redeploys. */
+            redeploys: z.boolean(),
+          })
+          .strict(),
       })
       .strict(),
     plugins: z.array(toolboxPluginSchema),
@@ -200,6 +217,7 @@ export const toolboxOverviewSchema = z
             "model",
             "github_app",
             "workspaces",
+            "sentry_telemetry",
             "sentry",
             "tools",
           ]),
@@ -319,6 +337,25 @@ export const configureSentryBodySchema = z
     webhookSecret: optionalSecret,
     clientId: optionalSecret,
     clientSecret: optionalSecret,
+    origin: z.string().max(2048).optional(),
+  })
+  .strict();
+
+export const sentryTelemetryProjectsResponseSchema = z
+  .object({
+    orgSlug: z.string(),
+    projects: z.array(
+      z.object({ slug: z.string(), name: z.string() }).strict(),
+    ),
+  })
+  .strict();
+
+export const connectSentryTelemetryBodySchema = z
+  .object({
+    projectSlug: z
+      .string()
+      .trim()
+      .regex(/^[a-z0-9][a-z0-9_-]{0,99}$/i),
     origin: z.string().max(2048).optional(),
   })
   .strict();

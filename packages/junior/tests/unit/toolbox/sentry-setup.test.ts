@@ -1,9 +1,15 @@
-// Sentry setup edge cases: a token without Project read, and an org change
-// without a new token.
+// Sentry setup edge cases: a token without Project read, an org change
+// without a new token, and the DSN of the telemetry project, which Vercel
+// access sets on the project.
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readToolboxSentryApp } from "@/toolbox/records";
 import { configureSentryIntegration } from "@/toolbox/sentry-setup";
+import {
+  connectSentryTelemetryProject,
+  listSentryTelemetryProjects,
+} from "@/toolbox/sentry-telemetry-setup";
+import { connectToolboxVercel } from "@/toolbox/vercel-project";
 import { useAppContext } from "../../fixtures/app-context";
 import {
   restoreEnvAfterEach,
@@ -90,5 +96,127 @@ describe("configureSentryIntegration", () => {
     expect(saved?.orgSlug).toBe("other");
     expect(saved?.orgName).toBeUndefined();
     expect(saved?.projectsCount).toBeUndefined();
+  });
+});
+
+describe("connectSentryTelemetryProject", () => {
+  const DSN = "https://public@o1.ingest.us.sentry.io/42";
+
+  it("asks for a read token before it calls Sentry", async () => {
+    const app = testApp();
+    await expect(listSentryTelemetryProjects(app)).rejects.toThrow(
+      "Save a Sentry read token first.",
+    );
+  });
+
+  it("saves the public DSN of the first active key and keeps it", async () => {
+    const app = testApp();
+    sentryOrgs(() => HttpResponse.json([{ slug: "web", name: "Web" }]));
+    mswServer.use(
+      http.get("https://sentry.io/api/0/projects/acme/web/keys/", () =>
+        HttpResponse.json([
+          { isActive: false, dsn: { public: "https://old@x/1" } },
+          { isActive: true, dsn: { public: DSN } },
+        ]),
+      ),
+    );
+    await configureSentryIntegration(app, {
+      readToken: "good-token",
+      connectedBy: ADMIN,
+    });
+    expect(await listSentryTelemetryProjects(app)).toEqual({
+      orgSlug: "acme",
+      projects: [{ slug: "web", name: "Web" }],
+    });
+
+    await connectSentryTelemetryProject(app, {
+      projectSlug: "web",
+      connectedBy: ADMIN,
+    });
+    const telemetry = { orgSlug: "acme", projectSlug: "web", dsn: DSN };
+    expect((await readToolboxSentryApp(app))?.telemetry).toEqual(telemetry);
+
+    // Saving other Sentry credentials keeps the telemetry project.
+    await configureSentryIntegration(app, {
+      webhookSecret: "hook",
+      connectedBy: ADMIN,
+    });
+    expect((await readToolboxSentryApp(app))?.telemetry).toEqual(telemetry);
+  });
+
+  it("sets the DSN and org slug on Vercel and redeploys with Vercel access", async () => {
+    const app = testApp();
+    const vercel = "https://api.vercel.com";
+    const encode = (value: Record<string, unknown>) =>
+      Buffer.from(JSON.stringify(value)).toString("base64url");
+    vi.stubEnv(
+      "VERCEL_OIDC_TOKEN",
+      `${encode({ alg: "RS256" })}.${encode({
+        project_id: "prj_1",
+        owner_id: "team_1",
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      })}.sig`,
+    );
+    const envWrites: unknown[] = [];
+    const redeploys: unknown[] = [];
+    sentryOrgs(() => HttpResponse.json([{ slug: "web", name: "Web" }]));
+    mswServer.use(
+      http.get("https://sentry.io/api/0/projects/acme/web/keys/", () =>
+        HttpResponse.json([{ isActive: true, dsn: { public: DSN } }]),
+      ),
+      http.get(`${vercel}/v9/projects/:id`, ({ params }) =>
+        HttpResponse.json({ id: params["id"], name: "acme-junior" }),
+      ),
+      http.post(`${vercel}/v10/projects/prj_1/env`, async ({ request }) => {
+        envWrites.push(await request.json());
+        return HttpResponse.json({ created: [], failed: [] });
+      }),
+      http.get(`${vercel}/v6/deployments`, () =>
+        HttpResponse.json({ deployments: [{ uid: "dpl_live" }] }),
+      ),
+      http.post(`${vercel}/v13/deployments`, async ({ request }) => {
+        redeploys.push(await request.json());
+        return HttpResponse.json({ id: "dpl_new", url: "acme.vercel.app" });
+      }),
+    );
+    await configureSentryIntegration(app, {
+      readToken: "good-token",
+      connectedBy: ADMIN,
+    });
+    await connectToolboxVercel(app, { token: "vercel", connectedBy: ADMIN });
+
+    await connectSentryTelemetryProject(app, {
+      projectSlug: "web",
+      connectedBy: ADMIN,
+    });
+    expect(envWrites).toEqual([
+      [
+        expect.objectContaining({ key: "SENTRY_DSN", value: DSN }),
+        expect.objectContaining({ key: "SENTRY_ORG_SLUG", value: "acme" }),
+      ],
+    ]);
+    expect(redeploys).toEqual([
+      expect.objectContaining({ deploymentId: "dpl_live" }),
+    ]);
+  });
+
+  it("reports a project with no active key", async () => {
+    const app = testApp();
+    sentryOrgs(() => HttpResponse.json([{ slug: "web", name: "Web" }]));
+    mswServer.use(
+      http.get("https://sentry.io/api/0/projects/acme/web/keys/", () =>
+        HttpResponse.json([]),
+      ),
+    );
+    await configureSentryIntegration(app, {
+      readToken: "good-token",
+      connectedBy: ADMIN,
+    });
+    await expect(
+      connectSentryTelemetryProject(app, {
+        projectSlug: "web",
+        connectedBy: ADMIN,
+      }),
+    ).rejects.toThrow('"web" has no active client key');
   });
 });

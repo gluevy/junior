@@ -91,7 +91,8 @@ export function buildSentrySetupGuide(
   };
 }
 
-async function sentryGet<T>(
+/** Read one Sentry API path with `token`, as a Toolbox setup step. */
+export async function sentryGet<T>(
   path: string,
   token: string,
   schema: z.ZodType<T>,
@@ -205,6 +206,7 @@ export async function configureSentryIntegration(
           }
         : { orgSlug: typedOrg, orgName: undefined, projectsCount: undefined };
     await putToolboxSentryApp(app, {
+      ...current,
       ...next,
       connectedAtMs: Date.now(),
       connectedBy: input.connectedBy,

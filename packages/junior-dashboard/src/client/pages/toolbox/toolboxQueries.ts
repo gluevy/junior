@@ -5,6 +5,7 @@ import {
   disconnectToolboxProviderResponseSchema,
   githubInstallLinkResponseSchema,
   githubInstallationRepositoriesResponseSchema,
+  sentryTelemetryProjectsResponseSchema,
   startGitHubManifestResponseSchema,
   startToolboxMcpOAuthResponseSchema,
   toolboxOverviewSchema,
@@ -28,6 +29,11 @@ import { workspacesQueryKey } from "../system/workspaceQueries";
 const PATH = "/api/toolbox";
 const overviewQueryKey = ["dashboard", "toolbox", "overview"] as const;
 const repositoriesQueryKey = ["dashboard", "toolbox", "repositories"] as const;
+const sentryProjectsQueryKey = [
+  "dashboard",
+  "toolbox",
+  "sentry-projects",
+] as const;
 
 /**
  * The dashboard origin, so the server can build callback URLs for a local or
@@ -192,6 +198,39 @@ export function useConfigureSentry() {
         origin: dashboardOrigin(),
       }),
     onSuccess: overview.set,
+  });
+}
+
+/** List the projects in the connected Sentry org. */
+export function useSentryTelemetryProjects(enabled: boolean) {
+  return useQuery({
+    enabled,
+    queryKey: sentryProjectsQueryKey,
+    queryFn: ({ signal }) =>
+      fetchDashboardJson(
+        sentryTelemetryProjectsResponseSchema,
+        `${PATH}/sentry/projects`,
+        signal,
+      ),
+    retry: false,
+  });
+}
+
+/** Find and save the DSN of the project for Junior's own telemetry. */
+export function useConnectSentryTelemetry() {
+  const overview = useOverviewUpdate();
+  return useMutation({
+    mutationFn: (projectSlug: string) =>
+      put(toolboxOverviewSchema, `${PATH}/sentry/telemetry`, {
+        projectSlug,
+        origin: dashboardOrigin(),
+      }),
+    onSuccess: (next) => {
+      overview.set(next);
+      // The page gets its browser DSN when it loads. A reload turns on
+      // feedback and browser traces with the DSN just found.
+      if (!window.__JUNIOR_DASHBOARD_SENTRY__) window.location.reload();
+    },
   });
 }
 

@@ -5,6 +5,7 @@
 import type { AppContext } from "@/app/context-types";
 import { getMcpServiceAccountCredentials } from "@/chat/mcp/service-account";
 import { resolveGatewayCredential } from "@/chat/pi/gateway-auth";
+import { sentryTelemetry } from "@/chat/sentry-telemetry";
 import {
   readModelSubscriptionPolicy,
   type ModelSubscriptionPolicy,
@@ -36,6 +37,7 @@ import {
   readToolboxSentryApp,
   type ToolboxGitHubApp,
   type ToolboxMcpConnection,
+  type ToolboxSentryApp,
 } from "./records";
 import {
   getEnvVarStatuses,
@@ -78,6 +80,7 @@ export interface ToolboxOnboardingStep {
     | "model"
     | "github_app"
     | "workspaces"
+    | "sentry_telemetry"
     | "sentry"
     | "tools";
   title: string;
@@ -154,6 +157,14 @@ export interface ToolboxOverview {
       connectionId?: string;
       connectedAtMs?: number;
       connectedBy?: string;
+    };
+    telemetry: {
+      /** Deployment settings that Junior's own Sentry telemetry still needs. */
+      missing: Array<"SENTRY_DSN" | "SENTRY_ORG_SLUG">;
+      /** The project that the Toolbox found the DSN of. */
+      project?: ToolboxSentryApp["telemetry"];
+      /** Picking a project sets the env on Vercel and redeploys. */
+      redeploys: boolean;
     };
   };
   plugins: ToolboxPluginOverview[];
@@ -380,9 +391,10 @@ async function buildSentry(
   origin: string,
   connections: readonly ToolboxMcpConnectionOverview[],
 ): Promise<ToolboxOverview["sentry"]> {
-  const [envVars, meta] = await Promise.all([
+  const [envVars, meta, vercel] = await Promise.all([
     getEnvVarStatuses(app, SENTRY_ENV_VARS),
     readToolboxSentryApp(app),
+    readToolboxVercelStatus(app),
   ]);
   // Sentry MCP OAuth or an org read token gives the agent Sentry. Webhooks
   // and user OAuth are extra.
@@ -399,6 +411,25 @@ async function buildSentry(
     envVars,
     guide: buildSentrySetupGuide(origin, meta?.orgSlug),
     mcpOAuth,
+    telemetry: buildSentryTelemetry(meta, vercel.connected),
+  };
+}
+
+// Feedback, browser traces, and Sentry links need the DSN and org slug. The
+// read token is the plugin step's, so it is not listed here.
+function buildSentryTelemetry(
+  meta: ToolboxSentryApp | undefined,
+  redeploys: boolean,
+): ToolboxOverview["sentry"]["telemetry"] {
+  const telemetry = sentryTelemetry();
+  const missing = "missing" in telemetry ? telemetry.missing : [];
+  return {
+    missing: missing.filter(
+      (name): name is "SENTRY_DSN" | "SENTRY_ORG_SLUG" =>
+        name !== "SENTRY_READ_TOKEN",
+    ),
+    project: meta?.telemetry,
+    redeploys,
   };
 }
 
@@ -482,7 +513,16 @@ export async function buildToolboxOverview(
         title: "GitHub repositories",
         done: github.workspaceCount > 0,
       },
-      { key: "sentry", title: "Sentry", done: sentry.status === "connected" },
+      {
+        key: "sentry_telemetry",
+        title: "Sentry telemetry",
+        done: sentry.telemetry.missing.length === 0,
+      },
+      {
+        key: "sentry",
+        title: "Sentry",
+        done: sentry.status === "connected",
+      },
       { key: "tools", title: "Team tools", done: toolsConnected },
     ],
   };

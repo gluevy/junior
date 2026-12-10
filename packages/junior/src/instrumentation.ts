@@ -84,9 +84,12 @@ export interface BrowserSentryConfig {
 /**
  * Read the settings a served page needs to send browser spans to the same
  * project, continuing the trace of the request that rendered it.
+ * `toolboxDsn` applies only when the deployment env sets no `SENTRY_DSN`.
  */
-export function getBrowserSentryConfig(): BrowserSentryConfig | undefined {
-  const dsn = readSentryDsn(process.env);
+export function getBrowserSentryConfig(
+  toolboxDsn?: string,
+): BrowserSentryConfig | undefined {
+  const dsn = readSentryDsn(process.env) || toolboxDsn;
   if (!dsn) return undefined;
   const trace = Sentry.getTraceData();
   return {

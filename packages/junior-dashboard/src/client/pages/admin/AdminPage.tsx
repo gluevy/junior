@@ -15,6 +15,7 @@ import {
   SentryStatusChips,
   SentryToolboxSection,
 } from "../toolbox/SentryToolboxSection";
+import { SentryTelemetrySection } from "../toolbox/SentryTelemetrySection";
 import {
   SlackStatusChips,
   SlackToolboxSection,
@@ -136,6 +137,7 @@ export function AdminPage(props: { pages: PluginUserPageLink[] }) {
               sentryConnectionId={sentryConnectionId}
             />
             <SentryToolboxSection sentry={data.sentry} />
+            <SentryTelemetrySection sentry={data.sentry} />
           </>
         ))}
       </AdminSection>

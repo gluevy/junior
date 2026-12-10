@@ -384,6 +384,7 @@ export type {
 } from "./schema/model-subscriptions";
 export {
   configureSentryBodySchema,
+  connectSentryTelemetryBodySchema,
   createGitHubWorkspacesBodySchema,
   createGitHubWorkspacesResponseSchema,
   deleteToolboxMcpConnectionResponseSchema,
@@ -392,6 +393,7 @@ export {
   githubInstallationRepoSchema,
   githubInstallationRepositoriesResponseSchema,
   saveSlackBodySchema,
+  sentryTelemetryProjectsResponseSchema,
   startGitHubManifestBodySchema,
   startGitHubManifestResponseSchema,
   startSentryMcpOAuthBodySchema,
