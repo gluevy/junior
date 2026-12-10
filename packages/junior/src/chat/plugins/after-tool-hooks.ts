@@ -81,7 +81,13 @@ export function withToolResultNudges<
 async function activeWorkspace(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   sandbox: ToolHookSandbox,
 ): Promise<AfterToolExecuteHookContext["workspace"]> {
@@ -113,6 +119,7 @@ export async function runAfterToolExecuteHooks(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   args: {
     models: PluginModelIds;

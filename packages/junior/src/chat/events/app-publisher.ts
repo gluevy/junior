@@ -52,6 +52,7 @@ export function createEventAppPublisher(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   args: {
     conversationWork: () => {

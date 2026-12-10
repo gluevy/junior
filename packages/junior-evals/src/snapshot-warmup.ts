@@ -43,6 +43,7 @@ export async function warmSandboxSnapshot(
   // Only the catalog changes. The app plugins stay as they are.
   const context = createAppContext({
     config: evalContext.config,
+    defaultPluginsEnabled: true,
     paths: evalContext.paths,
     plugins: evalContext.plugins,
     pluginConfig: pluginCatalogConfigFromPluginSet(pluginSet),

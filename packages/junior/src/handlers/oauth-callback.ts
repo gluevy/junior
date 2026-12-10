@@ -229,6 +229,7 @@ export async function GET(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   request: Request,
   provider: string,

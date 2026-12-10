@@ -15,7 +15,13 @@ import type { Workspace } from "./types";
 function snapshotView(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   workspace: Workspace,
 ) {
@@ -36,7 +42,13 @@ function snapshotView(
 export async function baselineSnapshotReport(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
 ) {
   try {
@@ -78,7 +90,13 @@ export function workspaceReport(workspace: Workspace) {
 export function workspaceDetailReport(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   workspace: Workspace,
 ) {

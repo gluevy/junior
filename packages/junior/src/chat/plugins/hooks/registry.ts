@@ -8,6 +8,7 @@ import {
   coreRegistrations,
   isCoreRegistrationName,
 } from "@/chat/plugins/core-registrations";
+import { isPluginEnabled } from "@/toolbox/plugin-enablement";
 
 const PLUGIN_NAME_RE = /^[a-z][a-z0-9-]*$/;
 const PLUGIN_TASK_NAME_RE = /^[a-z][A-Za-z0-9]*$/;
@@ -87,9 +88,8 @@ export function unlistedGuardianTools(
   );
 }
 /**
- * Return app plugins, then core feature registrations. Feature hook sites
- * read this list. Provider hooks, such as credentials and routes, read only
- * app plugins.
+ * Return app plugins, then core feature registrations. Startup mounting,
+ * purge, and in-flight task deserialization read every installed plugin.
  */
 export function getRegistrations(
   app: Pick<
@@ -98,4 +98,29 @@ export function getRegistrations(
   >,
 ): PluginRegistration[] {
   return [...app.plugins, ...coreRegistrations(app)];
+}
+
+/**
+ * Return enabled app plugins, then core feature registrations. Turn, hook,
+ * tool, report, and user-facing runtime sites read this list.
+ */
+export function getEnabledRegistrations(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "toolbox"
+  >,
+): PluginRegistration[] {
+  return [
+    ...app.plugins.filter((plugin) =>
+      isPluginEnabled(app, plugin.manifest.name),
+    ),
+    ...coreRegistrations(app),
+  ];
 }

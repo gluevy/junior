@@ -119,7 +119,13 @@ export async function setCachedSnapshot(
 async function build(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   value: profile.Profile,
   runtime: string,
@@ -299,7 +305,13 @@ function getRebuildReason(params: {
 export async function resolve(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   params: {
     runtime: string;

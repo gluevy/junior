@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugins } from "@sentry/junior";
 import { findUserByEmail, setUserAdminFromSql } from "@/chat/plugins/viewer";
+import { setPluginEnabled } from "@/toolbox/plugin-enablement";
 import {
   createPersonalToken,
   listPersonalTokens,
@@ -109,6 +110,47 @@ describe("dashboard plugin routes", () => {
 
     const health = await app.fetch(new Request("http://localhost/health"));
     expect(health.status).toBe(200);
+  });
+
+  it("blocks plugin API routes while disabled and serves them once enabled", async () => {
+    const pluginApp = notesRoutes();
+    const { app, context } = await createTestApp({
+      build: await createTestBuild({ createDashboardApp }),
+      allowedDomains: ["sentry.io"],
+      dashboard: {
+        authRequired: false,
+      },
+      defaultPluginsEnabled: false,
+      plugins: defineJuniorPlugins([
+        defineJuniorPlugin({
+          manifest: {
+            name: "notes",
+            displayName: "Notes",
+            description: "Notes plugin",
+          },
+          hooks: {
+            apiRoutes() {
+              return pluginApp;
+            },
+          },
+        }),
+      ]),
+    });
+
+    const blocked = await app.fetch(
+      new Request("http://localhost/api/plugins/notes/memories"),
+    );
+    expect(blocked.status).toBe(404);
+
+    await setPluginEnabled(context, "notes", true);
+    const allowed = await app.fetch(
+      new Request("http://localhost/api/plugins/notes/memories"),
+    );
+    expect(allowed.status).toBe(200);
+    await expect(allowed.json()).resolves.toEqual({
+      path: "/memories",
+      ok: true,
+    });
   });
 
   it("protects plugin API route apps with dashboard auth", async () => {

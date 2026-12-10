@@ -9,6 +9,7 @@ import {
   GLOBAL_RUNTIME_DEPENDENCIES,
   GLOBAL_RUNTIME_POSTINSTALL,
 } from "@/chat/sandbox/runtime-dependencies";
+import { isPluginEnabled } from "@/toolbox/plugin-enablement";
 
 const VERSION = 1;
 
@@ -96,19 +97,26 @@ function workspaceRecipe(workspace: Workspace) {
 export function create(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   runtime: string,
   workspace?: Workspace,
 ): Profile | null {
+  const includePlugin = (name: string) => isPluginEnabled(app, name);
   const declared = {
     dependencies: mergeDependencies([
       ...GLOBAL_RUNTIME_DEPENDENCIES,
-      ...app.catalog.getRuntimeDependencies(),
+      ...app.catalog.getRuntimeDependencies(includePlugin),
     ]),
     postinstall: [
       ...GLOBAL_RUNTIME_POSTINSTALL,
-      ...app.catalog.getRuntimePostinstall(),
+      ...app.catalog.getRuntimePostinstall(includePlugin),
     ],
   };
   const { dependencies, postinstall } =
@@ -154,7 +162,13 @@ export function create(
 export function hash(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   runtime: string,
   workspace?: Workspace,

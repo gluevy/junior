@@ -39,7 +39,13 @@ export const deleteWorkspaceToolDefinition = zodToolDefinition({
 export function createDeleteWorkspaceTool(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
 ) {
   return zodTool({

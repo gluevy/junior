@@ -65,7 +65,7 @@ export async function canViewAutomationLink(
 
 /** Read the card of a linked Automation that the viewer may see. */
 export async function resolveAutomationLink(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "toolbox">,
   viewer: User,
   url: URL,
 ): Promise<ObjectAnnotation | undefined> {

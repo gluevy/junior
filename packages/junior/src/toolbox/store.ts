@@ -364,10 +364,10 @@ export async function hydrateToolboxPluginEnv(
   }
 }
 
-/** Make the next hydration reread the stored env, MCP, and Slack values. */
+/** Make the next hydration reread stored env, MCP, plugin, and Slack values. */
 export function invalidateToolboxHydration(app: ToolboxApp): void {
-  const { env, mcp, slack } = app.toolbox;
-  for (const current of [env, mcp]) {
+  const { env, mcp, plugins, slack } = app.toolbox;
+  for (const current of [env, mcp, plugins]) {
     if (!current) continue;
     current.checkedAtMs = 0;
     current.revision = null;

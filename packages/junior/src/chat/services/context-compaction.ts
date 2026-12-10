@@ -84,7 +84,14 @@ const RETAINED_USER_MESSAGE_TOKENS = 20_000;
 export interface ActiveContextCompactionArgs {
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "toolbox"
   >;
   /**
    * Messages that the caller adds after the replacement. They count toward

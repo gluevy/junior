@@ -10,6 +10,7 @@ import {
   createWorkspacesFromGitHubRepos,
   listGitHubInstallationRepositories,
 } from "@/toolbox/github-repos";
+import { setPluginEnabled } from "@/toolbox/plugin-enablement";
 import {
   deleteToolboxGitHubApp,
   deleteToolboxSentryApp,
@@ -46,6 +47,7 @@ import {
   startGitHubManifestResponseSchema,
   toolboxOverviewQuerySchema,
   toolboxOverviewSchema,
+  updatePluginEnabledBodySchema,
   updatePluginEnvBodySchema,
 } from "../schema/toolbox";
 import { assertAdmin } from "../viewer";
@@ -312,6 +314,13 @@ export const updateToolboxPluginEnvOperation = defineOperation({
     const callbackOrigin = resolveToolboxOrigin(app, origin);
     return await toolboxStep(async () => {
       await setPluginEnvOverrides(app, values, { allowedNames: declared });
+      // Saving at least one credential enables the plugin automatically.
+      const savedAny = Object.values(values).some(
+        (value) => value !== null && value.trim() !== "",
+      );
+      if (savedAny) {
+        await setPluginEnabled(app, plugin, true);
+      }
       logInfo("dashboard.toolbox.plugin_env_updated", {
         "app.plugin.name": plugin,
         "app.toolbox.env_count": Object.keys(values).length,
@@ -320,6 +329,32 @@ export const updateToolboxPluginEnvOperation = defineOperation({
     });
   },
   api: { method: "PUT", path: "/api/toolbox/plugins/:plugin/env" },
+});
+
+/** Enable or disable one installed plugin for agent turns and runtime hooks. */
+export const setToolboxPluginEnabledOperation = defineOperation({
+  name: "setToolboxPluginEnabled",
+  description:
+    "Enable or disable an installed plugin for this deployment. Saved credentials stay when a plugin is disabled.",
+  input: updatePluginEnabledBodySchema,
+  output: toolboxOverviewSchema,
+  annotations: writeAnnotations,
+  run: async (viewer, { plugin, enabled, origin }, { app }) => {
+    assertAdmin(viewer);
+    if (!app.catalog.getDefinition(plugin)) {
+      throwApiError(404, "Plugin not found.");
+    }
+    const callbackOrigin = resolveToolboxOrigin(app, origin);
+    return await toolboxStep(async () => {
+      await setPluginEnabled(app, plugin, enabled);
+      logInfo("dashboard.toolbox.plugin_enabled_updated", {
+        "app.plugin.name": plugin,
+        "app.toolbox.plugin_enabled": enabled,
+      });
+      return await toolboxOverviewAfterWrite(app, callbackOrigin);
+    });
+  },
+  api: { method: "PUT", path: "/api/toolbox/plugins/:plugin/enabled" },
 });
 
 /** Every Admin operation of the Toolbox. */
@@ -335,6 +370,7 @@ export const toolboxOperations: readonly SignedInOperation[] = [
   connectToolboxSentryTelemetryOperation,
   disconnectToolboxSentryOperation,
   updateToolboxPluginEnvOperation,
+  setToolboxPluginEnabledOperation,
   ...toolboxSlackOperations,
   ...toolboxMcpOperations,
   ...toolboxVercelOperations,

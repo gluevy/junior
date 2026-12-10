@@ -4,6 +4,7 @@ import {
   getMcpOAuthClientMetadataPath,
 } from "@/chat/mcp/oauth";
 import { createClientMetadata } from "@/chat/mcp/oauth-provider";
+import { isPluginEnabled } from "@/toolbox/plugin-enablement";
 
 /**
  * Serve the Client ID Metadata Document of Junior's OAuth client for one
@@ -11,11 +12,15 @@ import { createClientMetadata } from "@/chat/mcp/oauth-provider";
  * it to learn the client's name and callback.
  */
 export function GET(
-  app: Pick<AppContext, "catalog" | "config">,
+  app: Pick<AppContext, "catalog" | "config" | "toolbox">,
   provider: string,
 ): Response {
   const baseUrl = app.config.deployment.baseUrl;
-  if (!baseUrl || !app.catalog.getDefinition(provider)?.manifest.mcp) {
+  if (
+    !baseUrl ||
+    !isPluginEnabled(app, provider) ||
+    !app.catalog.getDefinition(provider)?.manifest.mcp
+  ) {
     return new Response("Not Found", { status: 404 });
   }
   return Response.json(

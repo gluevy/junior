@@ -14,25 +14,31 @@ import {
   toolboxInsetClass,
   toolboxRowClass,
 } from "./toolboxParts";
-import { toolboxErrorMessage, useUpdatePluginEnv } from "./toolboxQueries";
+import {
+  toolboxErrorMessage,
+  useSetPluginEnabled,
+  useUpdatePluginEnv,
+} from "./toolboxQueries";
 
 // PEM keys and certificates span lines, which a password input would drop.
 const MULTILINE_ENV = /_PRIVATE_KEY$|_PEM$|_CERT$/;
 
 const STATUS_CHIP = {
+  disabled: { label: "Disabled", tone: "neutral" },
+  enabled: { label: "Enabled", tone: "success" },
   connected: { label: "Connected", tone: "success" },
-  ready: { label: "Ready", tone: "success" },
   partial: { label: "Partly set up", tone: "warning" },
-  needs_setup: { label: "Needs setup", tone: "neutral" },
+  needs_setup: { label: "Needs setup", tone: "warning" },
 } as const;
 
-/** List installed plugins and let an admin set the env vars each declares. */
+/** List installed plugins so an admin can toggle or configure each. */
 export function PluginsToolboxSection(props: { plugins: ToolboxPlugin[] }) {
   return (
     <Card padding="md">
-      <h3 className={toolboxHeadingClass}>Credentials</h3>
+      <h3 className={toolboxHeadingClass}>Installed plugins</h3>
       <p className="mt-1 mb-4 text-sm text-dashboard-text-muted">
-        A value set here overrides the deployment env. Clear it to fall back.
+        Enable the plugins your team uses. Saved env vars stay when a plugin is
+        disabled; clear a value to fall back to the deployment env.
       </p>
       {props.plugins.length === 0 ? (
         <p className="m-0 text-sm text-dashboard-text-muted">
@@ -52,7 +58,14 @@ export function PluginsToolboxSection(props: { plugins: ToolboxPlugin[] }) {
 function PluginRow(props: { plugin: ToolboxPlugin }) {
   const { plugin } = props;
   const [open, setOpen] = useState(false);
+  const toggle = useSetPluginEnabled();
   const chip = STATUS_CHIP[plugin.status];
+  const requiredSet = new Set(plugin.requiredEnvVars);
+  const missingRequired = plugin.envVars.some(
+    (env) => requiredSet.has(env.name) && !env.configured,
+  );
+  // Enabling an unconfigured env-var plugin opens its form; Save enables it.
+  const enableOpensForm = !plugin.enabled && missingRequired;
   return (
     <div className={toolboxRowClass}>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -76,16 +89,50 @@ function PluginRow(props: { plugin: ToolboxPlugin }) {
             </p>
           ) : null}
         </div>
-        {plugin.envVars.length > 0 ? (
-          <Button
-            aria-expanded={open}
-            onClick={() => setOpen(!open)}
-            variant="outline"
-          >
-            {open ? "Close" : "Configure"}
-          </Button>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {enableOpensForm ? (
+            <Button
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+              variant="outline"
+            >
+              {open ? "Close" : "Enable"}
+            </Button>
+          ) : (
+            <>
+              <Button
+                disabled={toggle.isPending}
+                onClick={() =>
+                  toggle.mutate({
+                    plugin: plugin.name,
+                    enabled: !plugin.enabled,
+                  })
+                }
+                variant="outline"
+              >
+                {plugin.enabled ? "Disable" : "Enable"}
+              </Button>
+              {plugin.envVars.length > 0 ? (
+                <Button
+                  aria-expanded={open}
+                  onClick={() => setOpen(!open)}
+                  variant="outline"
+                >
+                  {open ? "Close" : "Configure"}
+                </Button>
+              ) : null}
+            </>
+          )}
+        </div>
       </div>
+      {toggle.isError ? (
+        <InlineError className="mt-2">
+          {toolboxErrorMessage(
+            toggle.error,
+            `Could not ${plugin.enabled ? "disable" : "enable"} ${plugin.displayName}.`,
+          )}
+        </InlineError>
+      ) : null}
       {open ? (
         <PluginEnvEditor onDone={() => setOpen(false)} plugin={plugin} />
       ) : null}
@@ -97,6 +144,7 @@ function PluginEnvEditor(props: { onDone(): void; plugin: ToolboxPlugin }) {
   const { plugin } = props;
   const [values, setValues] = useState<Record<string, string>>({});
   const update = useUpdatePluginEnv();
+  const requiredSet = new Set(plugin.requiredEnvVars);
   const typed = Object.fromEntries(
     Object.entries(values).filter(([, value]) => value.trim()),
   );
@@ -107,14 +155,21 @@ function PluginEnvEditor(props: { onDone(): void; plugin: ToolboxPlugin }) {
       onSubmit={(event) => {
         event.preventDefault();
         if (Object.keys(typed).length === 0) return;
+        const wasDisabled = !plugin.enabled;
         update.mutate(
           { plugin: plugin.name, values: typed },
-          { onSuccess: () => setValues({}) },
+          {
+            onSuccess: () => {
+              setValues({});
+              if (wasDisabled) props.onDone();
+            },
+          },
         );
       }}
     >
       {plugin.envVars.map((envVar) => {
         const id = `toolbox-env-${plugin.name}-${envVar.name}`;
+        const optional = !requiredSet.has(envVar.name);
         return (
           <div className="grid gap-1.5" key={envVar.name}>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -123,6 +178,11 @@ function PluginEnvEditor(props: { onDone(): void; plugin: ToolboxPlugin }) {
                 htmlFor={id}
               >
                 {envVar.name}
+                {optional ? (
+                  <span className="ml-1.5 font-sans text-dashboard-text-muted">
+                    (optional)
+                  </span>
+                ) : null}
               </label>
               <SourceChip source={envVar.source} />
             </div>
@@ -165,7 +225,7 @@ function PluginEnvEditor(props: { onDone(): void; plugin: ToolboxPlugin }) {
           disabled={update.isPending || Object.keys(typed).length === 0}
           type="submit"
         >
-          Save
+          {plugin.enabled ? "Save" : "Save and enable"}
         </Button>
         <Button onClick={props.onDone} type="button" variant="ghost">
           Cancel

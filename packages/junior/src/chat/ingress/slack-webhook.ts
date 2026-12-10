@@ -159,7 +159,15 @@ function shouldIgnoreMessage(message: Message): boolean {
 async function bindSlackAuthorIdentity(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "toolbox"
   >,
   message: Message,
   installation: SlackInstallationContext,
@@ -194,17 +202,18 @@ async function routeParsedMessage(
     | "catalog"
     | "config"
     | "conversationTitles"
+    | "gatewayProviderCopies"
     | "paths"
     | "plugins"
     | "queue"
     | "skillDiscovery"
-    | "slackBotTeamIds"
     | "slackAdapter"
+    | "slackBotTeamIds"
     | "slackUsers"
     | "sql"
     | "state"
     | "stores"
-    | "gatewayProviderCopies"
+    | "toolbox"
   >,
   args: {
     adapter: SlackAdapter;

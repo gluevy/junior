@@ -548,6 +548,7 @@ export async function readConversationFeedFromSql(
     | "slackUsers"
     | "sql"
     | "state"
+    | "toolbox"
   >,
   options: {
     actorEmail?: string;
@@ -953,6 +954,7 @@ export async function readConversationFeed(
     | "slackUsers"
     | "sql"
     | "state"
+    | "toolbox"
   >,
   options: {
     actorEmail?: string;

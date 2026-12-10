@@ -28,6 +28,7 @@ export function injectVirtualSystemPrompts(
     return [
       `export const systemPrompts = ${JSON.stringify(built.systemPrompts)};`,
       `export const personality = ${JSON.stringify(built.personality)};`,
+      `export const pluginContributions = ${JSON.stringify(built.pluginContributions)};`,
     ].join("\n");
   };
 }

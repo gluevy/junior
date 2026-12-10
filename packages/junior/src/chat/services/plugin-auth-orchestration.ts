@@ -181,7 +181,10 @@ export function privateLinkFailedMessage(providerLabel: string): string {
  * Start plugin OAuth from a sandbox egress auth signal and park the run.
  */
 export function createPluginAuthOrchestration(
-  app: Pick<AppContext, "catalog" | "config" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "sql" | "state" | "stores" | "toolbox"
+  >,
   input: PluginAuthOrchestrationInput,
 ): PluginAuthOrchestration {
   let pendingPause: PluginAuthorizationPauseError | undefined;

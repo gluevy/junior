@@ -26,7 +26,7 @@ import { editEventAutomation } from "@/automations/events/edit";
 import { requireEventAutomationTrigger } from "@/automations/events/tool-support";
 import { slackChannelMessageTrigger } from "@/chat/slack/channel-message-events";
 import type { EventAutomation } from "@/automations/events/types";
-import { buildEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEnabledEventCatalog } from "@/chat/events/runtime-catalog";
 import {
   deleteScheduledAutomation,
   saveScheduledAutomation,
@@ -150,6 +150,7 @@ export async function createViewerAutomation(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   user: User,
   input: AutomationCreate,
@@ -182,7 +183,7 @@ export async function createViewerAutomation(
         : {
             type: "event",
             trigger: requireEventAutomationTrigger(
-              buildEventCatalog(app),
+              buildEnabledEventCatalog(app),
               slackChannelMessageTrigger(input.trigger!, destination.channelId),
               // API requests send filters as their plugin declares them.
               { inputKeys: false },
@@ -215,7 +216,13 @@ export async function readViewerAutomationEdit(
 export async function updateViewerAutomation(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "paths" | "plugins" | "skillDiscovery" | "sql"
+    | "catalog"
+    | "config"
+    | "paths"
+    | "plugins"
+    | "skillDiscovery"
+    | "sql"
+    | "toolbox"
   >,
   user: User,
   id: string,
@@ -239,7 +246,13 @@ export async function updateViewerAutomation(
 async function saveViewerEdit(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "paths" | "plugins" | "skillDiscovery" | "sql"
+    | "catalog"
+    | "config"
+    | "paths"
+    | "plugins"
+    | "skillDiscovery"
+    | "sql"
+    | "toolbox"
   >,
   user: Viewer,
   current: TaskCandidate,
@@ -271,7 +284,7 @@ async function saveViewerEdit(
       current.task,
       input,
       isCreator,
-      buildEventCatalog(app),
+      buildEnabledEventCatalog(app),
       // Dashboard edits send filters as their plugin declares them.
       { inputKeys: false },
     );
@@ -359,7 +372,13 @@ async function restorableOutcomes(
 export async function activateViewerAutomationVersion(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "paths" | "plugins" | "skillDiscovery" | "sql"
+    | "catalog"
+    | "config"
+    | "paths"
+    | "plugins"
+    | "skillDiscovery"
+    | "sql"
+    | "toolbox"
   >,
   user: Viewer,
   id: string,
@@ -421,7 +440,10 @@ export async function activateViewerAutomationVersion(
 
 /** Pause or resume future triggers from the dashboard. */
 export async function changeViewerAutomationLifecycle(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sql" | "state" | "toolbox"
+  >,
   user: User,
   id: string,
   input: { action: "pause" | "resume"; revision: string },
@@ -439,7 +461,10 @@ export async function changeViewerAutomationLifecycle(
  * non-creator cannot resume work that uses creator credentials.
  */
 export async function changeAutomationLifecycle(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sql" | "state" | "toolbox"
+  >,
   current: TaskCandidate,
   input: { action: "pause" | "resume"; revision: string },
 ): Promise<TaskCandidate> {
@@ -509,7 +534,7 @@ export async function changeAutomationLifecycle(
  * Event Automations run only when a matching event arrives.
  */
 export async function runAutomationNow(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "toolbox">,
   current: TaskCandidate,
 ): Promise<TaskCandidate> {
   if (current.kind !== "scheduled") {
@@ -540,7 +565,7 @@ export async function runAutomationNow(
 
 /** Queue one scheduled Automation that the viewer can manage to run now. */
 export async function runViewerAutomationNow(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "toolbox">,
   user: Viewer,
   id: string,
 ): Promise<AutomationEdit> {
@@ -556,7 +581,10 @@ export async function runViewerAutomationNow(
  * Pause. The person must be able to manage the Automation.
  */
 export async function takeViewerAutomationAlertStep(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sql" | "state" | "toolbox"
+  >,
   user: User,
   id: string,
   step: "pause" | "run",
@@ -574,7 +602,7 @@ export async function takeViewerAutomationAlertStep(
 
 /** Delete one Automation from the dashboard. */
 export async function deleteViewerTask(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "toolbox">,
   user: Viewer,
   id: string,
 ): Promise<void> {
@@ -594,7 +622,7 @@ export async function deleteViewerTask(
  * deleted.
  */
 async function deleteAutomation(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "toolbox">,
   current: TaskCandidate,
 ): Promise<TaskCandidate | undefined> {
   return await app.sql.db().transaction(async (tx) => {

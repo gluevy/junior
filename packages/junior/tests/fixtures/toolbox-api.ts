@@ -37,16 +37,52 @@ export const VERCEL_LIKE_PLUGIN: InlinePluginManifestDefinition = {
   },
 };
 
+/** A zero-env-var hosted MCP plugin, like Hex or Notion. */
+export const MCP_LIKE_PLUGIN: InlinePluginManifestDefinition = {
+  manifest: {
+    name: "mcp-like",
+    displayName: "MCP Like",
+    description: "Hosted MCP plugin with no host env vars.",
+    configKeys: [],
+    mcp: {
+      transport: "http",
+      url: "https://mcp.example.com/mcp",
+    },
+  },
+};
+
+/** Dedicated Toolbox plugin fixture for GitHub omission checks. */
+export const GITHUB_LIKE_PLUGIN: InlinePluginManifestDefinition = {
+  manifest: {
+    name: "github",
+    displayName: "GitHub",
+    description: "Dedicated GitHub plugin.",
+    configKeys: [],
+    envVars: {
+      GITHUB_APP_ID: {},
+      GITHUB_APP_PRIVATE_KEY: {},
+      GITHUB_INSTALLATION_ID: {},
+    },
+  },
+};
+
 /** The app context input of a Toolbox API test. */
 export function toolboxAppInput() {
   return {
+    defaultPluginsEnabled: false,
     env: {
       // Config requires a URL even when the test opens no database.
       DATABASE_URL:
         process.env["DATABASE_URL"] || "postgres://127.0.0.1:5432/junior",
     },
     options: { deployment: { configuredBaseUrl: TOOLBOX_ORIGIN } },
-    pluginConfig: { inlineManifests: [VERCEL_LIKE_PLUGIN] },
+    pluginConfig: {
+      inlineManifests: [
+        VERCEL_LIKE_PLUGIN,
+        MCP_LIKE_PLUGIN,
+        GITHUB_LIKE_PLUGIN,
+      ],
+    },
   };
 }
 

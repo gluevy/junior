@@ -20,6 +20,7 @@ import {
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import * as z from "zod";
 import { coreRegistrations } from "@/chat/plugins/core-registrations";
+import { isPluginEnabled } from "@/toolbox/plugin-enablement";
 import { invocationPluginContext, safeErrorMessage } from "./context";
 
 const PLUGIN_PROMPT_CONTEXT_MAX_BYTES = 8_000;
@@ -178,7 +179,14 @@ function missingContextNote(
 export async function getPluginUserPromptContributions(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "toolbox"
   >,
   args: {
     context: Pick<
@@ -203,7 +211,12 @@ export async function getPluginUserPromptContributions(
   let totalContextBytes = 0;
   // Core registrations go first, so app plugins cannot use up the shared
   // budget before them.
-  const registrations = [...coreRegistrations(app), ...app.plugins];
+  const registrations = [
+    ...coreRegistrations(app),
+    ...app.plugins.filter((plugin) =>
+      isPluginEnabled(app, plugin.manifest.name),
+    ),
+  ];
   const outcomes = await runPluginHooksAtOnce(registrations, (plugin) => {
     const hook = plugin.hooks?.userPrompt;
     return (

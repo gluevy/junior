@@ -275,6 +275,27 @@ export function useUpdatePluginEnv() {
   });
 }
 
+/** Enable or disable one installed plugin. */
+export function useSetPluginEnabled() {
+  const queryClient = useQueryClient();
+  const overview = useOverviewUpdate();
+  return useMutation({
+    mutationFn: (input: { plugin: string; enabled: boolean }) =>
+      put(
+        toolboxOverviewSchema,
+        `${PATH}/plugins/${encodeURIComponent(input.plugin)}/enabled`,
+        { ...input, origin: dashboardOrigin() },
+      ),
+    onSuccess: (data) => {
+      overview.set(data);
+      void queryClient.invalidateQueries({
+        exact: true,
+        queryKey: ["dashboard", "service-accounts"],
+      });
+    },
+  });
+}
+
 /** Save a Remote MCP server, new or existing. */
 export function useUpsertMcpConnection() {
   const overview = useOverviewUpdate();

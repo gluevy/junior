@@ -62,7 +62,13 @@ export function updateWorkspaceToolDefinition(
 export function createUpdateWorkspaceTool(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   providers: [string, ...string[]],
 ) {

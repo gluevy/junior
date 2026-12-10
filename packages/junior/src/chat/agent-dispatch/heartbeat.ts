@@ -7,7 +7,7 @@ import { syncAutomationAlerts } from "@/automations/alert-items";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
 import { runInboxSnoozeTimers } from "@/inbox/snoozes/triggers";
 import { runInboxItemPushTimers } from "@/chat/notifications/inbox-item-push";
-import { getRegistrations } from "@/chat/plugins/hooks/registry";
+import { getEnabledRegistrations } from "@/chat/plugins/hooks/registry";
 import {
   createPluginEventPublisher,
   type AppEventPublisher,
@@ -73,7 +73,7 @@ async function runPluginHeartbeats(args: {
 }): Promise<void> {
   let count = 0;
   /* oxlint-disable no-await-in-loop -- Plugin dispatches take the shared pending-append index lock, which does not wait. */
-  for (const plugin of getRegistrations(args.app)) {
+  for (const plugin of getEnabledRegistrations(args.app)) {
     const pluginName = plugin.manifest.name;
     if (count >= (args.limit ?? DEFAULT_PLUGIN_LIMIT)) {
       break;

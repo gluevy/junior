@@ -287,6 +287,7 @@ async function startIdlePeriod(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   state: ConnectedState,
   conversationId: string,
@@ -463,6 +464,7 @@ export async function recordModelCall(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   conversationId: string,
   turn: CacheWarmingTurn,
@@ -589,14 +591,16 @@ export interface CacheWarmingTurn {
 export async function runCacheWarmup(
   app: Pick<
     AppContext,
+    | "catalog"
     | "config"
+    | "gatewayProviderCopies"
     | "plugins"
     | "queue"
     | "slackUsers"
     | "sql"
     | "state"
     | "stores"
-    | "gatewayProviderCopies"
+    | "toolbox"
   >,
   message: CacheWarmupMessage,
 ): Promise<void> {

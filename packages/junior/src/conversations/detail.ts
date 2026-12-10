@@ -163,6 +163,7 @@ async function readConversationDetailFromSql(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   conversationId: string,
   options: {
@@ -431,6 +432,7 @@ export async function readConversationDetail(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   conversationId: string,
   options: {

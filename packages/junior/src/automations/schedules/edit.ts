@@ -14,7 +14,10 @@ import type { AppContext } from "@/app/context-types";
 
 /** Build an edit without restarting completed work or changing creator identity. */
 export async function editScheduledAutomation(
-  app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "paths" | "skillDiscovery" | "toolbox"
+  >,
   current: ScheduledAutomation,
   input: z.output<typeof scheduledAutomationEditSchema>,
   isCreator: boolean,

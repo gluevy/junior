@@ -51,7 +51,7 @@ import {
   type AuthorTrust,
 } from "@/chat/identities/trust";
 import { eventGuidance, type EventCatalog } from "@/chat/events/catalog";
-import { buildEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEnabledEventCatalog } from "@/chat/events/runtime-catalog";
 
 /** Bind provider delivery identity to one automation's durable dispatch. */
 function eventAutomationDispatchKey(
@@ -119,6 +119,7 @@ export async function ingestEventAutomations(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   input: unknown,
   options: {
@@ -130,7 +131,7 @@ export async function ingestEventAutomations(
   const event = eventSchema.parse(input);
   const db = app.sql.db();
   const nowMs = options.nowMs ?? Date.now();
-  const catalog = buildEventCatalog(app);
+  const catalog = buildEnabledEventCatalog(app);
   const [matches = []] = await findMatchingEventAutomations(
     db,
     [event],

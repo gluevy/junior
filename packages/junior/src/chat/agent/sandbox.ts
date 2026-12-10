@@ -174,6 +174,7 @@ export function createAgentSandbox(
     | "sandboxProvider"
     | "sql"
     | "state"
+    | "toolbox"
   >,
   options: AgentSandboxOptions,
 ): AgentSandbox {

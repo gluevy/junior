@@ -10,6 +10,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { logInfo, logWarn } from "@/chat/logging";
 import { pluginEnvValue } from "@/chat/plugins/plugin-env";
+import { isPluginEnabled } from "@/toolbox/plugin-enablement";
 import {
   getSlackClient,
   isDmChannel,
@@ -218,12 +219,18 @@ export async function deliverOAuthAuthorization(
 
 /** Initiate an OAuth authorization code flow for a provider and deliver the auth link to the user. */
 export async function startOAuthFlow(
-  app: Pick<AppContext, "catalog" | "config" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "state" | "toolbox">,
   provider: string,
   input: OAuthFlowInput,
 ): Promise<
   { ok: false; error: string } | { ok: true; delivery: PrivateDeliveryResult }
 > {
+  if (!isPluginEnabled(app, provider)) {
+    return {
+      ok: false,
+      error: `Provider "${provider}" is disabled`,
+    };
+  }
   const providerConfig = app.catalog.getOAuthConfig(provider);
   if (!providerConfig) {
     return {

@@ -26,6 +26,7 @@ export async function ingestChannelMessage(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   args: {
     author: SlackChannelMessageAuthor;

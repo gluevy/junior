@@ -59,6 +59,7 @@ export function createCacheWarmingRecorder(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   conversationId: string,
   turn: CacheWarmingTurn,

@@ -63,6 +63,7 @@ export async function startLocalOAuthCallbackServer(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
 ): Promise<LocalOAuthCallbackServer> {
   const botName = app.config.bot.name;

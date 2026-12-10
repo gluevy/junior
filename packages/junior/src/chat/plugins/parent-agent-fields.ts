@@ -3,7 +3,7 @@ import type {
   ParentAgentField,
   PluginRegistration,
 } from "@sentry/junior-plugin-api";
-import { getRegistrations } from "@/chat/plugins/hooks/registry";
+import { getEnabledRegistrations } from "@/chat/plugins/hooks/registry";
 import { basePluginContext } from "@/chat/plugins/hook-context";
 
 type RegisteredParentAgentField = {
@@ -18,11 +18,18 @@ type RegisteredParentAgentField = {
 export function parentAgentFields(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "toolbox"
   >,
 ): Map<string, RegisteredParentAgentField> {
   return new Map(
-    getRegistrations(app).flatMap((plugin) => {
+    getEnabledRegistrations(app).flatMap((plugin) => {
       const field = plugin.hooks?.parentAgentField?.();
       return field ? [[plugin.manifest.name, { field, plugin }] as const] : [];
     }),
@@ -36,7 +43,14 @@ export function parentAgentFields(
 export async function loadParentAgentFields(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "toolbox"
   >,
   args: {
     conversationId: string;

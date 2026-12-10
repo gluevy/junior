@@ -209,6 +209,7 @@ export async function loadPendingMessageCards(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   conversationId: string,
   beforeSeq?: number,

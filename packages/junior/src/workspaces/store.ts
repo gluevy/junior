@@ -42,7 +42,13 @@ function workspaceFromRows(
 async function workspaceWithSnapshot(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   db: JuniorDatabase,
   row: typeof juniorWorkspaces.$inferSelect,
@@ -106,7 +112,13 @@ function sameWorkspaceRepos(
 async function cleanupSnapshotBuilders(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   workspaceId: string,
   names: string[],
@@ -181,7 +193,13 @@ export async function listWorkspacesByRepository(
 export async function getWorkspaceByName(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   db: JuniorDatabase,
   name: string,
@@ -205,7 +223,13 @@ export async function getWorkspaceByName(
 export async function getWorkspace(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   db: JuniorDatabase,
   id: string,
@@ -229,7 +253,13 @@ export async function getWorkspace(
 export async function createWorkspace(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   input: {
     name: string;
@@ -276,7 +306,13 @@ export async function createWorkspace(
 export async function updateWorkspace(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   id: string,
   input: {
@@ -343,7 +379,13 @@ export async function updateWorkspace(
 export async function deleteWorkspace(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   id: string,
 ): Promise<boolean> {

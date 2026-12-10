@@ -11,13 +11,19 @@ import {
   type ModelSubscriptionPolicy,
 } from "@/chat/pi/subscription-policy";
 import { gatewayFallbackModelId } from "@/chat/pi/turn-model-routing";
-import type { PluginManifest } from "@/chat/plugins/types";
 import { mapBounded } from "@/fan-out";
 import { listWorkspaces } from "@/workspaces/store";
 import { readToolboxVercelStatus } from "./vercel-project";
 import { GITHUB_APP_ENV_VARS } from "./github-manifest";
+import { hydrateToolbox } from "./hydrate";
 import { SENTRY_MCP_PRESET_KEY } from "./mcp-oauth";
 import { isToolboxMcpProviderOf, toolboxMcpProviderName } from "./mcp-runtime";
+import {
+  isDedicatedToolboxPlugin,
+  isPluginEnabled,
+  pluginEnvVarNames,
+  requiredPluginEnvVarNames,
+} from "./plugin-enablement";
 import { TOOLBOX_PRESETS, type ToolboxPreset } from "./presets";
 import {
   buildSentrySetupGuide,
@@ -39,11 +45,9 @@ import {
   type ToolboxMcpConnection,
   type ToolboxSentryApp,
 } from "./records";
-import {
-  getEnvVarStatuses,
-  hydrateToolboxPluginEnv,
-  type EnvVarStatus,
-} from "./store";
+import { getEnvVarStatuses, type EnvVarStatus } from "./store";
+
+export { pluginEnvVarNames, requiredPluginEnvVarNames };
 
 type OverviewApp = Pick<
   AppContext,
@@ -51,22 +55,29 @@ type OverviewApp = Pick<
 >;
 type EnvSource = EnvVarStatus["source"];
 
-/** Plugin setup state: `ready` means it needs no env vars. */
+/**
+ * Plugin setup state: `disabled` when off, `enabled` when on with no required
+ * env vars.
+ */
 export type ToolboxPluginStatus =
+  | "disabled"
+  | "enabled"
   | "connected"
   | "partial"
-  | "needs_setup"
-  | "ready";
+  | "needs_setup";
 
 /** One installed Junior plugin in the overview. */
 export interface ToolboxPluginOverview {
   name: string;
   displayName: string;
   description: string;
+  enabled: boolean;
   hasOAuth: boolean;
   hasMcp: boolean;
+  hasServiceAccount: boolean;
   mcpUrl?: string;
   envVars: EnvVarStatus[];
+  requiredEnvVars: string[];
   configuredCount: number;
   totalEnvCount: number;
   status: ToolboxPluginStatus;
@@ -179,55 +190,57 @@ export interface ToolboxOverview {
   onboardingSteps: ToolboxOnboardingStep[];
 }
 
-const ENV_REF_RE = /\$\{([A-Z_][A-Z0-9_]*)\}/g;
-
-/** List the host env vars that a plugin manifest needs, without defaults. */
-export function pluginEnvVarNames(manifest: PluginManifest): string[] {
-  const names = new Set<string>();
-  for (const [name, declaration] of Object.entries(manifest.envVars ?? {})) {
-    if (declaration.default === undefined) names.add(name);
-  }
-  if (manifest.oauth) {
-    names.add(manifest.oauth.clientIdEnv);
-    names.add(manifest.oauth.clientSecretEnv);
-  }
-  if (manifest.mcp?.auth) names.add(manifest.mcp.auth.privateKeyEnv);
-  if (manifest.mcp?.oauthClient) {
-    names.add(manifest.mcp.oauthClient.clientIdEnv);
-    names.add(manifest.mcp.oauthClient.clientSecretEnv);
-  }
-  for (const value of Object.values(manifest.mcp?.headers ?? {})) {
-    for (const match of value.matchAll(ENV_REF_RE)) names.add(match[1]!);
-  }
-  return [...names].sort();
-}
-
-function pluginStatus(configured: number, total: number): ToolboxPluginStatus {
-  if (total === 0) return "ready";
-  if (configured === total) return "connected";
-  return configured > 0 ? "partial" : "needs_setup";
+function pluginStatus(args: {
+  enabled: boolean;
+  configured: number;
+  total: number;
+  requiredConfigured: number;
+  requiredTotal: number;
+}): ToolboxPluginStatus {
+  if (!args.enabled) return "disabled";
+  if (args.total === 0) return "enabled";
+  if (args.configured === args.total) return "connected";
+  if (args.requiredTotal === 0) return "enabled";
+  if (args.requiredConfigured === args.requiredTotal) return "connected";
+  return args.configured > 0 ? "partial" : "needs_setup";
 }
 
 async function buildPlugins(
   app: OverviewApp,
 ): Promise<ToolboxPluginOverview[]> {
-  const definitions = [...app.catalog.getProviders()].sort((a, b) =>
-    a.manifest.name.localeCompare(b.manifest.name),
-  );
+  const definitions = app.catalog
+    .getProviders()
+    .filter(({ manifest }) => !isDedicatedToolboxPlugin(manifest.name))
+    .sort((a, b) => a.manifest.name.localeCompare(b.manifest.name));
   return await mapBounded(definitions, async ({ manifest }) => {
     const envVars = await getEnvVarStatuses(app, pluginEnvVarNames(manifest));
+    const requiredEnvVars = requiredPluginEnvVarNames(manifest);
+    const requiredSet = new Set(requiredEnvVars);
     const configuredCount = envVars.filter((env) => env.configured).length;
+    const requiredConfigured = envVars.filter(
+      (env) => env.configured && requiredSet.has(env.name),
+    ).length;
+    const enabled = isPluginEnabled(app, manifest.name);
     return {
       name: manifest.name,
       displayName: manifest.displayName,
       description: manifest.description,
+      enabled,
       hasOAuth: Boolean(manifest.oauth || manifest.mcp?.oauthClient),
       hasMcp: Boolean(manifest.mcp),
+      hasServiceAccount: Boolean(manifest.accounts?.serviceAccount),
       mcpUrl: manifest.mcp?.url,
       envVars,
+      requiredEnvVars,
       configuredCount,
       totalEnvCount: envVars.length,
-      status: pluginStatus(configuredCount, envVars.length),
+      status: pluginStatus({
+        enabled,
+        configured: configuredCount,
+        total: envVars.length,
+        requiredConfigured,
+        requiredTotal: requiredEnvVars.length,
+      }),
     };
   });
 }
@@ -476,7 +489,7 @@ export async function buildToolboxOverview(
   app: OverviewApp,
   origin: string,
 ): Promise<ToolboxOverview> {
-  await hydrateToolboxPluginEnv(app);
+  await hydrateToolbox(app);
   const [model, github, slack, plugins, mcpConnections, vercel] =
     await Promise.all([
       buildModel(app),
@@ -500,9 +513,8 @@ export async function buildToolboxOverview(
     ) ||
     plugins.some(
       (plugin) =>
-        plugin.status === "connected" &&
-        plugin.name !== "github" &&
-        plugin.name !== "sentry",
+        plugin.enabled &&
+        (plugin.status === "connected" || plugin.status === "enabled"),
     );
   return {
     model,

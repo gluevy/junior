@@ -39,7 +39,7 @@ import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
-import { buildEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEnabledEventCatalog } from "@/chat/events/runtime-catalog";
 import { createSlackChannelJoinTool } from "@/chat/slack/tools/channel-join";
 import { createSlackChannelListMessagesTool } from "@/chat/slack/tools/channel-list-messages";
 import { createSlackConversationSearchChannelPort } from "@/chat/slack/tool-support/conversation-search";
@@ -829,7 +829,7 @@ export function createTools(
     options,
     state: options.toolState,
     slack,
-    catalog: buildEventCatalog(context.app),
+    catalog: buildEnabledEventCatalog(context.app),
     modelCost: {
       conversationId: context.conversationId,
       ...(context.turnId ? { turnId: context.turnId } : undefined),

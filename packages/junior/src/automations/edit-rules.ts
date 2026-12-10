@@ -50,7 +50,10 @@ export function changesAutomationTask(
  * picks another skill.
  */
 export async function requireAutomationSkill(
-  app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "paths" | "skillDiscovery" | "toolbox"
+  >,
   task: AutomationTask,
   current: AutomationTask | undefined,
 ): Promise<void> {
@@ -71,7 +74,10 @@ export async function requireAutomationSkill(
  * creator approved.
  */
 export async function editAutomationFields(
-  app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "paths" | "skillDiscovery" | "toolbox"
+  >,
   current: EventAutomation | ScheduledAutomation,
   input: AutomationEditFields,
   isCreator: boolean,

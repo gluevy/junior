@@ -48,6 +48,11 @@ export interface JuniorAppOptions extends BotModelConfig {
   /** Authenticated dashboard mounted by core when configured. */
   dashboard?: JuniorDashboardOptions;
   /**
+   * When true, installed plugins without a Toolbox override default to
+   * enabled. Leave unset in production so unconfigured plugins stay disabled.
+   */
+  defaultPluginsEnabled?: boolean;
+  /**
    * Opt into unstable product features. Experimental keys may change or be
    * removed without a stable migration path; leave unset in production unless
    * you are deliberately dogfooding a pre-stable surface.

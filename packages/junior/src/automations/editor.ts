@@ -1,7 +1,7 @@
 /** Read-only editor support. Core owns schedules; plugins own Event choices. */
 import type { AppContext } from "@/app/context-types";
 import { automationEventCatalog } from "@/chat/events/catalog";
-import { buildEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEnabledEventCatalog } from "@/chat/events/runtime-catalog";
 import {
   compileScheduleIntent,
   ScheduleIntentError,
@@ -16,22 +16,22 @@ import type { User } from "@sentry/junior-plugin-api";
  * each namespace, with the reach of each event.
  */
 export function readAutomationEventCatalog(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "toolbox">,
 ) {
-  return Object.entries(automationEventCatalog(buildEventCatalog(app))).map(
-    ([namespace, registration]) => ({
-      namespace,
-      displayName: registration.displayName ?? namespace,
-      events: Object.fromEntries(
-        Object.entries(registration.events).map(([eventType, declaration]) => [
-          eventType,
-          { reach: declaration.reach },
-        ]),
-      ),
-      anyResourceFields: registration.anyResourceFields,
-      resourceTypes: registration.resourceTypes,
-    }),
-  );
+  return Object.entries(
+    automationEventCatalog(buildEnabledEventCatalog(app)),
+  ).map(([namespace, registration]) => ({
+    namespace,
+    displayName: registration.displayName ?? namespace,
+    events: Object.fromEntries(
+      Object.entries(registration.events).map(([eventType, declaration]) => [
+        eventType,
+        { reach: declaration.reach },
+      ]),
+    ),
+    anyResourceFields: registration.anyResourceFields,
+    resourceTypes: registration.resourceTypes,
+  }));
 }
 
 /** Preview a creator's draft with the same clock and compiler used by saving. */

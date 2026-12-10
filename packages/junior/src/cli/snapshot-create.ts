@@ -33,7 +33,13 @@ function formatList(values: string[]): string {
 function logSnapshotProfile(
   context: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "toolbox"
   >,
   runtime: string,
   log: (line: string) => void,

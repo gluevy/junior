@@ -43,6 +43,7 @@ export async function presentSlackAnnotationDetails(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   event: Record<string, unknown>,
   teamId: string | undefined,

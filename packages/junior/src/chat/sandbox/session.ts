@@ -132,6 +132,7 @@ export function createSandboxRuntime(
     | "sandboxProvider"
     | "sql"
     | "state"
+    | "toolbox"
   >,
   options: SandboxRuntimeOptions,
 ): SandboxRuntime {

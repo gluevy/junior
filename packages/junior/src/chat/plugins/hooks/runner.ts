@@ -33,7 +33,7 @@ import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { Actor } from "@/chat/actor";
 import { workspaceRepoCheckoutPath } from "@/workspaces/checkout-path";
-import { getRegistrations } from "./registry";
+import { getEnabledRegistrations } from "./registry";
 
 export interface ToolHookInput {
   input: Record<string, unknown>;
@@ -126,6 +126,7 @@ export function createPluginHookRunner(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   input: {
     actor?: Actor | undefined;
@@ -138,7 +139,7 @@ export function createPluginHookRunner(
     };
   } = {},
 ): PluginHookRunner {
-  const loaded = getRegistrations(app);
+  const loaded = getEnabledRegistrations(app);
 
   return {
     async afterToolExecute(tool) {

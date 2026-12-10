@@ -64,6 +64,7 @@ export function createAutomationTool(
     AppContext,
     | "catalog"
     | "config"
+    | "gatewayProviderCopies"
     | "paths"
     | "plugins"
     | "skillDiscovery"
@@ -72,7 +73,7 @@ export function createAutomationTool(
     | "sql"
     | "state"
     | "stores"
-    | "gatewayProviderCopies"
+    | "toolbox"
   >,
   context: AutomationToolContext,
   catalog: EventCatalog,

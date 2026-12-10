@@ -119,6 +119,7 @@ export function createSwitchWorkspaceTool(
     | "sandboxProvider"
     | "sql"
     | "state"
+    | "toolbox"
   >,
   context: {
     conversationId: string;

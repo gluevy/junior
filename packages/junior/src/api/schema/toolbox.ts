@@ -74,13 +74,22 @@ export const toolboxPluginSchema = z
     name: z.string(),
     displayName: z.string(),
     description: z.string(),
+    enabled: z.boolean(),
     hasOAuth: z.boolean(),
     hasMcp: z.boolean(),
+    hasServiceAccount: z.boolean(),
     mcpUrl: z.string().optional(),
     envVars: z.array(toolboxEnvVarStatusSchema),
+    requiredEnvVars: z.array(z.string()),
     configuredCount: z.number(),
     totalEnvCount: z.number(),
-    status: z.enum(["connected", "partial", "needs_setup", "ready"]),
+    status: z.enum([
+      "disabled",
+      "enabled",
+      "connected",
+      "partial",
+      "needs_setup",
+    ]),
   })
   .strict();
 
@@ -402,6 +411,14 @@ export const updatePluginEnvBodySchema = z
   })
   .strict();
 
+export const updatePluginEnabledBodySchema = z
+  .object({
+    plugin: z.string().min(1).max(128),
+    enabled: z.boolean(),
+    origin: z.string().max(2048).optional(),
+  })
+  .strict();
+
 export const upsertToolboxMcpConnectionBodySchema = z
   .object({
     id: z.string().regex(MCP_CONNECTION_ID).optional(),
@@ -467,6 +484,9 @@ export type CreateGitHubWorkspacesResponse = z.infer<
 export type ConfigureSentryBody = z.input<typeof configureSentryBodySchema>;
 export type SaveSlackBody = z.input<typeof saveSlackBodySchema>;
 export type VerifySlackResponse = z.infer<typeof verifySlackResponseSchema>;
+export type UpdatePluginEnabledBody = z.input<
+  typeof updatePluginEnabledBodySchema
+>;
 export type UpdatePluginEnvBody = z.input<typeof updatePluginEnvBodySchema>;
 export type UpsertToolboxMcpConnectionBody = z.input<
   typeof upsertToolboxMcpConnectionBodySchema

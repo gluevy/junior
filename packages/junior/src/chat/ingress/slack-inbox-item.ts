@@ -108,7 +108,10 @@ function resolveActingUser(
  * Return the item, or undefined when the User cannot read it.
  */
 async function refreshCards(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sql" | "state" | "stores" | "toolbox"
+  >,
   services: SlackInboxItemServices,
   user: User,
   itemId: string,
@@ -146,6 +149,7 @@ async function act(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   args: {
     action: InboxItemAction;
@@ -257,7 +261,10 @@ function cardTarget(payload: SlackInteractivePayload): CardTarget {
 }
 
 async function openAnswerForm(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sql" | "state" | "stores" | "toolbox"
+  >,
   args: {
     itemId: string;
     payload: SlackInteractivePayload;
@@ -321,6 +328,7 @@ export async function handleSlackInboxItemClick(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   args: {
     action: NonNullable<SlackInteractivePayload["actions"]>[number];
@@ -394,6 +402,7 @@ export async function handleSlackInboxItemSubmission(
     | "sql"
     | "state"
     | "stores"
+    | "toolbox"
   >,
   args: {
     payload: SlackInteractivePayload;
