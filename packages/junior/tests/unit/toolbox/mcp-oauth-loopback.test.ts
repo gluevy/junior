@@ -1,7 +1,7 @@
 // Loopback OAuth fallback for Remote MCP servers that restrict dynamic client
 // registration to localhost/127.0.0.1 redirect URIs (such as Laravel Cloud).
 import { http, HttpResponse } from "msw";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { User } from "@sentry/junior-plugin-api";
 import { toolboxOverviewSchema } from "@/api/schema";
 import { getMcpServiceAccountCredentials } from "@/chat/mcp/service-account";
@@ -16,6 +16,7 @@ import {
   type ToolboxMcpConnection,
 } from "@/toolbox/records";
 import { useAppContext } from "../../fixtures/app-context";
+import { usePublicDnsLookup } from "../../fixtures/public-dns";
 import { useDatabase } from "../../fixtures/sql";
 import {
   createToolboxApi,
@@ -25,11 +26,7 @@ import {
 } from "../../fixtures/toolbox-api";
 import { mswServer } from "../../msw/server";
 
-vi.mock("node:dns/promises", async (importOriginal) => {
-  const dns = await importOriginal<typeof import("node:dns/promises")>();
-  const lookup = async () => [{ address: "93.184.216.34", family: 4 }];
-  return { ...dns, default: { ...dns, lookup }, lookup };
-});
+usePublicDnsLookup();
 useDatabase();
 
 const testApp = useAppContext(toolboxAppInput);
