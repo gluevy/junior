@@ -1,0 +1,40 @@
+name: stripe
+display-name: Stripe
+description: Inspect Stripe accounts, Connect, payments, events, and webhooks with the Stripe CLI
+
+# One deployment-level Stripe API key. Junior keeps it on the host and adds
+# it to Sandbox requests that send the CLI's placeholder key. Use a restricted
+# key (rk_live_ or rk_test_) with read access only. The key's mode is the
+# mode Junior sees.
+env-vars:
+  STRIPE_RESTRICTED_KEY:
+
+domains:
+  - api.stripe.com
+
+api-headers:
+  Authorization: Bearer ${STRIPE_RESTRICTED_KEY}
+
+# The CLI checks only the key's shape, so this placeholder passes it.
+command-env:
+  STRIPE_API_KEY: rk_host_managed_credential
+  STRIPE_CLI_TELEMETRY_OPTOUT: "1"
+
+runtime-postinstall:
+  - cmd: bash
+    args:
+      - -lc
+      - |
+        set -euo pipefail
+        version=1.56.2
+        archive="stripe_${version}_linux_x86_64.tar.gz"
+        url="https://github.com/stripe/stripe-cli/releases/download/v${version}/${archive}"
+        sha256="409a09cf66af0c68418deeff356c79048fd6da91384c918a9698e8a9f16f0095"
+        tmp="$(mktemp -d)"
+        trap 'rm -rf "$tmp"' EXIT
+        curl -fsSL --retry 3 "$url" -o "$tmp/$archive"
+        echo "${sha256}  $tmp/$archive" | sha256sum -c -
+        tar -xzf "$tmp/$archive" -C "$tmp"
+        mkdir -p /vercel/sandbox/.junior/bin
+        install -m 0755 "$tmp/stripe" /vercel/sandbox/.junior/bin/stripe
+        stripe version

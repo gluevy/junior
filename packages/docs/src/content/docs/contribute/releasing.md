@@ -32,6 +32,7 @@ Junior uses lockstep package releases for:
 - `@sentry/junior-pagerduty`
 - `@sentry/junior-restream`
 - `@sentry/junior-sentry`
+- `@sentry/junior-stripe`
 - `@sentry/junior-vercel`
 - `@sentry/junior-vimeo`
 - `@sentry/junior-xdotcom`

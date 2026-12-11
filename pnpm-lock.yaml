@@ -372,6 +372,9 @@ importers:
       '@sentry/junior-sentry':
         specifier: workspace:*
         version: link:../../packages/junior-sentry
+      '@sentry/junior-stripe':
+        specifier: workspace:*
+        version: link:../../packages/junior-stripe
       '@sentry/junior-vercel':
         specifier: workspace:*
         version: link:../../packages/junior-vercel
@@ -1154,6 +1157,8 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 4.1.12(@types/node@24.19.2)(tsx@4.22.3)(yaml@2.9.1)
+
+  packages/junior-stripe: {}
 
   packages/junior-testing:
     dependencies:

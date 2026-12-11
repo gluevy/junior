@@ -111,6 +111,29 @@ describe("plugin manifest API headers", () => {
     expect(manifest.runtimePostinstall).toHaveLength(1);
   });
 
+  it("parses the packaged Stripe manifest", () => {
+    const manifestPath = path.resolve(
+      process.cwd(),
+      "../junior-stripe/plugin.yaml",
+    );
+    const manifest = parsePluginManifest(
+      readFileSync(manifestPath, "utf8"),
+      path.dirname(manifestPath),
+    );
+
+    expect(manifest.name).toBe("stripe");
+    expect(manifest.domains).toEqual(["api.stripe.com"]);
+    expect(manifest.apiHeaders).toEqual({
+      Authorization: "Bearer ${STRIPE_RESTRICTED_KEY}",
+    });
+    // The Stripe CLI rejects a key without an sk_ or rk_ prefix.
+    expect(manifest.commandEnv).toEqual({
+      STRIPE_API_KEY: "rk_host_managed_credential",
+      STRIPE_CLI_TELEMETRY_OPTOUT: "1",
+    });
+    expect(manifest.runtimePostinstall).toHaveLength(1);
+  });
+
   it("registers the packaged GitHub command env host bindings", async () => {
     const { githubPlugin } = await import("@sentry/junior-github");
     const manifest = githubPlugin().manifest;

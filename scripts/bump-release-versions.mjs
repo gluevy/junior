@@ -30,6 +30,7 @@ const files = [
   "packages/junior-restream/package.json",
   "packages/junior-maintenance/package.json",
   "packages/junior-sentry/package.json",
+  "packages/junior-stripe/package.json",
   "packages/junior-vercel/package.json",
   "packages/junior-vimeo/package.json",
   "packages/junior-xdotcom/package.json",
