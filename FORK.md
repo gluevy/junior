@@ -31,14 +31,16 @@ Add or update an entry in the same pull request as the change. Newest first.
 - **What:** The `@sentry/junior-stripe` plugin adds the Stripe CLI to the
   Sandbox. It uses one `STRIPE_RESTRICTED_KEY` that egress adds to requests
   to `api.stripe.com`. Its skill only reads. The `stripe` Toolbox preset
-  now names it as the native plugin.
+  now names it as the native plugin, and its steps say that the restricted
+  key is the bearer token.
 - **Why:** Gluevy takes payments through Stripe Connect. Without it, the
   agent cannot check a Stripe error, a connected account, or a webhook
   endpoint when it debugs a payment bug.
 - **Where:** `packages/junior-stripe/`,
   `packages/junior/src/toolbox/presets.ts`, docs at `/extend/stripe-plugin/`,
   `apps/example`, and the release and CI package lists.
-- **PR:** [#18](https://github.com/gluevy/junior/pull/18)
+- **PR:** [#18](https://github.com/gluevy/junior/pull/18),
+  [#19](https://github.com/gluevy/junior/pull/19)
 - **Upstream:** Candidate. Leave out the `apps/example` registration.
 
 ### Loopback OAuth fallback for Remote MCP servers (Laravel Cloud)

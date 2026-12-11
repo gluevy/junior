@@ -185,8 +185,8 @@ export const TOOLBOX_PRESETS: readonly ToolboxPreset[] = [
     nativePluginName: "stripe",
     connectionGuide: {
       steps: [
-        "Create a restricted Stripe API key with read access.",
-        "Paste it as the bearer token.",
+        "In Stripe, create a restricted key with Read access, in the mode to inspect: live or test.",
+        "Paste the key, which starts with rk_, into Bearer token. Stripe's MCP server takes the API key as its bearer token.",
       ],
       tokenUrl: "https://dashboard.stripe.com/apikeys",
       tokenUrlLabel: "Stripe API keys",
