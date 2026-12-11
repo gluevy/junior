@@ -283,6 +283,21 @@ describe("hybrid vs full auxiliary LLM routing", () => {
     expect(objResult.object).toEqual({ ok: true });
     expect(streamSpy).toHaveBeenCalledTimes(1);
 
+    // Fenced JSON array containing objects validates as an array.
+    const arrResult = await completeObject({
+      gatewayApiKey: undefined,
+      resolveApiKey: (provider) =>
+        resolveProviderCredential(app, provider, { workspace: true }),
+      stream: vi.fn(() => ({
+        result: async () =>
+          fakeAssistantMessage('```json\n[{"ok": true}, {"ok": false}]\n```'),
+      })),
+      modelId: CLAUDE_FAST,
+      schema: z.array(z.object({ ok: z.boolean() })),
+      prompt: "Check JSON array",
+    });
+    expect(arrResult.object).toEqual([{ ok: true }, { ok: false }]);
+
     let capturedMaxTokens: number | undefined;
     const decisionStream = vi.fn((_model, _context, options) => {
       capturedMaxTokens = options?.maxTokens;
