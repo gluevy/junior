@@ -76,6 +76,7 @@ This repo uses Craft for manual lockstep npm releases of:
 - `@sentry/junior-github`
 - `@sentry/junior-google`
 - `@sentry/junior-hex`
+- `@sentry/junior-laravel-cloud`
 - `@sentry/junior-linear`
 - `@sentry/junior-maintenance`
 - `@sentry/junior-notion`

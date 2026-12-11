@@ -1,0 +1,24 @@
+name: laravel-cloud
+display-name: Laravel Cloud
+description: Inspect and operate Laravel Cloud applications, environments, deployments, logs, and commands with the Laravel Cloud CLI
+
+# One deployment-level Laravel Cloud API token. Junior keeps it on the host
+# and adds it to Sandbox requests that send the CLI's placeholder token.
+# Scope the token in Cloud: read access everywhere, writes only where Junior
+# should make them, such as deploys to a staging environment.
+env-vars:
+  LARAVEL_CLOUD_API_TOKEN:
+
+domains:
+  - cloud.laravel.com
+
+api-headers:
+  Authorization: Bearer ${LARAVEL_CLOUD_API_TOKEN}
+
+command-env:
+  LARAVEL_CLOUD_TOKEN: host_managed_credential
+
+runtime-dependencies:
+  - type: npm
+    package: "@laravel/cloud-cli"
+    version: 0.8.11

@@ -1,0 +1,18 @@
+{
+  "name": "@sentry/junior-laravel-cloud",
+  "version": "0.337.0",
+  "private": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/getsentry/junior.git",
+    "directory": "packages/junior-laravel-cloud"
+  },
+  "files": [
+    "plugin.yaml",
+    "skills"
+  ]
+}

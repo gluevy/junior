@@ -30,6 +30,7 @@ fixed behavior that code must control.
 | [TTS](/extend/tts-plugin/)                     | Gemini narration through Vercel AI Gateway    |
 | [GitHub](/extend/github-plugin/)               | Repository, issue, and pull-request workflows |
 | [Hex](/extend/hex-plugin/)                     | Hex projects and runs                         |
+| [Laravel Cloud](/extend/laravel-cloud-plugin/) | Cloud deployments, logs, and environments     |
 | [Linear](/extend/linear-plugin/)               | Issues, projects, and issue webhooks          |
 | [Maintenance](/extend/maintenance-plugin/)     | Repository maintenance workflows              |
 | [Notion](/extend/notion-plugin/)               | Notion content                                |

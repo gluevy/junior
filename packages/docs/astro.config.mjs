@@ -180,6 +180,10 @@ export default defineConfig({
             { label: "TTS Plugin", link: "/extend/tts-plugin/" },
             { label: "GitHub Plugin", link: "/extend/github-plugin/" },
             { label: "Hex Plugin", link: "/extend/hex-plugin/" },
+            {
+              label: "Laravel Cloud Plugin",
+              link: "/extend/laravel-cloud-plugin/",
+            },
             { label: "Linear Plugin", link: "/extend/linear-plugin/" },
             {
               label: "Maintenance Plugin",
