@@ -180,7 +180,8 @@ Add or update an entry in the same pull request as the change. Newest first.
 
 - **What:** Moved misplaced doc comments, wrapped long comments, and
   replaced an `as` cast with a type guard. Also removed a module flag in
-  subscription auth.
+  subscription auth. Later, wrapped two loopback OAuth comments and removed
+  the bot name from two loopback OAuth error messages.
 - **Why:** Fork commits broke checks that upstream passes, so the hooks
   failed for every branch.
 - **PR:** [#12](https://github.com/gluevy/junior/pull/12)
