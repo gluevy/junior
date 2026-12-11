@@ -113,7 +113,14 @@ describe("dashboard plugin routes", () => {
   });
 
   it("blocks plugin API routes while disabled and serves them once enabled", async () => {
-    const pluginApp = notesRoutes();
+    let pluginContext: unknown;
+    const routes = notesRoutes();
+    const pluginApp = {
+      fetch(request: Request, requestContext: unknown) {
+        pluginContext = requestContext;
+        return routes.fetch(request);
+      },
+    };
     const { app, context } = await createTestApp({
       build: await createTestBuild({ createDashboardApp }),
       allowedDomains: ["sentry.io"],
@@ -150,6 +157,11 @@ describe("dashboard plugin routes", () => {
     await expect(allowed.json()).resolves.toEqual({
       path: "/memories",
       ok: true,
+    });
+    // Plugin apps such as Memory read the viewer from this context.
+    expect(pluginContext).toMatchObject({
+      auth: { user: { emailVerified: true } },
+      pluginName: "notes",
     });
   });
 

@@ -649,9 +649,9 @@ async function mountApp({
       pluginRoutes: pluginApiRoutes.map((route) => ({
         ...route,
         app: {
-          fetch: (request) =>
+          fetch: (request, requestContext) =>
             isPluginEnabled(context, route.pluginName)
-              ? route.app.fetch(request)
+              ? route.app.fetch(request, requestContext)
               : new Response("Not Found", { status: 404 }),
         },
       })),
