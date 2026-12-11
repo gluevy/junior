@@ -389,6 +389,7 @@ export type {
   StartModelSubscriptionAuthResponse,
 } from "./schema/model-subscriptions";
 export {
+  completeToolboxMcpOAuthBodySchema,
   configureSentryBodySchema,
   connectSentryTelemetryBodySchema,
   createGitHubWorkspacesBodySchema,
@@ -421,6 +422,7 @@ export {
   verifySlackResponseSchema,
 } from "./schema/toolbox";
 export type {
+  CompleteToolboxMcpOAuthBody,
   ConfigureSentryBody,
   CreateGitHubWorkspacesBody,
   CreateGitHubWorkspacesResponse,

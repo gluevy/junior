@@ -17,6 +17,31 @@ Add or update an entry in the same pull request as the change. Newest first.
 
 ## Entries
 
+### Loopback OAuth fallback for Remote MCP servers (Laravel Cloud)
+
+- **What:** When a Remote MCP server rejects Junior's deployment callback URL
+  during dynamic client registration with `invalid_redirect_uri` (such as
+  Laravel Cloud's `"redirect_uris.0 is not a permitted redirect domain."`),
+  `startToolboxMcpOAuth` automatically retries registration using
+  `http://127.0.0.1:1455/callback` and returns `callbackMode: "manual_url"`.
+  Admin → Remote MCP opens the provider consent page in a new tab and shows an
+  inline form to paste the redirected loopback URL back to
+  `POST /api/toolbox/mcp/:id/oauth/complete`, which verifies state, owner,
+  server id, and callback mode before completing the PKCE token exchange and
+  storing the refreshable grant encrypted in deployment state. Known OAuth
+  registration error codes map to fixed messages so raw provider error text is
+  never echoed to the dashboard.
+- **Why:** Hosted MCP servers like Laravel Cloud (`https://cloud.laravel.com/mcp`)
+  restrict OAuth 2.1 dynamic client registration to an allowlist of known host
+  apps plus loopback (`localhost`/`127.0.0.1`), blocking self-hosted Junior
+  domains from using the standard browser redirect callback.
+- **Where:** `packages/junior/src/toolbox/mcp-oauth.ts`,
+  `packages/junior/src/api/toolbox/mcp-operations.ts`,
+  `packages/junior/src/api/schema/{toolbox,../schema}.ts`,
+  `packages/junior-dashboard/src/client/pages/toolbox/{toolboxQueries,McpConnectionForm,McpPresetsSection}.tsx`,
+  and `packages/junior/tests/unit/toolbox/mcp-oauth-loopback.test.ts`.
+- **Upstream:** Needs rework (depends on Toolbox Remote MCP OAuth).
+
 ### Workspace subscription fallback and hybrid/full auxiliary routing
 
 - **What:** Workspace admins can connect a workspace-level Claude Pro/Max or

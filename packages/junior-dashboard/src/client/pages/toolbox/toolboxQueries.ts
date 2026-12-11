@@ -327,6 +327,11 @@ function goToSignIn({ authorizationUrl }: { authorizationUrl: string }) {
   window.location.assign(authorizationUrl);
 }
 
+/** Open a loopback-fallback sign-in in a new tab so the Admin stays here to paste the URL. */
+function openManualSignIn(authorizationUrl: string) {
+  window.open(authorizationUrl, "_blank", "noopener,noreferrer");
+}
+
 /** Start the one-click OAuth sign-in of a saved OAuth server. */
 function startMcpOAuth(id: string) {
   return post(
@@ -338,12 +343,21 @@ function startMcpOAuth(id: string) {
 
 /**
  * Connect a saved OAuth Remote MCP server for the whole team: start its
- * sign-in and go to the provider.
+ * sign-in and go to the provider (or open the loopback copy-URL flow).
  */
-export function useStartMcpOAuth() {
+export function useStartMcpOAuth(
+  onManualUrl?: (authorizationUrl: string) => void,
+) {
   return useMutation({
     mutationFn: startMcpOAuth,
-    onSuccess: goToSignIn,
+    onSuccess: (result) => {
+      if (result.callbackMode === "manual_url" && onManualUrl) {
+        openManualSignIn(result.authorizationUrl);
+        onManualUrl(result.authorizationUrl);
+        return;
+      }
+      goToSignIn(result);
+    },
   });
 }
 
@@ -353,7 +367,10 @@ export function useStartMcpOAuth() {
  * so a retry after a failed start updates that server instead of adding
  * another one.
  */
-export function useSaveAndConnectMcp(onSaved: (id: string) => void) {
+export function useSaveAndConnectMcp(
+  onSaved: (id: string) => void,
+  onManualUrl?: (started: { authorizationUrl: string; id: string }) => void,
+) {
   const overview = useOverviewUpdate();
   return useMutation({
     mutationFn: async (
@@ -367,9 +384,34 @@ export function useSaveAndConnectMcp(onSaved: (id: string) => void) {
       const id = saved.savedConnectionId;
       if (!id) throw new Error("The saved server was not found.");
       onSaved(id);
-      return await startMcpOAuth(id);
+      const started = await startMcpOAuth(id);
+      return { ...started, id };
     },
-    onSuccess: goToSignIn,
+    onSuccess: (result) => {
+      if (result.callbackMode === "manual_url" && onManualUrl) {
+        openManualSignIn(result.authorizationUrl);
+        onManualUrl({
+          authorizationUrl: result.authorizationUrl,
+          id: result.id,
+        });
+        return;
+      }
+      goToSignIn(result);
+    },
+  });
+}
+
+/** Finish a loopback Remote MCP OAuth sign-in from the pasted redirect URL. */
+export function useCompleteMcpOAuth() {
+  const overview = useOverviewUpdate();
+  return useMutation({
+    mutationFn: ({ id, redirectUrl }: { id: string; redirectUrl: string }) =>
+      post(
+        toolboxOverviewSchema,
+        `${PATH}/mcp/${encodeURIComponent(id)}/oauth/complete`,
+        { origin: dashboardOrigin(), redirectUrl },
+      ),
+    onSuccess: overview.set,
   });
 }
 

@@ -86,7 +86,11 @@ function originOf(url: string): string | undefined {
 }
 
 /** Add or edit one Remote MCP server. */
-export function McpConnectionForm(props: { draft: McpDraft; onDone(): void }) {
+export function McpConnectionForm(props: {
+  draft: McpDraft;
+  onDone(): void;
+  onManualOAuth?: (started: { authorizationUrl: string; id: string }) => void;
+}) {
   const { draft } = props;
   const [title, setTitle] = useState(draft.title);
   const [url, setUrl] = useState(draft.url);
@@ -96,10 +100,12 @@ export function McpConnectionForm(props: { draft: McpDraft; onDone(): void }) {
   // server saved, so the next submit updates it instead of adding another.
   const [savedId, setSavedId] = useState(draft.id);
   const upsert = useUpsertMcpConnection();
-  const saveAndConnect = useSaveAndConnectMcp(setSavedId);
-  // The browser leaves for the provider on success, so stay busy.
-  const busy =
-    upsert.isPending || saveAndConnect.isPending || saveAndConnect.isSuccess;
+  const saveAndConnect = useSaveAndConnectMcp(setSavedId, props.onManualOAuth);
+  // The browser leaves for the provider on redirect success, so stay busy.
+  const redirecting =
+    saveAndConnect.isSuccess &&
+    saveAndConnect.data?.callbackMode !== "manual_url";
+  const busy = upsert.isPending || saveAndConnect.isPending || redirecting;
   const error = upsert.error ?? saveAndConnect.error;
   const body = () => ({
     id: savedId,
@@ -244,7 +250,7 @@ export function McpConnectionForm(props: { draft: McpDraft; onDone(): void }) {
         {connects ? (
           <>
             <Button disabled={busy} type="submit">
-              {saveAndConnect.isPending || saveAndConnect.isSuccess
+              {saveAndConnect.isPending || redirecting
                 ? "Opening sign-in…"
                 : "Save & Connect"}
             </Button>

@@ -448,13 +448,24 @@ export const toolboxMcpOAuthBodySchema = z
   })
   .strict();
 
+export const completeToolboxMcpOAuthBodySchema = z
+  .object({
+    id: z.string().regex(MCP_CONNECTION_ID),
+    origin: z.string().max(2048).optional(),
+    redirectUrl: z.string().trim().min(1).max(4096),
+  })
+  .strict();
+
 export const startSentryMcpOAuthBodySchema = z
   .object({ origin: z.string().max(2048).optional() })
   .strict();
 
 /** The provider sign-in page to send the Admin's browser to. */
 export const startToolboxMcpOAuthResponseSchema = z
-  .object({ authorizationUrl: z.string().url() })
+  .object({
+    authorizationUrl: z.string().url(),
+    callbackMode: z.enum(["redirect", "manual_url"]).default("redirect"),
+  })
   .strict();
 
 export type ToolboxOverview = z.infer<typeof toolboxOverviewSchema>;
@@ -486,6 +497,9 @@ export type UpdatePluginEnabledBody = z.input<
 export type UpdatePluginEnvBody = z.input<typeof updatePluginEnvBodySchema>;
 export type UpsertToolboxMcpConnectionBody = z.input<
   typeof upsertToolboxMcpConnectionBodySchema
+>;
+export type CompleteToolboxMcpOAuthBody = z.input<
+  typeof completeToolboxMcpOAuthBodySchema
 >;
 export type StartToolboxMcpOAuthResponse = z.infer<
   typeof startToolboxMcpOAuthResponseSchema

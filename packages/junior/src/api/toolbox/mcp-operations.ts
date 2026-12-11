@@ -1,6 +1,7 @@
 /** Admin operations for the Remote MCP servers that the Toolbox adds. */
 import { logInfo } from "@/chat/logging";
 import {
+  completeToolboxMcpOAuthFromUrl,
   deleteToolboxMcpOAuthGrant,
   disconnectToolboxMcpOAuth,
   mcpOAuthGrantMoves,
@@ -26,6 +27,7 @@ import {
   type SignedInOperation,
 } from "../operation";
 import {
+  completeToolboxMcpOAuthBodySchema,
   deleteToolboxMcpConnectionResponseSchema,
   startSentryMcpOAuthBodySchema,
   startToolboxMcpOAuthResponseSchema,
@@ -224,6 +226,32 @@ export const startToolboxMcpOAuthOperation = defineOperation({
   api: { method: "POST", path: "/api/toolbox/mcp/:id/oauth/start" },
 });
 
+/** Complete a loopback OAuth sign-in from the pasted redirect URL. */
+export const completeToolboxMcpOAuthOperation = defineOperation({
+  name: "completeToolboxMcpOAuth",
+  description:
+    "Finish a loopback Remote MCP OAuth sign-in using the redirect URL copied from the Admin's browser address bar.",
+  input: completeToolboxMcpOAuthBodySchema,
+  output: toolboxOverviewSchema,
+  annotations: { ...writeAnnotations, idempotentHint: false },
+  run: async (viewer, { id, origin, redirectUrl }, { app }) => {
+    assertAdmin(viewer);
+    const callbackOrigin = resolveToolboxOrigin(app, origin);
+    return await toolboxStep(async () => {
+      await completeToolboxMcpOAuthFromUrl(app, {
+        id,
+        redirectUrl,
+        viewerEmail: viewer.email,
+      });
+      logInfo("dashboard.toolbox.mcp_oauth_completed", {
+        "app.toolbox.mcp_connection_id": id,
+      });
+      return await toolboxOverviewAfterWrite(app, callbackOrigin);
+    });
+  },
+  api: { method: "POST", path: "/api/toolbox/mcp/:id/oauth/complete" },
+});
+
 /** Forget the OAuth grant of one saved server, and keep the server. */
 export const disconnectToolboxMcpOAuthOperation = defineOperation({
   name: "disconnectToolboxMcpOAuth",
@@ -261,16 +289,17 @@ export const startSentryMcpOAuthOperation = defineOperation({
   run: async (viewer, { origin }, { app }) => {
     assertAdmin(viewer);
     const callbackOrigin = resolveToolboxOrigin(app, origin);
-    const { authorizationUrl, connectionId } = await toolboxStep(() =>
-      startSentryMcpOAuth(app, {
-        origin: callbackOrigin,
-        startedBy: viewer.email,
-      }),
+    const { authorizationUrl, callbackMode, connectionId } = await toolboxStep(
+      () =>
+        startSentryMcpOAuth(app, {
+          origin: callbackOrigin,
+          startedBy: viewer.email,
+        }),
     );
     logInfo("dashboard.toolbox.mcp_oauth_started", {
       "app.toolbox.mcp_connection_id": connectionId,
     });
-    return { authorizationUrl };
+    return { authorizationUrl, callbackMode };
   },
   api: { method: "POST", path: "/api/toolbox/sentry/mcp/start" },
 });
@@ -280,6 +309,7 @@ export const toolboxMcpOperations: readonly SignedInOperation[] = [
   upsertToolboxMcpConnectionOperation,
   deleteToolboxMcpConnectionOperation,
   startToolboxMcpOAuthOperation,
+  completeToolboxMcpOAuthOperation,
   disconnectToolboxMcpOAuthOperation,
   startSentryMcpOAuthOperation,
 ];

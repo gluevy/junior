@@ -5,11 +5,15 @@ import type {
 } from "@sentry/junior/api/schema";
 
 import { InlineError } from "../../components/InlineError";
+import { OutboundLink } from "../../components/OutboundLink";
 import { SearchInput } from "../../components/SearchInput";
 import { StatusChip } from "../../components/StatusChip";
 import { Card } from "../../components/layout/Card";
 import { Button } from "../../components/ui/button";
+import { Field, FieldDescription, FieldLabel } from "../../components/ui/field";
+import { Input } from "../../components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group";
+import { dashboardInlineLinkClass } from "../../styles";
 import {
   EMPTY_MCP_DRAFT,
   McpConnectionForm,
@@ -17,9 +21,10 @@ import {
   draftFromPreset,
   type McpDraft,
 } from "./McpConnectionForm";
-import { ToolboxTag, toolboxRowClass } from "./toolboxParts";
+import { ToolboxTag, toolboxInsetClass, toolboxRowClass } from "./toolboxParts";
 import {
   toolboxErrorMessage,
+  useCompleteMcpOAuth,
   useDeleteMcpConnection,
   useDisconnectMcpOAuth,
   useStartMcpOAuth,
@@ -69,6 +74,10 @@ export function McpPresetsSection(props: {
   presets: readonly ToolboxPreset[];
 }) {
   const [draft, setDraft] = useState<McpDraft>();
+  const [manualAuth, setManualAuth] = useState<{
+    authorizationUrl: string;
+    connectionId: string;
+  }>();
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState(ALL);
   const presets = props.presets.filter(
@@ -86,6 +95,10 @@ export function McpPresetsSection(props: {
       draft={draft}
       key={draft.id ?? draft.preset?.key ?? "custom"}
       onDone={() => setDraft(undefined)}
+      onManualOAuth={({ authorizationUrl, id }) => {
+        setDraft(undefined);
+        setManualAuth({ authorizationUrl, connectionId: id });
+      }}
     />
   ) : null;
 
@@ -101,8 +114,21 @@ export function McpPresetsSection(props: {
                 <SavedConnectionRow
                   connection={connection}
                   key={connection.id}
-                  onEdit={() =>
-                    setDraft(draftFromConnection(connection, props.presets))
+                  manualAuthorizationUrl={
+                    manualAuth?.connectionId === connection.id
+                      ? manualAuth.authorizationUrl
+                      : undefined
+                  }
+                  onClearManualAuth={() => setManualAuth(undefined)}
+                  onEdit={() => {
+                    setManualAuth(undefined);
+                    setDraft(draftFromConnection(connection, props.presets));
+                  }}
+                  onStartManualAuth={(authorizationUrl) =>
+                    setManualAuth({
+                      authorizationUrl,
+                      connectionId: connection.id,
+                    })
                   }
                 />
               ),
@@ -175,19 +201,26 @@ export function McpPresetsSection(props: {
 
 function SavedConnectionRow(props: {
   connection: ToolboxMcpConnection;
+  manualAuthorizationUrl?: string;
+  onClearManualAuth(): void;
   onEdit(): void;
+  onStartManualAuth(authorizationUrl: string): void;
 }) {
-  const { connection } = props;
+  const { connection, manualAuthorizationUrl } = props;
   const upsert = useUpsertMcpConnection();
   const remove = useDeleteMcpConnection();
-  const startOAuth = useStartMcpOAuth();
+  const startOAuth = useStartMcpOAuth(props.onStartManualAuth);
+  const completeOAuth = useCompleteMcpOAuth();
   const disconnectOAuth = useDisconnectMcpOAuth();
-  // The browser leaves for the provider on success, so stay busy.
-  const signingIn = startOAuth.isPending || startOAuth.isSuccess;
+  // Stay busy while redirecting away; loopback manual mode stays on this page.
+  const redirecting =
+    startOAuth.isSuccess && startOAuth.data?.callbackMode !== "manual_url";
+  const signingIn = startOAuth.isPending || redirecting;
   const busy =
     upsert.isPending ||
     remove.isPending ||
     signingIn ||
+    completeOAuth.isPending ||
     disconnectOAuth.isPending;
   const error =
     upsert.error ?? remove.error ?? startOAuth.error ?? disconnectOAuth.error;
@@ -240,7 +273,10 @@ function SavedConnectionRow(props: {
               ) : null}
               <Button
                 disabled={busy}
-                onClick={() => disconnectOAuth.mutate(connection.id)}
+                onClick={() => {
+                  props.onClearManualAuth();
+                  disconnectOAuth.mutate(connection.id);
+                }}
                 variant="outline"
               >
                 Disconnect OAuth
@@ -249,7 +285,8 @@ function SavedConnectionRow(props: {
           ) : null}
           <Button
             disabled={busy}
-            onClick={() =>
+            onClick={() => {
+              props.onClearManualAuth();
               upsert.mutate({
                 id: connection.id,
                 presetKey: connection.presetKey,
@@ -258,8 +295,8 @@ function SavedConnectionRow(props: {
                 url: connection.url,
                 authMode: connection.authMode,
                 enabled: !connection.enabled,
-              })
-            }
+              });
+            }}
             variant="outline"
           >
             {connection.enabled ? "Disable" : "Enable"}
@@ -269,18 +306,117 @@ function SavedConnectionRow(props: {
           </Button>
           <Button
             disabled={busy}
-            onClick={() => remove.mutate(connection.id)}
+            onClick={() => {
+              props.onClearManualAuth();
+              remove.mutate(connection.id);
+            }}
             variant="destructive"
           >
             Remove
           </Button>
         </div>
       </div>
+      {manualAuthorizationUrl ? (
+        <ManualMcpOAuthPanel
+          authorizationUrl={manualAuthorizationUrl}
+          complete={completeOAuth}
+          connectionId={connection.id}
+          onDone={props.onClearManualAuth}
+          title={connection.title}
+        />
+      ) : null}
       {error ? (
         <InlineError>
           {toolboxErrorMessage(error, "Could not update the server.")}
         </InlineError>
       ) : null}
     </div>
+  );
+}
+
+function ManualMcpOAuthPanel(props: {
+  authorizationUrl: string;
+  complete: ReturnType<typeof useCompleteMcpOAuth>;
+  connectionId: string;
+  onDone(): void;
+  title: string;
+}) {
+  const [redirectUrl, setRedirectUrl] = useState("");
+  const { complete } = props;
+  const fieldId = `toolbox-mcp-manual-oauth-${props.connectionId}`;
+
+  return (
+    <form
+      className={toolboxInsetClass}
+      onSubmit={(event) => {
+        event.preventDefault();
+        complete.mutate(
+          { id: props.connectionId, redirectUrl: redirectUrl.trim() },
+          { onSuccess: props.onDone },
+        );
+      }}
+    >
+      <p className="m-0 text-sm font-medium text-dashboard-text">
+        Finish {props.title} sign-in
+      </p>
+      <ol className="m-0 grid gap-1 pl-4 text-xs text-dashboard-text-muted">
+        <li>
+          Sign in and approve access in the new tab — or{" "}
+          <OutboundLink
+            className={dashboardInlineLinkClass}
+            href={props.authorizationUrl}
+          >
+            open {props.title} sign-in again
+          </OutboundLink>
+          .
+        </li>
+        <li>
+          Your browser will redirect to a{" "}
+          <span className="font-mono">http://127.0.0.1:1455/callback?…</span>{" "}
+          page that cannot load. Copy the full URL from your address bar and
+          paste it below.
+        </li>
+      </ol>
+      <Field>
+        <FieldLabel htmlFor={fieldId}>Redirect URL</FieldLabel>
+        <Input
+          autoComplete="off"
+          className="font-mono"
+          id={fieldId}
+          onValueChange={setRedirectUrl}
+          placeholder="http://127.0.0.1:1455/callback?code=...&state=..."
+          required
+          value={redirectUrl}
+        />
+        <FieldDescription>
+          {props.title} only permits localhost OAuth redirects; once connected,
+          token refreshes run automatically on the server.
+        </FieldDescription>
+      </Field>
+      {complete.error ? (
+        <InlineError>
+          {toolboxErrorMessage(
+            complete.error,
+            `Could not finish ${props.title} sign-in.`,
+          )}
+        </InlineError>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          disabled={complete.isPending || !redirectUrl.trim()}
+          type="submit"
+        >
+          {complete.isPending ? "Connecting…" : "Complete connection"}
+        </Button>
+        <Button
+          disabled={complete.isPending}
+          onClick={props.onDone}
+          type="button"
+          variant="ghost"
+        >
+          Cancel
+        </Button>
+      </div>
+    </form>
   );
 }

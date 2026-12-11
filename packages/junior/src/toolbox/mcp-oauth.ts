@@ -38,6 +38,14 @@ import { ToolboxSetupError, withToolboxWrite } from "./store";
  */
 export const TOOLBOX_MCP_OAUTH_CALLBACK_PATH =
   "/_junior/toolbox/mcp/oauth/callback";
+/**
+ * Loopback redirect used when an MCP authorization server restricts dynamic
+ * client registration to localhost/loopback domains (for example Laravel Cloud).
+ */
+export const LOOPBACK_OAUTH_CALLBACK_URL = "http://127.0.0.1:1455/callback";
+
+/** How the Admin's browser finishes the OAuth sign-in. */
+export type ToolboxMcpOAuthCallbackMode = "redirect" | "manual_url";
 
 /**
  * The preset key of Sentry's hosted MCP server. Only `presetKey` marks that
@@ -54,6 +62,7 @@ type ToolboxApp = Pick<AppContext, "catalog" | "config" | "state" | "toolbox">;
 
 /** Which connection a pending sign-in is for, and who may finish it. */
 const oauthStateSchema = z.object({
+  callbackMode: z.enum(["redirect", "manual_url"]).default("redirect"),
   connectionId: z.string().min(1),
   startedBy: z.string().min(1),
   /** The server URL at start. A changed URL cannot finish the sign-in. */
@@ -112,6 +121,70 @@ function signInProviderName(id: string): string {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function oauthErrorCode(error: unknown): string | undefined {
+  return typeof error === "object" &&
+    error !== null &&
+    "errorCode" in error &&
+    typeof error.errorCode === "string"
+    ? error.errorCode
+    : undefined;
+}
+
+function isInvalidRedirectUriError(error: unknown): boolean {
+  if (oauthErrorCode(error) === "invalid_redirect_uri") {
+    return true;
+  }
+  return /redirect[_\s-]?uri|redirect\s+domain/i.test(errorMessage(error));
+}
+
+function oauthStartFailureMessage(
+  title: string,
+  error: unknown,
+  triedLoopback: boolean,
+): string {
+  // Never reflect raw provider error_description text into API responses:
+  // map only known OAuth error codes to fixed messages.
+  const code = oauthErrorCode(error);
+  if (triedLoopback && isInvalidRedirectUriError(error)) {
+    return `${title} rejected both Junior's callback URL and the localhost fallback.`;
+  }
+  if (code === "invalid_client_metadata") {
+    return `${title} rejected Junior's OAuth client metadata.`;
+  }
+  if (code === "unauthorized_client" || code === "access_denied") {
+    return `${title} refused OAuth client registration.`;
+  }
+  return `${title} did not start an OAuth sign-in. Check that the server supports MCP OAuth with dynamic client registration.`;
+}
+
+function parseManualCallbackParams(rawInput: string): URLSearchParams {
+  const trimmed = rawInput.trim();
+  if (!trimmed) {
+    throw new ToolboxSetupError(
+      `Paste the full ${LOOPBACK_OAUTH_CALLBACK_URL}?... URL from your browser address bar.`,
+    );
+  }
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith("http://") || lower.startsWith("https://")) {
+    let parsed: URL;
+    try {
+      parsed = new URL(trimmed);
+    } catch {
+      throw new ToolboxSetupError(
+        `That does not look like a valid callback URL. Paste the full ${LOOPBACK_OAUTH_CALLBACK_URL}?... URL from your browser address bar.`,
+      );
+    }
+    if (parsed.hostname !== "127.0.0.1" && parsed.hostname !== "localhost") {
+      throw new ToolboxSetupError(
+        `Paste the ${LOOPBACK_OAUTH_CALLBACK_URL}?... redirect URL from your browser address bar, not the server URL.`,
+      );
+    }
+    return parsed.searchParams;
+  }
+  const query = trimmed.startsWith("?") ? trimmed.slice(1) : trimmed;
+  return new URLSearchParams(query);
 }
 
 /**
@@ -194,26 +267,57 @@ async function findConnection(
 export async function startToolboxMcpOAuth(
   app: ToolboxApp,
   input: { id: string; origin: string; startedBy: string },
-): Promise<{ authorizationUrl: string }> {
+): Promise<{
+  authorizationUrl: string;
+  callbackMode: ToolboxMcpOAuthCallbackMode;
+}> {
   const connection = await findConnection(app, input.id);
   const url = await assertToolboxMcpUrl(connection.url);
-  let authorizationUrl: URL;
-  try {
-    ({ authorizationUrl } = await startMcpServiceAccountSignIn(app, {
+  const plugin = toolboxMcpServiceAccountDefinition({ ...connection, url });
+  const startWithRedirect = (redirectUrl: string) =>
+    startMcpServiceAccountSignIn(app, {
       fetchFn: toolboxFetch(),
-      plugin: toolboxMcpServiceAccountDefinition({ ...connection, url }),
-      redirectUrl: `${input.origin}${TOOLBOX_MCP_OAUTH_CALLBACK_PATH}`,
+      plugin,
+      redirectUrl,
       startedBy: input.startedBy,
-    }));
-  } catch (error) {
-    logWarn("dashboard.toolbox.mcp_oauth.start_failed", {
-      "app.toolbox.mcp_connection_id": connection.id,
-      "exception.message": errorMessage(error),
     });
-    throw new ToolboxSetupError(
-      `${connection.title} did not start an OAuth sign-in. Check that the server supports MCP OAuth with dynamic client registration.`,
-      502,
-    );
+
+  let authorizationUrl: URL;
+  let callbackMode: ToolboxMcpOAuthCallbackMode = "redirect";
+  try {
+    ({ authorizationUrl } = await startWithRedirect(
+      `${input.origin}${TOOLBOX_MCP_OAUTH_CALLBACK_PATH}`,
+    ));
+  } catch (error) {
+    if (isInvalidRedirectUriError(error)) {
+      // Some MCP servers (such as Laravel Cloud) only permit localhost/loopback
+      // redirect URIs for dynamic client registration. Retry with loopback and
+      // let the Admin paste the redirected URL back into the dashboard.
+      try {
+        ({ authorizationUrl } = await startWithRedirect(
+          LOOPBACK_OAUTH_CALLBACK_URL,
+        ));
+        callbackMode = "manual_url";
+      } catch (fallbackError) {
+        logWarn("dashboard.toolbox.mcp_oauth.start_failed", {
+          "app.toolbox.mcp_connection_id": connection.id,
+          "exception.message": errorMessage(fallbackError),
+        });
+        throw new ToolboxSetupError(
+          oauthStartFailureMessage(connection.title, fallbackError, true),
+          502,
+        );
+      }
+    } else {
+      logWarn("dashboard.toolbox.mcp_oauth.start_failed", {
+        "app.toolbox.mcp_connection_id": connection.id,
+        "exception.message": errorMessage(error),
+      });
+      throw new ToolboxSetupError(
+        oauthStartFailureMessage(connection.title, error, false),
+        502,
+      );
+    }
   }
   // A server picks the URL that the Admin's browser opens. Only HTTPS may
   // go there, never `javascript:` or a plain HTTP page.
@@ -233,13 +337,14 @@ export async function startToolboxMcpOAuth(
   await createEncryptedState(app, app.state).set(
     oauthStateKey(state),
     {
+      callbackMode,
       connectionId: connection.id,
       startedBy: input.startedBy,
       url: connection.url,
     } satisfies z.infer<typeof oauthStateSchema>,
     MCP_SERVICE_ACCOUNT_SIGN_IN_TTL_MS,
   );
-  return { authorizationUrl: authorizationUrl.toString() };
+  return { authorizationUrl: authorizationUrl.toString(), callbackMode };
 }
 
 /**
@@ -251,7 +356,11 @@ export async function startToolboxMcpOAuth(
 export async function startSentryMcpOAuth(
   app: ToolboxApp,
   input: { origin: string; startedBy: string },
-): Promise<{ authorizationUrl: string; connectionId: string }> {
+): Promise<{
+  authorizationUrl: string;
+  callbackMode: ToolboxMcpOAuthCallbackMode;
+  connectionId: string;
+}> {
   const connectionId = await withToolboxWrite(app, async () => {
     const connections = await listToolboxMcpConnections(app, {
       unreadable: "throw",
@@ -295,12 +404,12 @@ export async function startSentryMcpOAuth(
     });
     return id;
   });
-  const { authorizationUrl } = await startToolboxMcpOAuth(app, {
+  const { authorizationUrl, callbackMode } = await startToolboxMcpOAuth(app, {
     id: connectionId,
     origin: input.origin,
     startedBy: input.startedBy,
   });
-  return { authorizationUrl, connectionId };
+  return { authorizationUrl, callbackMode, connectionId };
 }
 
 /**
@@ -312,12 +421,20 @@ export async function startSentryMcpOAuth(
  */
 export async function completeToolboxMcpOAuth(
   app: ToolboxApp,
-  input: { callback: URLSearchParams; viewerEmail: string },
+  input: {
+    callback: URLSearchParams;
+    expectedConnectionId?: string;
+    expectedMode?: ToolboxMcpOAuthCallbackMode;
+    viewerEmail: string;
+  },
 ): Promise<{ connectionId: string; presetKey?: string; title: string }> {
+  const expectedMode = input.expectedMode ?? "redirect";
   const state = input.callback.get("state")?.trim();
   if (!state || state.length > 256) {
     throw new ToolboxSetupError(
-      "The sign-in did not return a state. Start it again from Admin.",
+      expectedMode === "manual_url"
+        ? `The pasted URL did not include a state parameter. Paste the full ${LOOPBACK_OAUTH_CALLBACK_URL}?... URL from your browser address bar.`
+        : "The sign-in did not return a state. Start it again from Admin.",
     );
   }
   const stored = oauthStateSchema.safeParse(
@@ -333,6 +450,30 @@ export async function completeToolboxMcpOAuth(
     throw new ToolboxSetupError(
       "Finish the sign-in as the Admin who started it.",
       403,
+    );
+  }
+  if (pending.callbackMode !== expectedMode) {
+    throw new ToolboxSetupError(
+      expectedMode === "manual_url"
+        ? "This sign-in completes through the browser redirect, not by pasting a URL."
+        : "This sign-in must be completed by pasting the loopback redirect URL in Admin.",
+    );
+  }
+  if (
+    input.expectedConnectionId &&
+    pending.connectionId !== input.expectedConnectionId
+  ) {
+    throw new ToolboxSetupError(
+      "That callback URL belongs to a different Remote MCP server. Paste the URL for this server.",
+    );
+  }
+  if (
+    expectedMode === "manual_url" &&
+    !input.callback.get("code")?.trim() &&
+    !input.callback.get("error")?.trim()
+  ) {
+    throw new ToolboxSetupError(
+      `The pasted URL did not include an authorization code. Paste the full ${LOOPBACK_OAUTH_CALLBACK_URL}?... URL from your browser address bar.`,
     );
   }
   await app.state.delete(oauthStateKey(state));
@@ -396,6 +537,23 @@ export async function completeToolboxMcpOAuth(
     presetKey: connection.presetKey,
     title: connection.title,
   };
+}
+
+/**
+ * Finish a loopback OAuth sign-in from the redirect URL that the Admin copied
+ * out of their browser address bar.
+ */
+export async function completeToolboxMcpOAuthFromUrl(
+  app: ToolboxApp,
+  input: { id: string; redirectUrl: string; viewerEmail: string },
+): Promise<{ connectionId: string; presetKey?: string; title: string }> {
+  const callback = parseManualCallbackParams(input.redirectUrl);
+  return await completeToolboxMcpOAuth(app, {
+    callback,
+    expectedConnectionId: input.id,
+    expectedMode: "manual_url",
+    viewerEmail: input.viewerEmail,
+  });
 }
 
 /**
