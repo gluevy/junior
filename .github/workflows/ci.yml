@@ -125,6 +125,7 @@ jobs:
               - packages/junior-pagerduty/**
               - packages/junior-restream/**
               - packages/junior-sentry/**
+              - packages/junior-stripe/**
               - packages/junior-vercel/**
               - packages/junior-vimeo/**
               - packages/junior-xdotcom/**

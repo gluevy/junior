@@ -327,7 +327,10 @@ function goToSignIn({ authorizationUrl }: { authorizationUrl: string }) {
   window.location.assign(authorizationUrl);
 }
 
-/** Open a loopback-fallback sign-in in a new tab so the Admin stays here to paste the URL. */
+/**
+ * Open a loopback-fallback sign-in in a new tab, so the Admin stays here to
+ * paste the URL.
+ */
 function openManualSignIn(authorizationUrl: string) {
   window.open(authorizationUrl, "_blank", "noopener,noreferrer");
 }

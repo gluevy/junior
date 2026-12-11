@@ -21,5 +21,6 @@ export const plugins = defineJuniorPlugins([
   linearPlugin(),
   notionPlugin(),
   sentryPlugin(),
+  "@sentry/junior-stripe",
   vercelPlugin(),
 ]);

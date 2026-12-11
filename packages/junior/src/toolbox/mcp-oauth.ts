@@ -40,7 +40,7 @@ export const TOOLBOX_MCP_OAUTH_CALLBACK_PATH =
   "/_junior/toolbox/mcp/oauth/callback";
 /**
  * Loopback redirect used when an MCP authorization server restricts dynamic
- * client registration to localhost/loopback domains (for example Laravel Cloud).
+ * client registration to loopback domains, such as Laravel Cloud.
  */
 export const LOOPBACK_OAUTH_CALLBACK_URL = "http://127.0.0.1:1455/callback";
 
@@ -148,10 +148,10 @@ function oauthStartFailureMessage(
   // map only known OAuth error codes to fixed messages.
   const code = oauthErrorCode(error);
   if (triedLoopback && isInvalidRedirectUriError(error)) {
-    return `${title} rejected both Junior's callback URL and the localhost fallback.`;
+    return `${title} rejected both the callback URL and the localhost fallback.`;
   }
   if (code === "invalid_client_metadata") {
-    return `${title} rejected Junior's OAuth client metadata.`;
+    return `${title} rejected the OAuth client metadata.`;
   }
   if (code === "unauthorized_client" || code === "access_denied") {
     return `${title} refused OAuth client registration.`;

@@ -182,6 +182,7 @@ export const TOOLBOX_PRESETS: readonly ToolboxPreset[] = [
     category: "payments",
     sourceUrl: "https://mcp.stripe.com",
     authMode: "bearer",
+    nativePluginName: "stripe",
     connectionGuide: {
       steps: [
         "Create a restricted Stripe API key with read access.",

@@ -37,6 +37,7 @@ fixed behavior that code must control.
 | [PagerDuty](/extend/pagerduty-plugin/)         | On-call, schedules, and incidents (read-only) |
 | [Restream](/extend/restream-plugin/)           | Live stream events, chat, and recordings      |
 | [Sentry](/extend/sentry-plugin/)               | Sentry issues, telemetry, and issue webhooks  |
+| [Stripe](/extend/stripe-plugin/)               | Stripe accounts, Connect, and webhooks        |
 | [Vercel](/extend/vercel-plugin/)               | Vercel projects and deployments               |
 | [Vimeo](/extend/vimeo-plugin/)                 | Private video uploads and processing status   |
 | [X](/extend/xdotcom-plugin/)                   | Public X posts and accounts (read-only)       |
