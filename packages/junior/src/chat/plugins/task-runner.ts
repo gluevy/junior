@@ -456,6 +456,7 @@ function taskPluginContext(
     id: pluginTaskId(message),
     log: createPluginLogger(pluginName),
     model: createPluginModel(options.app.config, pluginName, plugin.model, {
+      app: options.app,
       onCost,
       signal: options.signal,
     }),

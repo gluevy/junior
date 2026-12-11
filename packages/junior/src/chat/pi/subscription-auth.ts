@@ -1,10 +1,8 @@
 /**
  * OAuth credential storage and refresh for direct pi-ai providers.
  *
- * A personal subscription belongs to one Junior User. Runtime turns read only
- * the credential of the User whose turn it is. Without a User, only the
- * operator's env token or the local CLI file applies. The deployment-wide
- * state keys from before per-user storage are legacy and never run a turn.
+ * Scopes are `user:<id>:<provider>` (personal) and `workspace:<provider>`
+ * (admin-managed). Legacy unscoped keys are never read.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -62,10 +60,12 @@ export interface ModelAuthOverrides {
   modelAuthFile?: string | undefined;
 }
 
-/** Options for one credential read: the owning User, or CLI overrides. */
+/** Options for one credential read: personal, workspace, or CLI overrides. */
 export interface SubscriptionCredentialScope extends ModelAuthOverrides {
   /** The Junior User whose personal credential to use. */
   userId?: string | undefined;
+  /** True to read the Admin-connected workspace credential. */
+  workspace?: boolean | undefined;
 }
 
 /** Thrown when a turn needs a credential that is not stored. */
@@ -88,6 +88,10 @@ function userStateKey(userId: string, provider: SubscriptionProviderId) {
   return `${userModelAuthKeyPrefix(userId)}:${provider}`;
 }
 
+function workspaceStateKey(provider: SubscriptionProviderId): string {
+  return `${MODEL_AUTH_KEY_PREFIX}:workspace:${provider}`;
+}
+
 /**
  * The lock of one User's credential for one provider. Save, disconnect, and
  * refresh all hold it, so a refresh never undoes a disconnect or overwrites
@@ -98,6 +102,13 @@ export function credentialLockKey(
   provider: SubscriptionProviderId,
 ): string {
   return `${userStateKey(userId, provider)}:lock`;
+}
+
+/** The lock of the workspace credential for one provider. */
+export function workspaceCredentialLockKey(
+  provider: SubscriptionProviderId,
+): string {
+  return `${workspaceStateKey(provider)}:lock`;
 }
 
 function getEnvToken(
@@ -216,21 +227,46 @@ function deleteLocalCredential(
 }
 
 /** One stored credential, and whether its encryption key is stale. */
-interface StoredUserCredential {
+interface StoredCredential {
   credential: SubscriptionOAuthCredential;
   stale: boolean;
 }
 
-async function readStoredUserCredential(
-  app: ModelAuthApp,
+interface StateCredentialTarget {
+  stateKey: string;
+  lockKey: string;
+  provider: SubscriptionProviderId;
+  label: string;
+}
+
+function userCredentialTarget(
   userId: string,
   provider: SubscriptionProviderId,
-): Promise<StoredUserCredential | undefined> {
-  const stored = await readEncryptedState(
-    app,
-    app.state,
-    userStateKey(userId, provider),
-  );
+): StateCredentialTarget {
+  return {
+    stateKey: userStateKey(userId, provider),
+    lockKey: credentialLockKey(userId, provider),
+    provider,
+    label: `personal "${provider}"`,
+  };
+}
+
+function workspaceCredentialTarget(
+  provider: SubscriptionProviderId,
+): StateCredentialTarget {
+  return {
+    stateKey: workspaceStateKey(provider),
+    lockKey: workspaceCredentialLockKey(provider),
+    provider,
+    label: `workspace "${provider}"`,
+  };
+}
+
+async function readStoredCredential(
+  app: ModelAuthApp,
+  stateKey: string,
+): Promise<StoredCredential | undefined> {
+  const stored = await readEncryptedState(app, app.state, stateKey);
   if (!stored) {
     return undefined;
   }
@@ -240,12 +276,11 @@ async function readStoredUserCredential(
     : undefined;
 }
 
-async function readUserCredential(
+async function readStateCredential(
   app: ModelAuthApp,
-  userId: string,
-  provider: SubscriptionProviderId,
+  stateKey: string,
 ): Promise<SubscriptionOAuthCredential | undefined> {
-  return (await readStoredUserCredential(app, userId, provider))?.credential;
+  return (await readStoredCredential(app, stateKey))?.credential;
 }
 
 function sameCredential(
@@ -260,17 +295,16 @@ function sameCredential(
   );
 }
 
-// Run one write of a User's credential under its lock, fenced right before
+// Run one write of a state credential under its lock, fenced right before
 // the write. Waits out an in-flight refresh of the same credential.
 async function withCredentialWriteLock(
   app: ModelAuthApp,
-  userId: string,
-  provider: SubscriptionProviderId,
+  target: StateCredentialTarget,
   write: () => Promise<void>,
 ): Promise<void> {
   const attempt = await withLock(
     app.state,
-    credentialLockKey(userId, provider),
+    target.lockKey,
     async (lock) => {
       await fenceLock(app.state, lock, MUTATION_LOCK_TTL_MS);
       await write();
@@ -283,20 +317,19 @@ async function withCredentialWriteLock(
   );
   if (!attempt.acquired) {
     throw new Error(
-      `Your "${provider}" subscription is being refreshed. Try again.`,
+      `The ${target.label} subscription is being refreshed. Try again.`,
     );
   }
 }
 
-async function writeUserCredential(
+async function writeStateCredential(
   app: ModelAuthApp,
-  userId: string,
-  provider: SubscriptionProviderId,
+  stateKey: string,
   credential: SubscriptionOAuthCredential,
 ): Promise<void> {
   const parsed = subscriptionOAuthCredentialSchema.parse(credential);
   const secrets = createEncryptedState(app, app.state);
-  await secrets.set(userStateKey(userId, provider), parsed, MODEL_AUTH_TTL_MS);
+  await secrets.set(stateKey, parsed, MODEL_AUTH_TTL_MS);
 }
 
 /** True when the User has a stored credential for the provider. */
@@ -305,27 +338,47 @@ export async function hasUserSubscriptionCredential(
   userId: string,
   provider: SubscriptionProviderId,
 ): Promise<boolean> {
-  return (await readUserCredential(app, userId, provider)) !== undefined;
+  return (
+    (await readStateCredential(app, userStateKey(userId, provider))) !==
+    undefined
+  );
+}
+
+/** True when the workspace has a stored credential for the provider. */
+export async function hasWorkspaceSubscriptionCredential(
+  app: ModelAuthApp,
+  provider: SubscriptionProviderId,
+): Promise<boolean> {
+  return (
+    (await readStateCredential(app, workspaceStateKey(provider))) !== undefined
+  );
 }
 
 /**
  * Save OAuth credentials. With `userId`, they go to that User's encrypted
- * state only. Without one, they go to the local CLI file only.
+ * state. With `workspace`, they go to workspace encrypted state. Otherwise
+ * they go to the local CLI file.
  */
 export async function saveSubscriptionCredential(
   app: ModelAuthApp | undefined,
   provider: SubscriptionProviderId,
   credential: SubscriptionOAuthCredential,
-  options: { userId?: string | undefined; modelAuthFile?: string } = {},
+  options: {
+    userId?: string | undefined;
+    workspace?: boolean | undefined;
+    modelAuthFile?: string;
+  } = {},
 ): Promise<void> {
   const parsed = subscriptionOAuthCredentialSchema.parse(credential);
-  if (options.userId) {
+  if (options.userId || options.workspace) {
     if (!app) {
-      throw new Error("Saving a personal credential needs app state.");
+      throw new Error("Saving a stored credential needs app state.");
     }
-    const { userId } = options;
-    await withCredentialWriteLock(app, userId, provider, async () => {
-      await writeUserCredential(app, userId, provider, parsed);
+    const target = options.userId
+      ? userCredentialTarget(options.userId, provider)
+      : workspaceCredentialTarget(provider);
+    await withCredentialWriteLock(app, target, async () => {
+      await writeStateCredential(app, target.stateKey, parsed);
     });
     return;
   }
@@ -337,21 +390,28 @@ export async function saveSubscriptionCredential(
 }
 
 /**
- * Remove OAuth credentials. With `userId`, only that User's stored
- * credential goes. Without one, only the local CLI file entry goes.
+ * Remove OAuth credentials. With `userId`, only that User's credential goes.
+ * With `workspace`, only the workspace credential goes. Otherwise the local
+ * CLI file entry goes.
  */
 export async function deleteSubscriptionCredential(
   app: ModelAuthApp | undefined,
   provider: SubscriptionProviderId,
-  options: { userId?: string | undefined; modelAuthFile?: string } = {},
+  options: {
+    userId?: string | undefined;
+    workspace?: boolean | undefined;
+    modelAuthFile?: string;
+  } = {},
 ): Promise<void> {
-  if (options.userId) {
+  if (options.userId || options.workspace) {
     if (!app) {
-      throw new Error("Removing a personal credential needs app state.");
+      throw new Error("Removing a stored credential needs app state.");
     }
-    const { userId } = options;
-    await withCredentialWriteLock(app, userId, provider, async () => {
-      await app.state.delete(userStateKey(userId, provider));
+    const target = options.userId
+      ? userCredentialTarget(options.userId, provider)
+      : workspaceCredentialTarget(provider);
+    await withCredentialWriteLock(app, target, async () => {
+      await app.state.delete(target.stateKey);
     });
     return;
   }
@@ -388,20 +448,23 @@ function statusFromCredential(
 
 /**
  * Inspect subscription credentials for every provider. With `userId`, only
- * that User's stored credentials count. Without one, the env token and the
- * local CLI file count.
+ * that User's credentials count. With `workspace`, only workspace credentials
+ * count. Otherwise the env token and the local CLI file count.
  */
 export async function listSubscriptionAuthStatus(
   app: ModelAuthApp | undefined,
   scope: SubscriptionCredentialScope = {},
 ): Promise<SubscriptionAuthStatus[]> {
-  const { userId } = scope;
-  if (userId) {
+  const { userId, workspace } = scope;
+  if (userId || workspace) {
     if (!app) {
-      throw new Error("Reading personal credentials needs app state.");
+      throw new Error("Reading stored credentials needs app state.");
     }
     return await mapBounded(SUBSCRIPTION_PROVIDERS, async (provider) => {
-      const credential = await readUserCredential(app, userId, provider);
+      const stateKey = userId
+        ? userStateKey(userId, provider)
+        : workspaceStateKey(provider);
+      const credential = await readStateCredential(app, stateKey);
       return credential
         ? statusFromCredential(provider, "state", credential)
         : { provider, source: "none" as const };
@@ -447,47 +510,46 @@ async function credentialToApiKey(
 }
 
 function disconnectedError(
-  provider: SubscriptionProviderId,
+  target: StateCredentialTarget,
 ): SubscriptionCredentialMissingError {
   return new SubscriptionCredentialMissingError(
-    provider,
-    `The personal "${provider}" subscription was disconnected.`,
+    target.provider,
+    `The ${target.label} subscription was disconnected.`,
   );
 }
 
-// Refresh, or move to the active encryption key, the stored credential
-// under its lock. Every decision reads the credential inside the lock, and
-// the write happens only while the lock is held and the credential is
-// still the one that was refreshed: a disconnect or reconnect wins.
-async function renewUserCredential(
+// Refresh, or move to the active encryption key, a stored credential under
+// its lock. Every decision reads inside the lock, and the write happens only
+// while the lock is held and the credential is unchanged: a disconnect or
+// reconnect wins.
+async function renewStateCredential(
   app: ModelAuthApp,
-  userId: string,
-  provider: SubscriptionProviderId,
+  target: StateCredentialTarget,
 ): Promise<SubscriptionOAuthCredential> {
   const attempt = await withLock(
     app.state,
-    credentialLockKey(userId, provider),
+    target.lockKey,
     async (lock) => {
-      const latest = await readStoredUserCredential(app, userId, provider);
+      const latest = await readStoredCredential(app, target.stateKey);
       if (!latest) {
-        throw disconnectedError(provider);
+        throw disconnectedError(target);
       }
       const before = latest.credential;
       const next = isExpired(before)
-        ? await refreshViaPiOAuth(provider, before)
+        ? await refreshViaPiOAuth(target.provider, before)
         : before;
       if (next === before && !latest.stale) {
         return before;
       }
       await fenceLock(app.state, lock, MUTATION_LOCK_TTL_MS);
-      const current = await readUserCredential(app, userId, provider);
+      const current = await readStateCredential(app, target.stateKey);
       if (!current) {
-        throw disconnectedError(provider);
+        throw disconnectedError(target);
       }
       if (!sameCredential(current, before)) {
         return current;
       }
-      await writeUserCredential(app, userId, provider, next);
+      await writeStateCredential(app, target.stateKey, next);
       return next;
     },
     {
@@ -501,55 +563,57 @@ async function renewUserCredential(
   }
   // Another request held the lock past the wait budget. Use a fresh token it
   // saved, or fail retryably rather than handing out an expired token.
-  const latest = await readUserCredential(app, userId, provider);
+  const latest = await readStateCredential(app, target.stateKey);
   if (!latest) {
-    throw disconnectedError(provider);
+    throw disconnectedError(target);
   }
   if (isExpired(latest)) {
     throw new Error(
-      `Timed out waiting for "${provider}" OAuth token refresh. Try again.`,
+      `Timed out waiting for "${target.provider}" OAuth token refresh. Try again.`,
     );
   }
   return latest;
 }
 
-async function resolveUserApiKey(
+async function resolveStateApiKey(
   app: ModelAuthApp,
-  userId: string,
-  provider: SubscriptionProviderId,
+  target: StateCredentialTarget,
 ): Promise<string> {
-  const stored = await readStoredUserCredential(app, userId, provider);
+  const stored = await readStoredCredential(app, target.stateKey);
   if (!stored) {
     throw new SubscriptionCredentialMissingError(
-      provider,
-      `No personal "${provider}" subscription is connected for this user.`,
+      target.provider,
+      `No ${target.label} subscription is connected.`,
     );
   }
   const credential =
     isExpired(stored.credential) || stored.stale
-      ? await renewUserCredential(app, userId, provider)
+      ? await renewStateCredential(app, target)
       : stored.credential;
-  return await credentialToApiKey(provider, credential);
+  return await credentialToApiKey(target.provider, credential);
 }
 
 /**
  * Resolve a live access token for a direct pi-ai OAuth subscription
  * provider, refreshing and saving rotated tokens when expired.
  *
- * With `userId`, only that User's stored credential applies. Without one,
- * only the operator's env token or the local CLI file applies: never
- * another User's credential or a legacy deployment-wide credential.
+ * With `userId`, only that User's credential applies. With `workspace`, only
+ * the workspace credential applies. Without either, only the operator's env
+ * token or the local CLI file applies: never legacy unscoped state.
  */
 export async function resolveSubscriptionApiKey(
   app: ModelAuthApp | undefined,
   provider: SubscriptionProviderId,
   scope: SubscriptionCredentialScope = {},
 ): Promise<string> {
-  if (scope.userId) {
+  if (scope.userId || scope.workspace) {
     if (!app) {
-      throw new Error("Reading a personal credential needs app state.");
+      throw new Error("Reading a stored credential needs app state.");
     }
-    return await resolveUserApiKey(app, scope.userId, provider);
+    const target = scope.userId
+      ? userCredentialTarget(scope.userId, provider)
+      : workspaceCredentialTarget(provider);
+    return await resolveStateApiKey(app, target);
   }
   const envToken = getEnvToken(provider, app, scope);
   if (envToken) {

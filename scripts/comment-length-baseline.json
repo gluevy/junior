@@ -823,7 +823,7 @@
     "packages/junior/src/chat/oauth-authorization.ts": 2,
     "packages/junior/src/chat/oauth-flow.ts": 1,
     "packages/junior/src/chat/oauth-response.ts": 1,
-    "packages/junior/src/chat/pi/client.ts": 4,
+    "packages/junior/src/chat/pi/client.ts": 2,
     "packages/junior/src/chat/pi/gateway-auth.ts": 1,
     "packages/junior/src/core/model/pi-messages.ts": 1,
     "packages/junior/src/chat/pi/transcript.ts": 6,

@@ -366,6 +366,10 @@ describe("turn model routing", () => {
     expect(await readModelSubscriptionPolicy(testApp())).toEqual({
       allowPersonalSubscriptions: true,
       fallbackToGateway: true,
+      workspaceModelId: null,
+      auxiliaryRouting: "gateway",
+      workspaceAuxiliaryModelId: null,
+      useFastMemoryModel: true,
     });
   });
 

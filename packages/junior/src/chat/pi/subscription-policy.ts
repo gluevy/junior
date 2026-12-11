@@ -1,10 +1,11 @@
 /**
- * Workspace policy for personal model subscriptions and each User's preferred
- * subscription model.
+ * Workspace policy for personal and workspace model subscriptions, auxiliary
+ * routing (hybrid vs full subscription), and each User's preferred model.
  */
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import {
+  defaultSubscriptionModelId,
   findGatewayModel,
   parseSubscriptionModelId,
   type SubscriptionProviderId,
@@ -12,6 +13,7 @@ import {
 import {
   deleteSubscriptionCredential,
   hasUserSubscriptionCredential,
+  hasWorkspaceSubscriptionCredential,
   MODEL_AUTH_KEY_PREFIX,
   MODEL_AUTH_TTL_MS,
   userModelAuthKeyPrefix,
@@ -20,15 +22,28 @@ import { fenceLock, MUTATION_LOCK_TTL_MS, withLock } from "@/chat/state/locks";
 
 const POLICY_KEY = `${MODEL_AUTH_KEY_PREFIX}:policy`;
 
+/** Where auxiliary LLM helpers (memory, guardian, titles, vision) run. */
+export const AUXILIARY_ROUTING_MODES = ["gateway", "subscription"] as const;
+export type AuxiliaryRoutingMode = (typeof AUXILIARY_ROUTING_MODES)[number];
+
 export const modelSubscriptionPolicySchema = z
   .object({
     allowPersonalSubscriptions: z.boolean(),
     fallbackToGateway: z.boolean(),
+    workspaceModelId: z.string().nullable().default(null),
+    auxiliaryRouting: z.enum(AUXILIARY_ROUTING_MODES).default("gateway"),
+    workspaceAuxiliaryModelId: z.string().nullable().default(null),
+    useFastMemoryModel: z.boolean().default(true),
   })
   .strict();
 
-/** What the workspace allows for personal model subscriptions. */
-export type ModelSubscriptionPolicy = z.infer<
+/** What the workspace allows and routes for model subscriptions. */
+export type ModelSubscriptionPolicy = z.output<
+  typeof modelSubscriptionPolicySchema
+>;
+
+/** Input accepted when updating the workspace policy. */
+export type ModelSubscriptionPolicyInput = z.input<
   typeof modelSubscriptionPolicySchema
 >;
 
@@ -36,9 +51,14 @@ export type ModelSubscriptionPolicy = z.infer<
 export const DEFAULT_MODEL_SUBSCRIPTION_POLICY: ModelSubscriptionPolicy = {
   allowPersonalSubscriptions: true,
   fallbackToGateway: true,
+  workspaceModelId: null,
+  auxiliaryRouting: "gateway",
+  workspaceAuxiliaryModelId: null,
+  useFastMemoryModel: true,
 };
 
 type StateApp = Pick<AppContext, "state">;
+type SubscriptionPolicyApp = Pick<AppContext, "config" | "state">;
 
 /** The stored failure reason of a Turn that needs a personal subscription. */
 export const MODEL_SUBSCRIPTION_REQUIRED_FAILURE_REASON =
@@ -74,25 +94,128 @@ export async function readModelSubscriptionPolicy(
   return parsed.success ? parsed.data : DEFAULT_MODEL_SUBSCRIPTION_POLICY;
 }
 
-/** Save the workspace policy under a lock, fenced before the write. */
-export async function saveModelSubscriptionPolicy(
+async function withPolicyLock<T>(
   app: StateApp,
-  policy: ModelSubscriptionPolicy,
-): Promise<ModelSubscriptionPolicy> {
-  const parsed = modelSubscriptionPolicySchema.parse(policy);
+  run: (fence: () => Promise<void>) => Promise<T>,
+): Promise<T> {
   const attempt = await withLock(
     app.state,
     `${POLICY_KEY}:lock`,
-    async (lock) => {
-      await fenceLock(app.state, lock);
-      await app.state.set(POLICY_KEY, parsed);
+    async (lock) =>
+      await run(async () => {
+        await fenceLock(app.state, lock, MUTATION_LOCK_TTL_MS);
+      }),
+    {
+      ttlMs: MUTATION_LOCK_TTL_MS,
+      waitMs: 4 * MUTATION_LOCK_TTL_MS,
+      keepAlive: true,
     },
-    { ttlMs: MUTATION_LOCK_TTL_MS, waitMs: MUTATION_LOCK_TTL_MS },
   );
   if (!attempt.acquired) {
     throw new Error("Another admin is changing the model policy. Try again.");
   }
-  return parsed;
+  return attempt.value;
+}
+
+async function assertWorkspaceSubscriptionModel(
+  app: SubscriptionPolicyApp,
+  rawModelId: string | null,
+): Promise<string | null> {
+  const trimmed = rawModelId?.trim() || null;
+  if (!trimmed) return null;
+  const provider = parseSubscriptionModelId(trimmed)?.provider;
+  if (!provider || !findGatewayModel(trimmed)) {
+    throw new Error(`Unknown subscription model id: ${trimmed}`);
+  }
+  if (!(await hasWorkspaceSubscriptionCredential(app, provider))) {
+    throw new SubscriptionNotConnectedError(provider);
+  }
+  return trimmed;
+}
+
+/** Save the workspace policy under a lock, fenced before the write. */
+export async function saveModelSubscriptionPolicy(
+  app: SubscriptionPolicyApp,
+  policy: ModelSubscriptionPolicyInput,
+): Promise<ModelSubscriptionPolicy> {
+  const parsed = modelSubscriptionPolicySchema.parse(policy);
+  return await withPolicyLock(app, async (fence) => {
+    const workspaceModelId = await assertWorkspaceSubscriptionModel(
+      app,
+      parsed.workspaceModelId,
+    );
+    const workspaceAuxiliaryModelId = await assertWorkspaceSubscriptionModel(
+      app,
+      parsed.workspaceAuxiliaryModelId,
+    );
+    const normalized: ModelSubscriptionPolicy = {
+      ...parsed,
+      workspaceModelId,
+      workspaceAuxiliaryModelId,
+    };
+    await fence();
+    await app.state.set(POLICY_KEY, normalized);
+    return normalized;
+  });
+}
+
+/**
+ * Pick the default workspace subscription model for `provider` when no
+ * workspace subscription model is selected yet.
+ */
+export async function autoSelectWorkspaceModel(
+  app: SubscriptionPolicyApp,
+  provider: SubscriptionProviderId,
+): Promise<ModelSubscriptionPolicy> {
+  const candidate = defaultSubscriptionModelId(provider);
+  return await withPolicyLock(app, async (fence) => {
+    const current = await readModelSubscriptionPolicy(app);
+    if (
+      current.workspaceModelId ||
+      !candidate ||
+      !(await hasWorkspaceSubscriptionCredential(app, provider))
+    ) {
+      return current;
+    }
+    const next: ModelSubscriptionPolicy = {
+      ...current,
+      workspaceModelId: candidate,
+    };
+    await fence();
+    await app.state.set(POLICY_KEY, next);
+    return next;
+  });
+}
+
+/**
+ * Disconnect a workspace subscription and clear any workspace model picks
+ * that still use that provider.
+ */
+export async function disconnectWorkspaceSubscription(
+  app: SubscriptionPolicyApp,
+  provider: SubscriptionProviderId,
+): Promise<void> {
+  await withPolicyLock(app, async (fence) => {
+    const current = await readModelSubscriptionPolicy(app);
+    const clearMain =
+      current.workspaceModelId !== null &&
+      parseSubscriptionModelId(current.workspaceModelId)?.provider === provider;
+    const clearAux =
+      current.workspaceAuxiliaryModelId !== null &&
+      parseSubscriptionModelId(current.workspaceAuxiliaryModelId)?.provider ===
+        provider;
+    if (clearMain || clearAux) {
+      await fence();
+      await app.state.set(POLICY_KEY, {
+        ...current,
+        workspaceModelId: clearMain ? null : current.workspaceModelId,
+        workspaceAuxiliaryModelId: clearAux
+          ? null
+          : current.workspaceAuxiliaryModelId,
+      });
+    }
+    await deleteSubscriptionCredential(app, provider, { workspace: true });
+  });
 }
 
 function userActiveModelKey(userId: string): string {
@@ -176,6 +299,35 @@ export async function saveUserActiveModelOverride(
     await fence();
     await app.state.set(userActiveModelKey(userId), trimmed, MODEL_AUTH_TTL_MS);
     return trimmed;
+  });
+}
+
+/**
+ * Pick the default model of `provider` for one User when they have no active
+ * subscription model selected yet.
+ */
+export async function autoSelectUserActiveModel(
+  app: SubscriptionPolicyApp,
+  userId: string,
+  provider: SubscriptionProviderId,
+): Promise<string | null> {
+  const candidate = defaultSubscriptionModelId(provider);
+  return await withActiveModelLock(app, userId, async (fence) => {
+    const active = await readUserActiveModelOverride(app, userId);
+    if (
+      active ||
+      !candidate ||
+      !(await hasUserSubscriptionCredential(app, userId, provider))
+    ) {
+      return active;
+    }
+    await fence();
+    await app.state.set(
+      userActiveModelKey(userId),
+      candidate,
+      MODEL_AUTH_TTL_MS,
+    );
+    return candidate;
   });
 }
 

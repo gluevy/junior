@@ -8,6 +8,7 @@ import {
 import {
   findGatewayModel,
   GATEWAY_PROVIDER,
+  isSubscriptionModelId,
   resolveGatewayModel,
 } from "@/chat/pi/gateway-models";
 import { createGatewayProvider } from "@ai-sdk/gateway";
@@ -46,7 +47,7 @@ import {
 
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ModelStream } from "@/chat/pi/model-streams";
-import type * as z from "zod";
+import * as z from "zod";
 import type { ZodTypeAny } from "zod";
 import {
   languageModelPiUsage,
@@ -329,10 +330,99 @@ function bestEffortObjectCompletionCost(
   }
 }
 
-/** Execute a schema-constrained completion using the AI SDK structured output path. */
+function extractJsonCandidate(text: string): string {
+  const trimmed = text.trim();
+  const objStart = trimmed.indexOf("{");
+  const objEnd = trimmed.lastIndexOf("}");
+  const arrStart = trimmed.indexOf("[");
+  const arrEnd = trimmed.lastIndexOf("]");
+  if (
+    objStart >= 0 &&
+    objEnd > objStart &&
+    (arrStart < 0 || objStart < arrStart)
+  ) {
+    return trimmed.slice(objStart, objEnd + 1);
+  }
+  if (arrStart >= 0 && arrEnd > arrStart) {
+    return trimmed.slice(arrStart, arrEnd + 1);
+  }
+  return trimmed;
+}
+
+function formatDecisionInput(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value === null || value === undefined) return "";
+  return JSON.stringify(value);
+}
+
+async function completeObjectViaSubscription<TSchema extends ZodTypeAny>(
+  params: {
+    gatewayApiKey: string | undefined;
+    resolveApiKey: (provider: string) => Promise<GatewayCredential>;
+    stream: Parameters<typeof completeText>[0]["stream"];
+    modelId: string;
+    schema: TSchema;
+    system?: string;
+    prompt: string;
+    thinkingLevel?: ThinkingLevel;
+    maxTokens?: number;
+    signal?: AbortSignal | undefined;
+    metadata?: Record<string, unknown>;
+    promptName?: string;
+  },
+  maxOutputTokens: number | undefined,
+): Promise<{ costUsd?: number; object: z.infer<TSchema> }> {
+  const jsonSchema = JSON.stringify(z.toJSONSchema(params.schema));
+  const system = [
+    params.system?.trim(),
+    "Return ONLY a single valid JSON value matching this JSON Schema. Do not wrap in markdown or add prose.",
+    jsonSchema,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  const { message, text } = await completeText({
+    gatewayApiKey: params.gatewayApiKey,
+    resolveApiKey: params.resolveApiKey,
+    stream: params.stream,
+    modelId: params.modelId,
+    system,
+    messages: [{ role: "user", content: params.prompt, timestamp: Date.now() }],
+    thinkingLevel: params.thinkingLevel,
+    maxTokens: maxOutputTokens,
+    signal: params.signal,
+    metadata: params.metadata,
+    promptName: params.promptName,
+  });
+  if (message.stopReason === "length" && text.length === 0) {
+    throw createProviderError(structuredOutputLengthError(), {
+      kind: "invalid_response",
+      modelId: params.modelId,
+    });
+  }
+  try {
+    const parsed: unknown = JSON.parse(extractJsonCandidate(text));
+    const object = params.schema.parse(parsed);
+    const costUsd = message.usage.cost.total;
+    return {
+      object,
+      ...(Number.isFinite(costUsd) && costUsd >= 0 ? { costUsd } : undefined),
+    };
+  } catch (error) {
+    throw createProviderError(error, {
+      kind: "invalid_response",
+      modelId: params.modelId,
+    });
+  }
+}
+
+/** Execute a schema-constrained completion via AI Gateway or a subscription. */
 export async function completeObject<TSchema extends ZodTypeAny>(params: {
   /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
   gatewayApiKey: string | undefined;
+  /** Optional provider-aware credential resolver for subscription models. */
+  resolveApiKey?: (provider: string) => Promise<GatewayCredential>;
+  /** Optional pi-ai stream used when `modelId` is a subscription model. */
+  stream?: Parameters<typeof completeText>[0]["stream"];
   modelId: string;
   schema: TSchema;
   system?: string;
@@ -349,6 +439,20 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
     params.maxTokens,
     findGatewayModel(params.modelId)?.maxTokens,
   );
+  if (
+    isSubscriptionModelId(params.modelId) &&
+    params.resolveApiKey &&
+    params.stream
+  ) {
+    return await completeObjectViaSubscription(
+      {
+        ...params,
+        resolveApiKey: params.resolveApiKey,
+        stream: params.stream,
+      },
+      maxOutputTokens,
+    );
+  }
   const credential = await resolveGatewayCredential(params.gatewayApiKey);
   const provider = createGatewayProvider({ apiKey: credential.token });
   try {
@@ -413,12 +517,12 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
   }
 }
 
-/** Answer typed decision questions with an AI Gateway decision model, such as Jev. */
-export async function completeDecision<
+async function completeDecisionViaSubscription<
   const TQuestions extends Record<string, Experimental_DecisionQuestion>,
 >(params: {
-  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
   gatewayApiKey: string | undefined;
+  resolveApiKey: (provider: string) => Promise<GatewayCredential>;
+  stream: Parameters<typeof completeText>[0]["stream"];
   modelId: string;
   state: Experimental_DecisionState;
   questions: TQuestions;
@@ -429,6 +533,102 @@ export async function completeDecision<
   answers: Experimental_DecisionResult<TQuestions>["answers"];
   costUsd?: number;
 }> {
+  const entries = Object.entries(params.questions);
+  const questionSchemas: Record<string, ZodTypeAny> = {};
+  const allowedByKey = new Map<string, Set<string>>();
+  const questionBlocks: string[] = [];
+  for (const [key, question] of entries) {
+    if (question.type !== "choice") {
+      throw new Error(`Unsupported subscription decision question type.`);
+    }
+    const choices = Object.keys(question.criteria);
+    allowedByKey.set(key, new Set(choices));
+    const [first, ...rest] = choices;
+    questionSchemas[key] = first ? z.enum([first, ...rest]) : z.string();
+    const criteriaLines = Object.entries(question.criteria).map(
+      ([choice, desc]) => `  - ${choice}: ${formatDecisionInput(desc)}`,
+    );
+    questionBlocks.push(
+      `Question "${key}":\n${formatDecisionInput(question.instructions)}\nChoices:\n${criteriaLines.join("\n")}`,
+    );
+  }
+  const stateText = formatDecisionInput(params.state);
+  const result = await completeObject({
+    gatewayApiKey: params.gatewayApiKey,
+    resolveApiKey: params.resolveApiKey,
+    stream: params.stream,
+    modelId: params.modelId,
+    schema: z.object(questionSchemas).strict(),
+    system:
+      "Evaluate each decision question against the provided state and return a JSON object mapping each question key to its chosen label.",
+    prompt: `State:\n${stateText}\n\n${questionBlocks.join("\n\n")}`,
+    maxTokens: 256,
+    signal: params.signal,
+    metadata: params.metadata,
+    promptName: params.promptName,
+  });
+  const answersSchema = z.custom<
+    Experimental_DecisionResult<TQuestions>["answers"]
+  >((value) => {
+    if (!value || typeof value !== "object") return false;
+    const record = Object.fromEntries(Object.entries(value));
+    return entries.every(([key]) => {
+      const answer: unknown = record[key];
+      if (!answer || typeof answer !== "object" || !("choice" in answer)) {
+        return false;
+      }
+      const choice = answer.choice;
+      return (
+        typeof choice === "string" &&
+        (allowedByKey.get(key)?.has(choice) ?? false)
+      );
+    });
+  });
+  const answers = answersSchema.parse(
+    Object.fromEntries(
+      entries.map(([key]) => [key, { choice: result.object[key] }]),
+    ),
+  );
+  return {
+    answers,
+    ...(result.costUsd !== undefined ? { costUsd: result.costUsd } : undefined),
+  };
+}
+
+/** Answer typed decision questions via AI Gateway or a subscription. */
+export async function completeDecision<
+  const TQuestions extends Record<string, Experimental_DecisionQuestion>,
+>(params: {
+  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
+  gatewayApiKey: string | undefined;
+  /** Optional provider-aware credential resolver for subscription models. */
+  resolveApiKey?: (provider: string) => Promise<GatewayCredential>;
+  /** Optional pi-ai stream used when `modelId` is a subscription model. */
+  stream?: Parameters<typeof completeText>[0]["stream"];
+  modelId: string;
+  state: Experimental_DecisionState;
+  questions: TQuestions;
+  signal?: AbortSignal | undefined;
+  metadata?: Record<string, unknown>;
+  promptName?: string;
+}): Promise<{
+  answers: Experimental_DecisionResult<TQuestions>["answers"];
+  costUsd?: number;
+}> {
+  if (
+    isSubscriptionModelId(params.modelId) &&
+    params.resolveApiKey &&
+    params.stream &&
+    Object.values(params.questions).every(
+      (question) => question.type === "choice",
+    )
+  ) {
+    return await completeDecisionViaSubscription({
+      ...params,
+      resolveApiKey: params.resolveApiKey,
+      stream: params.stream,
+    });
+  }
   const credential = await resolveGatewayCredential(params.gatewayApiKey);
   const provider = createGatewayProvider({ apiKey: credential.token });
   try {

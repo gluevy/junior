@@ -94,6 +94,8 @@ interface RequestSnapshot extends BackgroundRequestPrefix {
   modelId: string;
   /** The User whose personal subscription the Turn's model uses. */
   subscriptionUserId?: string;
+  /** True when the Turn's model uses the workspace-level subscription. */
+  workspaceSubscription?: boolean;
 }
 
 function snapshotKey(message: BackgroundCompactionMessage): string {
@@ -232,6 +234,8 @@ export async function requestBackgroundCompaction(
     modelId: string;
     /** The User whose personal subscription the Turn's model uses. */
     subscriptionUserId?: string | undefined;
+    /** True when the Turn's model uses the workspace-level subscription. */
+    workspaceSubscription?: boolean | undefined;
     contextWindowTokens: number;
     queue: BackgroundCompactionQueue | undefined;
     /** The agent history, whose last reply reports the request's input. */
@@ -274,6 +278,7 @@ async function requestAboveMark(
     inputSize: number;
     modelId: string;
     subscriptionUserId?: string | undefined;
+    workspaceSubscription?: boolean | undefined;
     queue: BackgroundCompactionQueue;
     prefix: () => BackgroundRequestPrefix | undefined;
   },
@@ -336,6 +341,9 @@ async function requestAboveMark(
       ...(args.subscriptionUserId
         ? { subscriptionUserId: args.subscriptionUserId }
         : undefined),
+      ...(args.workspaceSubscription
+        ? { workspaceSubscription: true }
+        : undefined),
     };
     // Write the snapshot first: the job can run as soon as the request
     // exists.
@@ -391,21 +399,29 @@ function failureLabel(error: unknown, signal: AbortSignal): string {
 type JobOutcome = "ready" | "failed" | "stale" | "duplicate";
 
 /**
- * The credential of a background summary request. A subscription model
- * runs only on its Turn's owner's credential, never on a shared one.
+ * The credential of a background summary request. A subscription model runs
+ * only on its Turn's personal owner or workspace subscription credential.
  */
 export async function backgroundCompactionApiKey(
   app: Pick<AppContext, "config" | "state">,
   provider: string,
   subscriptionUserId: string | undefined,
+  workspaceSubscription?: boolean,
 ): Promise<string> {
-  if (isSubscriptionProvider(provider) && !subscriptionUserId) {
+  if (
+    isSubscriptionProvider(provider) &&
+    !subscriptionUserId &&
+    !workspaceSubscription
+  ) {
     throw new SubscriptionCredentialMissingError(
       provider,
       `A background summary on "${provider}" needs the Turn's subscription owner.`,
     );
   }
-  return await getProviderApiKey(app, provider, { userId: subscriptionUserId });
+  return await getProviderApiKey(app, provider, {
+    userId: subscriptionUserId,
+    workspace: workspaceSubscription,
+  });
 }
 
 /**
@@ -565,6 +581,7 @@ async function prepareSummary(
               app,
               provider,
               snapshot.subscriptionUserId,
+              snapshot.workspaceSubscription,
             ),
           sessionId: message.conversationId,
           transformContext: createContextImageFitter(),

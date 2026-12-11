@@ -41,15 +41,23 @@ const OPENAI_DEVICE_VERIFICATION_URI = `${OPENAI_AUTH_BASE_URL}/codex/device`;
 const OPENAI_DEVICE_REDIRECT_URI = `${OPENAI_AUTH_BASE_URL}/deviceauth/callback`;
 const OPENAI_JWT_CLAIM_PATH = "https://api.openai.com/auth";
 
+const webAuthScopeSchema = z
+  .enum(["personal", "workspace"])
+  .default("personal");
+/** Whether a web OAuth sign-in stores a personal or workspace credential. */
+export type WebAuthScope = z.infer<typeof webAuthScopeSchema>;
+
 const anthropicSessionSchema = z.object({
   provider: z.literal("anthropic"),
   userId: z.string().min(1),
+  scope: webAuthScopeSchema,
   verifier: z.string().min(1),
 });
 
 const openAICodexSessionSchema = z.object({
   provider: z.literal("openai-codex"),
   userId: z.string().min(1),
+  scope: webAuthScopeSchema,
   deviceAuthId: z.string().min(1),
   userCode: z.string().min(1),
   intervalSeconds: z.number().nonnegative(),
@@ -93,13 +101,16 @@ export class ModelSubscriptionSessionError extends Error {
   }
 }
 
-// Read a pending session for its owner. A session of another User is
-// refused without change, so its owner can still finish it.
-async function readOwnedSession<T extends { userId: string }>(
+// Read a pending session for its owner and scope. A session of another User
+// or scope is refused without change, so its owner can still finish it.
+async function readOwnedSession<
+  T extends { userId: string; scope: WebAuthScope },
+>(
   app: WebAuthApp,
   schema: z.ZodType<T>,
   userId: string,
   sessionId: string,
+  expectedScope: WebAuthScope,
   expiredMessage: string,
 ): Promise<T> {
   const stored = await readEncryptedState(
@@ -115,6 +126,12 @@ async function readOwnedSession<T extends { userId: string }>(
     throw new ModelSubscriptionSessionError(
       403,
       "This sign-in was started by another user.",
+    );
+  }
+  if (parsed.data.scope !== expectedScope) {
+    throw new ModelSubscriptionSessionError(
+      403,
+      "This sign-in session belongs to a different subscription scope.",
     );
   }
   return parsed.data;
@@ -214,13 +231,14 @@ export type StartedModelSubscriptionAuth =
 export async function startAnthropicWebAuth(
   app: WebAuthApp,
   userId: string,
+  scope: WebAuthScope = "personal",
 ): Promise<StartedAnthropicWebAuth> {
   const { verifier, challenge } = generatePkce();
   const sessionId = randomBytes(16).toString("base64url");
   const secrets = createEncryptedState(app, app.state);
   await secrets.set(
     sessionKey(sessionId),
-    { provider: "anthropic", userId, verifier },
+    { provider: "anthropic", userId, scope, verifier },
     SESSION_TTL_MS,
   );
 
@@ -248,12 +266,14 @@ export async function completeAnthropicWebAuth(
   userId: string,
   sessionId: string,
   codeInput: string,
+  scope: WebAuthScope = "personal",
 ): Promise<SubscriptionOAuthCredential> {
   const session = await readOwnedSession(
     app,
     anthropicSessionSchema,
     userId,
     sessionId,
+    scope,
     "Sign-in session expired. Start connecting Claude again.",
   );
   const parsed = parseAuthorizationInput(codeInput);
@@ -296,9 +316,14 @@ export async function completeAnthropicWebAuth(
     expires: Date.now() + tokenData.expires_in * 1000 - 5 * 60 * 1000,
   });
 
-  await saveSubscriptionCredential(app, "anthropic", credential, {
-    userId: session.userId,
-  });
+  await saveSubscriptionCredential(
+    app,
+    "anthropic",
+    credential,
+    session.scope === "workspace"
+      ? { workspace: true }
+      : { userId: session.userId },
+  );
   await app.state.delete(sessionKey(sessionId));
   return credential;
 }
@@ -307,6 +332,7 @@ export async function completeAnthropicWebAuth(
 export async function startOpenAICodexWebAuth(
   app: WebAuthApp,
   userId: string,
+  scope: WebAuthScope = "personal",
 ): Promise<StartedOpenAICodexWebAuth> {
   const response = await fetch(OPENAI_DEVICE_USER_CODE_URL, {
     method: "POST",
@@ -337,6 +363,7 @@ export async function startOpenAICodexWebAuth(
     {
       provider: "openai-codex",
       userId,
+      scope,
       deviceAuthId: parsed.device_auth_id,
       userCode: parsed.user_code,
       intervalSeconds,
@@ -359,6 +386,7 @@ export async function pollOpenAICodexWebAuth(
   app: WebAuthApp,
   userId: string,
   sessionId: string,
+  scope: WebAuthScope = "personal",
 ): Promise<
   | { status: "pending" }
   | { status: "connected"; credential: SubscriptionOAuthCredential }
@@ -368,6 +396,7 @@ export async function pollOpenAICodexWebAuth(
     openAICodexSessionSchema,
     userId,
     sessionId,
+    scope,
     "Sign-in session expired. Start connecting ChatGPT again.",
   );
 
@@ -443,9 +472,14 @@ export async function pollOpenAICodexWebAuth(
   }
   const credential = subscriptionOAuthCredentialSchema.parse(rawCredential);
 
-  await saveSubscriptionCredential(app, "openai-codex", credential, {
-    userId: session.userId,
-  });
+  await saveSubscriptionCredential(
+    app,
+    "openai-codex",
+    credential,
+    session.scope === "workspace"
+      ? { workspace: true }
+      : { userId: session.userId },
+  );
   await app.state.delete(sessionKey(sessionId));
   return { status: "connected", credential };
 }

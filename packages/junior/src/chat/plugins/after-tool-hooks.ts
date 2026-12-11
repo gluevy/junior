@@ -170,6 +170,7 @@ export async function runAfterToolExecuteHooks(
           await plugin.hooks!.afterToolExecute!({
             ...basePluginContext(app, plugin),
             decider: createPluginDecider(modelConfig, pluginName, {
+              app,
               onCost,
               signal,
             }),
@@ -182,6 +183,7 @@ export async function runAfterToolExecuteHooks(
               },
             },
             model: createPluginModel(modelConfig, pluginName, plugin.model, {
+              app,
               onCost,
               signal,
             }),

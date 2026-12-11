@@ -374,6 +374,9 @@ export function turnModelSettings({
       ...(routing.subscriptionUserId
         ? { subscriptionUserId: routing.subscriptionUserId }
         : undefined),
+      ...(routing.workspaceSubscription
+        ? { workspaceSubscription: true }
+        : undefined),
     };
   };
 }

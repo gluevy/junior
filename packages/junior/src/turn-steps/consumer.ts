@@ -99,10 +99,13 @@ export function createGatewayModelClient(
     apiKey: (model, settings) =>
       getProviderApiKey(app, model.provider, {
         userId: settings.subscriptionUserId,
+        workspace: settings.workspaceSubscription,
       }),
     resolveModel: (id, settings) =>
       resolveGatewayModel(
-        settings.subscriptionUserId ? id : ensureGatewayModelId(id),
+        settings.subscriptionUserId || settings.workspaceSubscription
+          ? id
+          : ensureGatewayModelId(id),
       ),
     send: async (model, context, options) =>
       send(

@@ -64,9 +64,11 @@ export interface ProviderCredentialScope {
   /**
    * The Junior User whose personal subscription a subscription provider
    * uses. Each turn passes its own, so turns never share a token. Without
-   * it, only the operator's env token or local CLI file applies.
+   * it or `workspace`, only the operator's env token or CLI file applies.
    */
   userId?: string | undefined;
+  /** True when the request uses the Admin-connected workspace subscription. */
+  workspace?: boolean | undefined;
 }
 
 /**
@@ -82,6 +84,7 @@ export async function resolveProviderCredential(
   if (isSubscriptionProvider(provider)) {
     const token = await resolveSubscriptionApiKey(app, provider, {
       userId: scope.userId,
+      workspace: scope.workspace,
     });
     return { mode: "oauth", token };
   }
