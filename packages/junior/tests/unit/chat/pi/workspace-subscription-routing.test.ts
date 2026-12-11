@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { resolveAuxiliarySubscriptionTarget } from "@/chat/pi/auxiliary-routing";
-import { completeDecision, completeObject } from "@/chat/pi/client";
+import {
+  completeDecision,
+  completeObject,
+  supportsSubscriptionDecisions,
+} from "@/chat/pi/client";
 import { resolveProviderCredential } from "@/chat/pi/gateway-auth";
 import { fastSubscriptionModelId } from "@/chat/pi/gateway-models";
 import {
@@ -254,7 +258,7 @@ describe("hybrid vs full auxiliary LLM routing", () => {
     });
   });
 
-  it("executes completeObject and completeDecision through subscription streams", async () => {
+  it("executes completeObject and completeDecision through subscription streams with type, confidence, and scaled budget", async () => {
     const app = testApp();
     await saveSubscriptionCredential(app, "anthropic", credential("ws-token"), {
       workspace: true,
@@ -272,15 +276,22 @@ describe("hybrid vs full auxiliary LLM routing", () => {
         resolveProviderCredential(app, provider, { workspace: true }),
       stream: streamSpy,
       modelId: CLAUDE_FAST,
-      schema: z.object({ ok: z.boolean() }),
+      schema: z.object({ ok: z.boolean() }).transform((v) => ({ ...v })),
       prompt: "Check JSON",
     });
     expect(objResult.object).toEqual({ ok: true });
     expect(streamSpy).toHaveBeenCalledTimes(1);
 
-    const decisionStream = vi.fn(() => ({
-      result: async () => fakeAssistantMessage('{"route":"reply"}'),
-    }));
+    let capturedMaxTokens: number | undefined;
+    const decisionStream = vi.fn((_model, _context, options) => {
+      capturedMaxTokens = options?.maxTokens;
+      return {
+        result: async () =>
+          fakeAssistantMessage(
+            '{"route":{"choice":"reply","confidence":0.42}}',
+          ),
+      };
+    });
     const decResult = await completeDecision({
       gatewayApiKey: undefined,
       resolveApiKey: (provider) =>
@@ -299,6 +310,45 @@ describe("hybrid vs full auxiliary LLM routing", () => {
         },
       },
     });
-    expect(decResult.answers.route.choice).toBe("reply");
+    expect(decResult.answers.route).toEqual({
+      type: "choice",
+      choice: "reply",
+      probabilities: { reply: 0.42 },
+    });
+    expect(capturedMaxTokens).toBeGreaterThanOrEqual(256);
+
+    // Non-choice questions are not routed to the subscription adapter.
+    expect(
+      supportsSubscriptionDecisions({
+        region: { type: "box", instructions: "Locate region" },
+      }),
+    ).toBe(false);
+  });
+
+  it("respects explicit plugin structuredModelId even in full subscription mode", async () => {
+    await installGateway();
+    await setModelRules([{ reply: [{ type: "text", text: '{"ok":true}' }] }]);
+    const app = testApp();
+    await saveSubscriptionCredential(app, "anthropic", credential("ws-token"), {
+      workspace: true,
+    });
+    await saveModelSubscriptionPolicy(app, {
+      workspaceModelId: CLAUDE_MAIN,
+      auxiliaryRouting: "subscription",
+    });
+
+    await createPluginModel(
+      app.config,
+      "memory",
+      { structuredModelId: "openai/gpt-6-luna" },
+      { app },
+    ).completeObject({
+      prompt: "extract",
+      schema: z.object({ ok: z.boolean() }),
+    });
+
+    expect((await modelCalls()).map((call) => call.model)).toEqual([
+      "openai/gpt-6-luna",
+    ]);
   });
 });

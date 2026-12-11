@@ -45,10 +45,24 @@ export const modelSubscriptionPolicySchema = z
   })
   .strict();
 
+/** Partial update payload for PUT /api/model-subscriptions/policy. */
+export const modelSubscriptionPolicyUpdateSchema = z
+  .object({
+    allowPersonalSubscriptions: z.boolean().optional(),
+    fallbackToGateway: z.boolean().optional(),
+    workspaceModelId: z.string().nullable().optional(),
+    auxiliaryRouting: auxiliaryRoutingModeSchema.optional(),
+    workspaceAuxiliaryModelId: z.string().nullable().optional(),
+    useFastMemoryModel: z.boolean().optional(),
+  })
+  .strict();
+
 /** The viewer's own model subscriptions under the workspace policy. */
 export const modelSubscriptionsResponseSchema = z
   .object({
     defaultModelId: z.string(),
+    /** Effective fallback model (connected workspace sub or defaultModelId). */
+    workspaceFallbackModelId: z.string().optional(),
     activeModelOverride: z.string().nullable(),
     policy: modelSubscriptionPolicySchema,
     providers: z.array(modelSubscriptionProviderStatusSchema),
@@ -135,7 +149,7 @@ export type ModelSubscriptionPolicy = z.output<
   typeof modelSubscriptionPolicySchema
 >;
 export type ModelSubscriptionPolicyInput = z.input<
-  typeof modelSubscriptionPolicySchema
+  typeof modelSubscriptionPolicyUpdateSchema
 >;
 export type ModelSubscriptionPolicyResponse = z.infer<
   typeof modelSubscriptionPolicyResponseSchema

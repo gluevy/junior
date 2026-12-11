@@ -190,6 +190,33 @@ const openAIDeviceErrorSchema = z.looseObject({
     .optional(),
 });
 
+const SAFE_OAUTH_ERROR_CODE_RE = /^[a-z0-9._-]{1,64}$/i;
+
+function extractSafeOAuthErrorCode(bodyText: string): string | undefined {
+  try {
+    const parsed = openAIDeviceErrorSchema.safeParse(JSON.parse(bodyText));
+    if (!parsed.success) return undefined;
+    const raw =
+      typeof parsed.data.error === "object"
+        ? parsed.data.error.code
+        : parsed.data.error;
+    const trimmed = raw?.trim();
+    return trimmed && SAFE_OAUTH_ERROR_CODE_RE.test(trimmed)
+      ? trimmed
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function formatOAuthHttpError(
+  label: string,
+  status: number,
+  bodyText: string,
+): string {
+  const code = extractSafeOAuthErrorCode(bodyText);
+  return code ? `${label} (${status}: ${code}).` : `${label} (${status}).`;
+}
 function extractOpenAIAccountId(accessToken: string): string | undefined {
   const parts = accessToken.split(".");
   if (parts.length !== 3 || !parts[1]) {
@@ -305,7 +332,11 @@ export async function completeAnthropicWebAuth(
   const bodyText = await response.text();
   if (!response.ok) {
     throw new Error(
-      `Claude token exchange failed (${response.status}): ${bodyText || response.statusText}`,
+      formatOAuthHttpError(
+        "Claude token exchange failed",
+        response.status,
+        bodyText,
+      ),
     );
   }
   const tokenData = anthropicTokenResponseSchema.parse(JSON.parse(bodyText));
@@ -343,7 +374,11 @@ export async function startOpenAICodexWebAuth(
   if (!response.ok) {
     const bodyText = await response.text().catch(() => "");
     throw new Error(
-      `OpenAI device code request failed (${response.status}): ${bodyText || response.statusText}`,
+      formatOAuthHttpError(
+        "OpenAI device code request failed",
+        response.status,
+        bodyText,
+      ),
     );
   }
   const parsed = openAIDeviceUserCodeResponseSchema.parse(
@@ -415,18 +450,7 @@ export async function pollOpenAICodexWebAuth(
   }
   if (!pollResponse.ok) {
     const bodyText = await pollResponse.text().catch(() => "");
-    let errorCode: string | undefined;
-    try {
-      const parsedError = openAIDeviceErrorSchema.safeParse(
-        JSON.parse(bodyText),
-      );
-      if (parsedError.success) {
-        const err = parsedError.data.error;
-        errorCode = typeof err === "object" ? err.code : err;
-      }
-    } catch {
-      // Ignore non-JSON error body.
-    }
+    const errorCode = extractSafeOAuthErrorCode(bodyText);
     if (
       errorCode === "deviceauth_authorization_pending" ||
       errorCode === "slow_down"
@@ -434,7 +458,11 @@ export async function pollOpenAICodexWebAuth(
       return { status: "pending" };
     }
     throw new Error(
-      `OpenAI device authorization failed (${pollResponse.status}): ${bodyText || pollResponse.statusText}`,
+      formatOAuthHttpError(
+        "OpenAI device authorization failed",
+        pollResponse.status,
+        bodyText,
+      ),
     );
   }
 
@@ -456,7 +484,11 @@ export async function pollOpenAICodexWebAuth(
   if (!tokenResponse.ok) {
     const bodyText = await tokenResponse.text().catch(() => "");
     throw new Error(
-      `OpenAI token exchange failed (${tokenResponse.status}): ${bodyText || tokenResponse.statusText}`,
+      formatOAuthHttpError(
+        "OpenAI token exchange failed",
+        tokenResponse.status,
+        bodyText,
+      ),
     );
   }
   const tokenData = openAITokenResponseSchema.parse(await tokenResponse.json());

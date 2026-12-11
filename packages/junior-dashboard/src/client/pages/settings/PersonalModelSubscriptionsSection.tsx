@@ -79,9 +79,11 @@ function SubscriptionsContent({ data }: { data: ModelSubscriptionsResponse }) {
   const connected = data.providers.filter((provider) => provider.connected);
   const gatewayFallback = data.policy.fallbackToGateway;
   const required = allowed && !gatewayFallback && !data.activeModelOverride;
-  const workspaceFallbackLabel = data.policy.workspaceModelId
-    ? `Workspace subscription · ${data.policy.workspaceModelId}`
-    : `Workspace default (AI Gateway) · ${data.defaultModelId}`;
+  const workspaceFallbackLabel =
+    data.workspaceFallbackModelId &&
+    data.workspaceFallbackModelId !== data.defaultModelId
+      ? `Workspace subscription · ${data.workspaceFallbackModelId}`
+      : `Workspace default (AI Gateway) · ${data.defaultModelId}`;
 
   return (
     <div className="grid gap-4">

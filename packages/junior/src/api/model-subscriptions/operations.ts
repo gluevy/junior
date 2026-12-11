@@ -18,6 +18,7 @@ import {
   autoSelectWorkspaceModel,
   disconnectUserSubscription,
   disconnectWorkspaceSubscription,
+  InvalidModelSubscriptionError,
   readModelSubscriptionPolicy,
   readUserActiveModelOverride,
   saveModelSubscriptionPolicy,
@@ -32,7 +33,10 @@ import {
   startAnthropicWebAuth,
   startOpenAICodexWebAuth,
 } from "@/chat/pi/subscription-web-oauth";
-import { gatewayFallbackModelId } from "@/chat/pi/turn-model-routing";
+import {
+  gatewayFallbackModelId,
+  resolveWorkspaceFallbackRouting,
+} from "@/chat/pi/turn-model-routing";
 import { throwApiError } from "../http";
 import {
   defineOperation,
@@ -44,7 +48,7 @@ import {
   completeAnthropicSubscriptionBodySchema,
   disconnectModelSubscriptionResponseSchema,
   modelSubscriptionPolicyResponseSchema,
-  modelSubscriptionPolicySchema,
+  modelSubscriptionPolicyUpdateSchema,
   modelSubscriptionProviderParamsSchema,
   modelSubscriptionsResponseSchema,
   pollOpenAICodexSubscriptionBodySchema,
@@ -99,9 +103,11 @@ async function buildModelSubscriptionsReport(
     readUserActiveModelOverride(app, userId),
     readModelSubscriptionPolicy(app),
   ]);
+  const fallback = await resolveWorkspaceFallbackRouting(app, policy);
 
   return {
     defaultModelId: gatewayFallbackModelId(app),
+    workspaceFallbackModelId: fallback.modelId,
     activeModelOverride,
     policy,
     providers: formatProviderStatuses(statuses),
@@ -316,7 +322,7 @@ export const updateModelSubscriptionPolicyOperation = defineOperation({
   name: "updateModelSubscriptionPolicy",
   description:
     "Configure personal subscriptions, workspace fallback, and hybrid vs full subscription routing.",
-  input: modelSubscriptionPolicySchema,
+  input: modelSubscriptionPolicyUpdateSchema,
   output: modelSubscriptionPolicyResponseSchema,
   annotations: writeAnnotations,
   run: async (viewer, policy, { app }) => {
@@ -331,10 +337,10 @@ export const updateModelSubscriptionPolicyOperation = defineOperation({
           `Connect workspace ${DISPLAY_NAMES[error.provider]} first.`,
         );
       }
-      throwApiError(
-        400,
-        error instanceof Error ? error.message : "Could not save policy.",
-      );
+      if (error instanceof InvalidModelSubscriptionError) {
+        throwApiError(400, error.message);
+      }
+      throw error;
     }
     logInfo("dashboard.model_subscription.policy_updated");
     return await buildPolicyReport(app, saved);

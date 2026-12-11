@@ -157,6 +157,14 @@ async function withCallPrivacy<T>(
   return await runWithConversationPrivacy(privacy, call);
 }
 
+function metadataWithModel(
+  metadata: Record<string, unknown> | undefined,
+  modelId: string,
+): Record<string, unknown> | undefined {
+  if (!metadata || !("modelId" in metadata)) return metadata;
+  return { ...metadata, modelId };
+}
+
 /** Run a text completion and attribute its cost. */
 export async function completeText(
   app: Pick<
@@ -175,7 +183,12 @@ export async function completeText(
   const result = await withCallPrivacy(app, params, () =>
     gateway.completeText({
       ...gatewayParams(params),
-      ...(auxiliary ? { modelId: auxiliary.modelId } : undefined),
+      ...(auxiliary
+        ? {
+            modelId: auxiliary.modelId,
+            metadata: metadataWithModel(params.metadata, auxiliary.modelId),
+          }
+        : undefined),
       gatewayApiKey: app.config.aiGateway.apiKey,
       resolveApiKey:
         auxiliary?.resolveApiKey ??
@@ -203,6 +216,7 @@ export async function completeObject<TSchema extends ZodTypeAny>(
       ...(auxiliary
         ? {
             modelId: auxiliary.modelId,
+            metadata: metadataWithModel(params.metadata, auxiliary.modelId),
             resolveApiKey: auxiliary.resolveApiKey,
             stream: auxiliary.stream,
           }
@@ -225,13 +239,18 @@ export async function completeDecision<
     Parameters<typeof gateway.completeDecision<TQuestions>>[0]
   >,
 ): Promise<Awaited<ReturnType<typeof gateway.completeDecision<TQuestions>>>> {
-  const auxiliary = await auxiliaryRoutingFor(app);
+  // Only route to the subscription adapter when every question is supported,
+  // so unsupported question types keep their AI Gateway decision model id.
+  const auxiliary = gateway.supportsSubscriptionDecisions(params.questions)
+    ? await auxiliaryRoutingFor(app)
+    : undefined;
   const result = await withCallPrivacy(app, params, () =>
     gateway.completeDecision<TQuestions>({
       ...gatewayParams(params),
       ...(auxiliary
         ? {
             modelId: auxiliary.modelId,
+            metadata: metadataWithModel(params.metadata, auxiliary.modelId),
             resolveApiKey: auxiliary.resolveApiKey,
             stream: auxiliary.stream,
           }

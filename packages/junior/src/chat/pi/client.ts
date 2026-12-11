@@ -372,7 +372,15 @@ async function completeObjectViaSubscription<TSchema extends ZodTypeAny>(
   },
   maxOutputTokens: number | undefined,
 ): Promise<{ costUsd?: number; object: z.infer<TSchema> }> {
-  const jsonSchema = JSON.stringify(z.toJSONSchema(params.schema));
+  let jsonSchema: string;
+  try {
+    jsonSchema = JSON.stringify(z.toJSONSchema(params.schema, { io: "input" }));
+  } catch (error) {
+    throw createProviderError(error, {
+      kind: "invalid_response",
+      modelId: params.modelId,
+    });
+  }
   const system = [
     params.system?.trim(),
     "Return ONLY a single valid JSON value matching this JSON Schema. Do not wrap in markdown or add prose.",
@@ -517,6 +525,19 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
   }
 }
 
+/** True when every decision question can run on the subscription adapter. */
+export function supportsSubscriptionDecisions(
+  questions: Record<string, Experimental_DecisionQuestion>,
+): boolean {
+  return Object.values(questions).every(
+    (question) => question.type === "choice",
+  );
+}
+
+const SUBSCRIPTION_DECISION_TOKENS_PER_QUESTION = 96;
+const SUBSCRIPTION_DECISION_MIN_TOKENS = 256;
+const SUBSCRIPTION_DECISION_MAX_TOKENS = 4_096;
+
 async function completeDecisionViaSubscription<
   const TQuestions extends Record<string, Experimental_DecisionQuestion>,
 >(params: {
@@ -544,7 +565,13 @@ async function completeDecisionViaSubscription<
     const choices = Object.keys(question.criteria);
     allowedByKey.set(key, new Set(choices));
     const [first, ...rest] = choices;
-    questionSchemas[key] = first ? z.enum([first, ...rest]) : z.string();
+    const choiceSchema = first ? z.enum([first, ...rest]) : z.string();
+    questionSchemas[key] = z
+      .object({
+        choice: choiceSchema,
+        confidence: z.number().min(0).max(1),
+      })
+      .strict();
     const criteriaLines = Object.entries(question.criteria).map(
       ([choice, desc]) => `  - ${choice}: ${formatDecisionInput(desc)}`,
     );
@@ -553,6 +580,13 @@ async function completeDecisionViaSubscription<
     );
   }
   const stateText = formatDecisionInput(params.state);
+  const maxTokens = Math.min(
+    SUBSCRIPTION_DECISION_MAX_TOKENS,
+    Math.max(
+      SUBSCRIPTION_DECISION_MIN_TOKENS,
+      entries.length * SUBSCRIPTION_DECISION_TOKENS_PER_QUESTION,
+    ),
+  );
   const result = await completeObject({
     gatewayApiKey: params.gatewayApiKey,
     resolveApiKey: params.resolveApiKey,
@@ -560,12 +594,16 @@ async function completeDecisionViaSubscription<
     modelId: params.modelId,
     schema: z.object(questionSchemas).strict(),
     system:
-      "Evaluate each decision question against the provided state and return a JSON object mapping each question key to its chosen label.",
+      'Evaluate each decision question against the provided state and return a JSON object mapping each question key to {"choice": "<label>", "confidence": <number between 0 and 1>}. Give a calibrated confidence score reflecting how clear the evidence is.',
     prompt: `State:\n${stateText}\n\n${questionBlocks.join("\n\n")}`,
-    maxTokens: 256,
+    maxTokens,
     signal: params.signal,
     metadata: params.metadata,
     promptName: params.promptName,
+  });
+  const parsedChoiceSchema = z.object({
+    choice: z.string(),
+    confidence: z.number().min(0).max(1),
   });
   const answersSchema = z.custom<
     Experimental_DecisionResult<TQuestions>["answers"]
@@ -574,7 +612,13 @@ async function completeDecisionViaSubscription<
     const record = Object.fromEntries(Object.entries(value));
     return entries.every(([key]) => {
       const answer: unknown = record[key];
-      if (!answer || typeof answer !== "object" || !("choice" in answer)) {
+      if (
+        !answer ||
+        typeof answer !== "object" ||
+        !("type" in answer) ||
+        answer.type !== "choice" ||
+        !("choice" in answer)
+      ) {
         return false;
       }
       const choice = answer.choice;
@@ -586,7 +630,17 @@ async function completeDecisionViaSubscription<
   });
   const answers = answersSchema.parse(
     Object.fromEntries(
-      entries.map(([key]) => [key, { choice: result.object[key] }]),
+      entries.map(([key]) => {
+        const entry = parsedChoiceSchema.parse(result.object[key]);
+        return [
+          key,
+          {
+            type: "choice" as const,
+            choice: entry.choice,
+            probabilities: { [entry.choice]: entry.confidence },
+          },
+        ];
+      }),
     ),
   );
   return {
@@ -619,9 +673,7 @@ export async function completeDecision<
     isSubscriptionModelId(params.modelId) &&
     params.resolveApiKey &&
     params.stream &&
-    Object.values(params.questions).every(
-      (question) => question.type === "choice",
-    )
+    supportsSubscriptionDecisions(params.questions)
   ) {
     return await completeDecisionViaSubscription({
       ...params,

@@ -8,11 +8,9 @@ import type {
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig, ChatConfig } from "@/chat/config";
 import { createGatewayProviderCopies } from "@/chat/gateway-providers/routing";
-import {
-  resolveAuxiliarySubscriptionTarget,
-  shouldUseFastMemoryModel,
-} from "@/chat/pi/auxiliary-routing";
+import { resolveAuxiliarySubscriptionTarget } from "@/chat/pi/auxiliary-routing";
 import { isSubscriptionModelId } from "@/chat/pi/gateway-models";
+import { readModelSubscriptionPolicy } from "@/chat/pi/subscription-policy";
 import {
   completeDecision,
   completeObject,
@@ -69,23 +67,25 @@ export function createPluginModel(
   return {
     async completeObject(input) {
       const routingApp = runtime.app;
-      const auxiliary = routingApp
-        ? await resolveAuxiliarySubscriptionTarget(routingApp)
+      const policy = routingApp
+        ? await readModelSubscriptionPolicy(routingApp)
         : undefined;
+      // An explicit plugin structuredModelId (e.g. AI_MEMORY_MODEL) takes
+      // precedence over generic workspace auxiliary routing.
+      const auxiliary =
+        routingApp && !options.structuredModelId
+          ? await resolveAuxiliarySubscriptionTarget(routingApp, policy)
+          : undefined;
       let requestedModelId =
         options.structuredModelId ??
         (options.structuredModel === "default"
           ? config.bot.modelId
           : config.bot.fastModelId);
-      // In hybrid mode, let the workspace policy run Memory on the fast
-      // Gateway model instead of the main model unless AI_MEMORY_MODEL is set.
       if (
         !auxiliary &&
-        routingApp &&
-        pluginName === "memory" &&
+        policy?.useFastMemoryModel &&
         !options.structuredModelId &&
-        options.structuredModel === "default" &&
-        (await shouldUseFastMemoryModel(routingApp))
+        options.structuredModel === "default"
       ) {
         requestedModelId = config.bot.fastModelId;
       }

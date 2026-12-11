@@ -36,14 +36,24 @@ export function SubscriptionProviderList<TComplete>(props: {
   allowed: boolean;
   basePath: string;
   completeSchema: ZodType<TComplete>;
+  confirmDisconnect?: boolean;
   onComplete: (updated?: TComplete) => void;
   onError: (message: string | null) => void;
   providers: readonly ModelSubscriptionProviderStatus[];
 }) {
-  const { allowed, basePath, completeSchema, onComplete, onError, providers } =
-    props;
+  const {
+    allowed,
+    basePath,
+    completeSchema,
+    confirmDisconnect = false,
+    onComplete,
+    onError,
+    providers,
+  } = props;
   const [activeAuth, setActiveAuth] =
     useState<StartModelSubscriptionAuthResponse | null>(null);
+  const [confirmingProvider, setConfirmingProvider] =
+    useState<ModelSubscriptionProvider | null>(null);
 
   const startAuth = useMutation({
     mutationFn: (provider: ModelSubscriptionProvider) =>
@@ -52,7 +62,10 @@ export function SubscriptionProviderList<TComplete>(props: {
         `${basePath}/${encodeURIComponent(provider)}/start`,
         {},
       ),
-    onMutate: () => onError(null),
+    onMutate: () => {
+      onError(null);
+      setConfirmingProvider(null);
+    },
     onSuccess: (started) => {
       setActiveAuth(started);
       if (started.flow === "copy_code") {
@@ -68,7 +81,11 @@ export function SubscriptionProviderList<TComplete>(props: {
         disconnectModelSubscriptionResponseSchema,
         `${basePath}/${encodeURIComponent(provider)}`,
       ),
-    onMutate: () => onError(null),
+    onMutate: () => {
+      onError(null);
+      setActiveAuth(null);
+      setConfirmingProvider(null);
+    },
     onSuccess: () => onComplete(),
     onError: (cause) => onError(errorText(cause, "Could not disconnect.")),
   });
@@ -97,14 +114,23 @@ export function SubscriptionProviderList<TComplete>(props: {
           basePath={basePath}
           busy={busy}
           completeSchema={completeSchema}
+          confirmingDisconnect={confirmingProvider === provider.provider}
+          hasAnyActiveAuth={activeAuth !== null}
           key={provider.provider}
           onCancel={() => setActiveAuth(null)}
+          onCancelDisconnect={() => setConfirmingProvider(null)}
           onConnect={() => startAuth.mutate(provider.provider)}
           onConnected={(updated) => {
             setActiveAuth(null);
             onComplete(updated);
           }}
-          onDisconnect={() => disconnect.mutate(provider.provider)}
+          onDisconnect={() => {
+            if (confirmDisconnect && confirmingProvider !== provider.provider) {
+              setConfirmingProvider(provider.provider);
+              return;
+            }
+            disconnect.mutate(provider.provider);
+          }}
           onError={(message) => {
             setActiveAuth(null);
             onError(message);
@@ -122,7 +148,10 @@ function ProviderRow<TComplete>(props: {
   basePath: string;
   busy: boolean;
   completeSchema: ZodType<TComplete>;
+  confirmingDisconnect: boolean;
+  hasAnyActiveAuth: boolean;
   onCancel: () => void;
+  onCancelDisconnect: () => void;
   onConnect: () => void;
   onConnected: (updated?: TComplete) => void;
   onDisconnect: () => void;
@@ -144,18 +173,40 @@ function ProviderRow<TComplete>(props: {
           ) : null}
         </div>
         <div className="flex items-center gap-2">
-          {provider.connected ? (
-            <Button
-              aria-label={`Disconnect ${provider.displayName}`}
-              disabled={props.busy}
-              onClick={props.onDisconnect}
-              type="button"
-              variant="ghost"
-            >
-              Disconnect
-            </Button>
+          {provider.connected && !activeAuth ? (
+            props.confirmingDisconnect ? (
+              <>
+                <Button
+                  aria-label={`Confirm disconnect ${provider.displayName}`}
+                  disabled={props.busy}
+                  onClick={props.onDisconnect}
+                  type="button"
+                  variant="destructive"
+                >
+                  Confirm disconnect
+                </Button>
+                <Button
+                  disabled={props.busy}
+                  onClick={props.onCancelDisconnect}
+                  type="button"
+                  variant="ghost"
+                >
+                  Cancel
+                </Button>
+              </>
+            ) : (
+              <Button
+                aria-label={`Disconnect ${provider.displayName}`}
+                disabled={props.busy || props.hasAnyActiveAuth}
+                onClick={props.onDisconnect}
+                type="button"
+                variant="ghost"
+              >
+                Disconnect
+              </Button>
+            )
           ) : null}
-          {props.allowed && !activeAuth ? (
+          {props.allowed && !activeAuth && !props.confirmingDisconnect ? (
             <Button
               aria-label={`${provider.connected ? "Reconnect" : "Connect"} ${provider.displayName}`}
               disabled={props.busy}
@@ -260,16 +311,22 @@ function DeviceCodeSignIn(props: {
   callbacks.current = props;
   useEffect(() => {
     let cancelled = false;
-    const timer = window.setInterval(
-      () => {
+    let timer: number | undefined;
+    const delayMs = Math.max(auth.intervalSeconds, 3) * 1000;
+    const schedule = () => {
+      if (cancelled) return;
+      timer = window.setTimeout(() => {
         void post(
           pollOpenAICodexSubscriptionResponseSchema,
           `${basePath}/openai-codex/poll`,
           { sessionId: auth.sessionId },
         ).then(
           (result) => {
-            if (!cancelled && result.status === "connected") {
+            if (cancelled) return;
+            if (result.status === "connected") {
               callbacks.current.onConnected();
+            } else {
+              schedule();
             }
           },
           (cause: unknown) => {
@@ -278,12 +335,12 @@ function DeviceCodeSignIn(props: {
             }
           },
         );
-      },
-      Math.max(auth.intervalSeconds, 3) * 1000,
-    );
+      }, delayMs);
+    };
+    schedule();
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timer !== undefined) window.clearTimeout(timer);
     };
   }, [auth, basePath]);
   return (

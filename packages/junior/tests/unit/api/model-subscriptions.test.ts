@@ -42,8 +42,8 @@ async function connectClaude(user: User) {
 }
 
 async function setPolicy(policy: {
-  allowPersonalSubscriptions: boolean;
-  fallbackToGateway: boolean;
+  allowPersonalSubscriptions?: boolean;
+  fallbackToGateway?: boolean;
   workspaceModelId?: string | null;
   auxiliaryRouting?: "gateway" | "subscription";
   workspaceAuxiliaryModelId?: string | null;
@@ -283,19 +283,48 @@ describe("model subscription policy API", () => {
       ]),
     });
 
+    // Partial PUT preserves omitted workspaceModelId and auxiliaryRouting.
+    await setPolicy({ auxiliaryRouting: "subscription" });
+    await setPolicy({
+      allowPersonalSubscriptions: true,
+      fallbackToGateway: false,
+    });
+    expect(await (await admin(`${PATH}/policy`)).json()).toMatchObject({
+      allowPersonalSubscriptions: true,
+      fallbackToGateway: false,
+      workspaceModelId: defaultSubscriptionModelId("anthropic"),
+      auxiliaryRouting: "subscription",
+    });
+
     // Rejects picking an unconnected workspace provider model.
     const badPick = await admin(`${PATH}/policy`, {
       method: "PUT",
       ...json({
-        allowPersonalSubscriptions: true,
-        fallbackToGateway: true,
         workspaceModelId: "openai-codex:gpt-6.1-sol",
-        auxiliaryRouting: "gateway",
-        workspaceAuxiliaryModelId: null,
-        useFastMemoryModel: true,
       }),
     });
     expect(badPick.status).toBe(400);
+
+    // Upstream OAuth errors do not echo raw provider bodies to the browser.
+    mswServer.use(
+      http.post("https://platform.claude.com/v1/oauth/token", () =>
+        HttpResponse.json(
+          { error: "invalid_grant", secret_echo: "super-sensitive-value" },
+          { status: 400 },
+        ),
+      ),
+    );
+    const failStart = await (
+      await admin(`${PATH}/workspace/anthropic/start`, { method: "POST" })
+    ).json();
+    const failDone = await admin(`${PATH}/workspace/anthropic/complete`, {
+      method: "POST",
+      ...json({ sessionId: failStart.sessionId, code: "bad-code" }),
+    });
+    expect(failDone.status).toBe(400);
+    const failBody = JSON.stringify(await failDone.json());
+    expect(failBody).toContain("invalid_grant");
+    expect(failBody).not.toContain("super-sensitive-value");
 
     // Disconnecting clears workspace model picks for that provider.
     const disconnect = await admin(`${PATH}/workspace/anthropic`, {

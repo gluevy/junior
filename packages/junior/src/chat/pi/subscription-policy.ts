@@ -37,15 +37,35 @@ export const modelSubscriptionPolicySchema = z
   })
   .strict();
 
+/** Partial update accepted when changing the workspace policy. */
+export const modelSubscriptionPolicyUpdateSchema = z
+  .object({
+    allowPersonalSubscriptions: z.boolean().optional(),
+    fallbackToGateway: z.boolean().optional(),
+    workspaceModelId: z.string().nullable().optional(),
+    auxiliaryRouting: z.enum(AUXILIARY_ROUTING_MODES).optional(),
+    workspaceAuxiliaryModelId: z.string().nullable().optional(),
+    useFastMemoryModel: z.boolean().optional(),
+  })
+  .strict();
+
 /** What the workspace allows and routes for model subscriptions. */
 export type ModelSubscriptionPolicy = z.output<
   typeof modelSubscriptionPolicySchema
 >;
 
-/** Input accepted when updating the workspace policy. */
+/** Partial input accepted when updating the workspace policy. */
 export type ModelSubscriptionPolicyInput = z.input<
-  typeof modelSubscriptionPolicySchema
+  typeof modelSubscriptionPolicyUpdateSchema
 >;
+
+/** Thrown when a caller picks an unknown or non-subscription model id. */
+export class InvalidModelSubscriptionError extends Error {
+  constructor(modelId: string) {
+    super(`Unknown subscription model id: ${modelId}`);
+    this.name = "InvalidModelSubscriptionError";
+  }
+}
 
 /** The policy of a workspace whose admins never changed it. */
 export const DEFAULT_MODEL_SUBSCRIPTION_POLICY: ModelSubscriptionPolicy = {
@@ -71,7 +91,7 @@ export function modelSubscriptionRequiredMessage(
   const where = modelSettingsUrl
     ? `Settings → Models (${modelSettingsUrl})`
     : "Settings → Models";
-  return `This workspace requires a personal model subscription. Connect Claude or ChatGPT in ${where}, or ask an admin to allow AI Gateway fallback.`;
+  return `This workspace requires a personal model subscription. Connect Claude or ChatGPT in ${where}, or ask an admin to allow workspace fallback.`;
 }
 
 /**
@@ -125,7 +145,7 @@ async function assertWorkspaceSubscriptionModel(
   if (!trimmed) return null;
   const provider = parseSubscriptionModelId(trimmed)?.provider;
   if (!provider || !findGatewayModel(trimmed)) {
-    throw new Error(`Unknown subscription model id: ${trimmed}`);
+    throw new InvalidModelSubscriptionError(trimmed);
   }
   if (!(await hasWorkspaceSubscriptionCredential(app, provider))) {
     throw new SubscriptionNotConnectedError(provider);
@@ -133,25 +153,37 @@ async function assertWorkspaceSubscriptionModel(
   return trimmed;
 }
 
-/** Save the workspace policy under a lock, fenced before the write. */
+/**
+ * Merge a full or partial workspace policy update under the policy lock,
+ * fenced before the write. Omitted fields keep their stored values.
+ */
 export async function saveModelSubscriptionPolicy(
   app: SubscriptionPolicyApp,
   policy: ModelSubscriptionPolicyInput,
 ): Promise<ModelSubscriptionPolicy> {
-  const parsed = modelSubscriptionPolicySchema.parse(policy);
+  const patch = modelSubscriptionPolicyUpdateSchema.parse(policy);
   return await withPolicyLock(app, async (fence) => {
-    const workspaceModelId = await assertWorkspaceSubscriptionModel(
-      app,
-      parsed.workspaceModelId,
-    );
-    const workspaceAuxiliaryModelId = await assertWorkspaceSubscriptionModel(
-      app,
-      parsed.workspaceAuxiliaryModelId,
-    );
+    const current = await readModelSubscriptionPolicy(app);
+    const workspaceModelId =
+      patch.workspaceModelId !== undefined
+        ? await assertWorkspaceSubscriptionModel(app, patch.workspaceModelId)
+        : current.workspaceModelId;
+    const workspaceAuxiliaryModelId =
+      patch.workspaceAuxiliaryModelId !== undefined
+        ? await assertWorkspaceSubscriptionModel(
+            app,
+            patch.workspaceAuxiliaryModelId,
+          )
+        : current.workspaceAuxiliaryModelId;
     const normalized: ModelSubscriptionPolicy = {
-      ...parsed,
+      allowPersonalSubscriptions:
+        patch.allowPersonalSubscriptions ?? current.allowPersonalSubscriptions,
+      fallbackToGateway: patch.fallbackToGateway ?? current.fallbackToGateway,
       workspaceModelId,
+      auxiliaryRouting: patch.auxiliaryRouting ?? current.auxiliaryRouting,
       workspaceAuxiliaryModelId,
+      useFastMemoryModel:
+        patch.useFastMemoryModel ?? current.useFastMemoryModel,
     };
     await fence();
     await app.state.set(POLICY_KEY, normalized);
@@ -285,7 +317,7 @@ export async function saveUserActiveModelOverride(
   const trimmed = modelId?.trim() || null;
   const provider = trimmed ? parseSubscriptionModelId(trimmed)?.provider : null;
   if (trimmed && (!provider || !findGatewayModel(trimmed))) {
-    throw new Error(`Unknown subscription model id: ${trimmed}`);
+    throw new InvalidModelSubscriptionError(trimmed);
   }
   return await withActiveModelLock(app, userId, async (fence) => {
     if (!trimmed || !provider) {

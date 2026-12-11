@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import {
   modelSubscriptionPolicyResponseSchema,
   type AuxiliaryRoutingMode,
-  type ModelSubscriptionPolicy,
+  type ModelSubscriptionPolicyInput,
   type ModelSubscriptionPolicyResponse,
 } from "@sentry/junior/api/schema";
 import { FormNotice } from "../../components/FormNotice";
@@ -82,29 +82,35 @@ function PolicyForm({ data }: { data: ModelSubscriptionPolicyResponse }) {
     void queryClient.invalidateQueries({ queryKey, exact: true });
 
   const save = useMutation({
-    mutationFn: (policy: ModelSubscriptionPolicy) =>
-      put(modelSubscriptionPolicyResponseSchema, PATH, policy),
+    mutationFn: (patch: ModelSubscriptionPolicyInput) =>
+      put(modelSubscriptionPolicyResponseSchema, PATH, patch),
     onMutate: () => setError(null),
     onSuccess: (updated) => queryClient.setQueryData(queryKey, updated),
     onError: (cause) =>
       setError(cause instanceof Error ? cause.message : "Could not save."),
   });
 
-  const policy: ModelSubscriptionPolicy = {
-    allowPersonalSubscriptions: data.allowPersonalSubscriptions,
-    fallbackToGateway: data.fallbackToGateway,
-    workspaceModelId: data.workspaceModelId,
-    auxiliaryRouting: data.auxiliaryRouting,
-    workspaceAuxiliaryModelId: data.workspaceAuxiliaryModelId,
-    useFastMemoryModel: data.useFastMemoryModel,
-  };
   const busy = save.isPending;
-  const allowed = policy.allowPersonalSubscriptions;
+  const allowed = data.allowPersonalSubscriptions;
   const connectedWorkspace = data.workspaceProviders.filter(
     (provider) => provider.connected,
   );
-  const fallbackTarget = data.workspaceModelId
-    ? `workspace subscription (${data.workspaceModelId})`
+  const connectedModelIds = new Set(
+    connectedWorkspace.flatMap((provider) =>
+      provider.models.map((model) => model.id),
+    ),
+  );
+  const effectiveWorkspaceModel =
+    data.workspaceModelId && connectedModelIds.has(data.workspaceModelId)
+      ? data.workspaceModelId
+      : null;
+  const effectiveAuxModel =
+    data.workspaceAuxiliaryModelId &&
+    connectedModelIds.has(data.workspaceAuxiliaryModelId)
+      ? data.workspaceAuxiliaryModelId
+      : null;
+  const fallbackTarget = effectiveWorkspaceModel
+    ? `workspace subscription (${effectiveWorkspaceModel})`
     : `Vercel AI Gateway (${data.defaultModelId})`;
 
   const fallbackOptions: {
@@ -131,7 +137,8 @@ function PolicyForm({ data }: { data: ModelSubscriptionPolicyResponse }) {
     value: AuxiliaryRoutingMode;
   }[] = [
     {
-      description: `Agent turns and compaction use subscriptions; background helpers (titles, memory, Guardian, metadata, vision, decisions) use AI Gateway (${data.fastModelId}) to protect subscription limits.`,
+      description:
+        "Agent turns and compaction use subscriptions; background helpers (titles, memory, Guardian, metadata, vision, decisions) use configured AI Gateway models to protect subscription limits.",
       label: "Hybrid (AI Gateway for helpers)",
       value: "gateway",
     },
@@ -153,7 +160,7 @@ function PolicyForm({ data }: { data: ModelSubscriptionPolicyResponse }) {
             disabled={busy}
             id="allow-personal-subscriptions"
             onCheckedChange={(checked) =>
-              save.mutate({ ...policy, allowPersonalSubscriptions: checked })
+              save.mutate({ allowPersonalSubscriptions: checked })
             }
           />
           <FieldContent>
@@ -179,11 +186,9 @@ function PolicyForm({ data }: { data: ModelSubscriptionPolicyResponse }) {
             className="grid gap-3"
             disabled={busy || !allowed}
             onValueChange={(value) =>
-              save.mutate({ ...policy, fallbackToGateway: value === "gateway" })
+              save.mutate({ fallbackToGateway: value === "gateway" })
             }
-            value={
-              !allowed || policy.fallbackToGateway ? "gateway" : "required"
-            }
+            value={!allowed || data.fallbackToGateway ? "gateway" : "required"}
           >
             {fallbackOptions.map((option) => (
               <Field key={option.value} orientation="horizontal">
@@ -221,6 +226,7 @@ function PolicyForm({ data }: { data: ModelSubscriptionPolicyResponse }) {
           allowed
           basePath={WORKSPACE_PATH}
           completeSchema={modelSubscriptionPolicyResponseSchema}
+          confirmDisconnect
           onComplete={(updated) => {
             if (updated) queryClient.setQueryData(queryKey, updated);
             else refresh();
@@ -242,7 +248,12 @@ function PolicyForm({ data }: { data: ModelSubscriptionPolicyResponse }) {
               onChange={(event) =>
                 setSelectedWorkspaceModel(event.target.value)
               }
-              value={selectedWorkspaceModel}
+              value={
+                selectedWorkspaceModel &&
+                connectedModelIds.has(selectedWorkspaceModel)
+                  ? selectedWorkspaceModel
+                  : ""
+              }
             >
               <option value="">
                 Vercel AI Gateway · {data.defaultModelId}
@@ -259,12 +270,17 @@ function PolicyForm({ data }: { data: ModelSubscriptionPolicyResponse }) {
             </NativeSelect>
             <Button
               disabled={
-                busy || selectedWorkspaceModel === (data.workspaceModelId ?? "")
+                busy ||
+                ((selectedWorkspaceModel || null) === effectiveWorkspaceModel &&
+                  data.workspaceModelId === effectiveWorkspaceModel)
               }
               onClick={() =>
                 save.mutate({
-                  ...policy,
-                  workspaceModelId: selectedWorkspaceModel || null,
+                  workspaceModelId:
+                    selectedWorkspaceModel &&
+                    connectedModelIds.has(selectedWorkspaceModel)
+                      ? selectedWorkspaceModel
+                      : null,
                 })
               }
               type="button"
@@ -290,10 +306,8 @@ function PolicyForm({ data }: { data: ModelSubscriptionPolicyResponse }) {
           aria-labelledby="auxiliary-routing-label"
           className="grid gap-3"
           disabled={busy}
-          onValueChange={(value) =>
-            save.mutate({ ...policy, auxiliaryRouting: value })
-          }
-          value={policy.auxiliaryRouting}
+          onValueChange={(value) => save.mutate({ auxiliaryRouting: value })}
+          value={data.auxiliaryRouting}
         >
           {auxiliaryOptions.map((option) => (
             <Field key={option.value} orientation="horizontal">
@@ -314,15 +328,15 @@ function PolicyForm({ data }: { data: ModelSubscriptionPolicyResponse }) {
           ))}
         </RadioGroup>
 
-        {policy.auxiliaryRouting === "gateway" ? (
+        {data.auxiliaryRouting === "gateway" ? (
           <Field orientation="horizontal">
             <Checkbox
               aria-describedby="fast-memory-model-help"
-              checked={policy.useFastMemoryModel}
+              checked={data.useFastMemoryModel}
               disabled={busy}
               id="fast-memory-model"
               onCheckedChange={(checked) =>
-                save.mutate({ ...policy, useFastMemoryModel: checked })
+                save.mutate({ useFastMemoryModel: checked })
               }
             />
             <FieldContent>
@@ -348,12 +362,15 @@ function PolicyForm({ data }: { data: ModelSubscriptionPolicyResponse }) {
             </FieldLabel>
             <div className="flex flex-wrap items-center gap-2">
               <NativeSelect
-                aria-describedby="workspace-auxiliary-model-help"
                 className="min-w-0 flex-1"
                 disabled={busy}
                 id="workspace-auxiliary-model"
                 onChange={(event) => setSelectedAuxModel(event.target.value)}
-                value={selectedAuxModel}
+                value={
+                  selectedAuxModel && connectedModelIds.has(selectedAuxModel)
+                    ? selectedAuxModel
+                    : ""
+                }
               >
                 <option value="">Auto (fast subscription model)</option>
                 {connectedWorkspace.map((provider) => (
@@ -372,12 +389,16 @@ function PolicyForm({ data }: { data: ModelSubscriptionPolicyResponse }) {
               <Button
                 disabled={
                   busy ||
-                  selectedAuxModel === (data.workspaceAuxiliaryModelId ?? "")
+                  ((selectedAuxModel || null) === effectiveAuxModel &&
+                    data.workspaceAuxiliaryModelId === effectiveAuxModel)
                 }
                 onClick={() =>
                   save.mutate({
-                    ...policy,
-                    workspaceAuxiliaryModelId: selectedAuxModel || null,
+                    workspaceAuxiliaryModelId:
+                      selectedAuxModel &&
+                      connectedModelIds.has(selectedAuxModel)
+                        ? selectedAuxModel
+                        : null,
                   })
                 }
                 type="button"
@@ -386,10 +407,6 @@ function PolicyForm({ data }: { data: ModelSubscriptionPolicyResponse }) {
                 Save
               </Button>
             </div>
-            <FieldDescription id="workspace-auxiliary-model-help">
-              Used for titles, memory, Guardian, metadata, vision, and
-              decisions.
-            </FieldDescription>
           </Field>
         )}
       </div>

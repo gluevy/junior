@@ -43,6 +43,7 @@ Add or update an entry in the same pull request as the change. Newest first.
   `packages/junior/src/toolbox/report.ts`,
   `packages/junior-dashboard/src/client/{components/SubscriptionProviderList,pages/admin/AdminModelPolicySection,pages/settings/PersonalModelSubscriptionsSection}.tsx`,
   and unit tests.
+- **PR:** [#17](https://github.com/gluevy/junior/pull/17)
 - **Upstream:** Needs rework (depends on per-user model subscriptions).
 
 ### Child agents inherit personal model subscriptions

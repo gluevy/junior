@@ -10,7 +10,10 @@ import {
   SUBSCRIPTION_PROVIDERS,
 } from "@/chat/pi/gateway-models";
 import { hasWorkspaceSubscriptionCredential } from "@/chat/pi/subscription-auth";
-import { readModelSubscriptionPolicy } from "@/chat/pi/subscription-policy";
+import {
+  readModelSubscriptionPolicy,
+  type ModelSubscriptionPolicy,
+} from "@/chat/pi/subscription-policy";
 
 type AuxiliaryRoutingApp = Pick<AppContext, "config" | "state">;
 
@@ -28,8 +31,9 @@ export interface AuxiliarySubscriptionTarget {
  */
 export async function resolveAuxiliarySubscriptionTarget(
   app: AuxiliaryRoutingApp,
+  existingPolicy?: ModelSubscriptionPolicy,
 ): Promise<AuxiliarySubscriptionTarget | undefined> {
-  const policy = await readModelSubscriptionPolicy(app);
+  const policy = existingPolicy ?? (await readModelSubscriptionPolicy(app));
   if (policy.auxiliaryRouting !== "subscription") {
     return undefined;
   }

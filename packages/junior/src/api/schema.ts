@@ -368,6 +368,7 @@ export {
   modelSubscriptionModelOptionSchema,
   modelSubscriptionPolicyResponseSchema,
   modelSubscriptionPolicySchema,
+  modelSubscriptionPolicyUpdateSchema,
   modelSubscriptionProviderParamsSchema,
   modelSubscriptionProviderSchema,
   modelSubscriptionProviderStatusSchema,
