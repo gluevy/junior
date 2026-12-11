@@ -17,6 +17,18 @@ Add or update an entry in the same pull request as the change. Newest first.
 
 ## Entries
 
+### Test fixes for main
+
+- **What:** The Toolbox MCP OAuth unit tests spy on the DNS lookup through
+  `usePublicDnsLookup` instead of `vi.mock`. The compaction test that keeps
+  the history below the background mark now starts at three quarters of the
+  mark, not half.
+- **Why:** Unit files share a worker, so `vi.mock` missed the DNS module when
+  another file loaded it first, and the loopback tests failed on CI. The
+  fork's system prompt and tools are above half the mark, so the compaction
+  test could not build its history.
+- **Upstream:** Fork-only.
+
 ### Upstream sync through 44b12c8f3
 
 - **What:** Moved subscription routing and spend reports to the Thread API.

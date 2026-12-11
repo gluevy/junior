@@ -51,14 +51,11 @@ import {
   toolboxAppInput,
 } from "../../fixtures/toolbox-api";
 import { mswServer } from "../../msw/server";
+import { usePublicDnsLookup } from "../../fixtures/public-dns";
 import { useDatabase } from "../../fixtures/sql";
 
 // Test hosts resolve to a public address, so the URL checks pass offline.
-vi.mock("node:dns/promises", async (importOriginal) => {
-  const dns = await importOriginal<typeof import("node:dns/promises")>();
-  const lookup = async () => [{ address: "93.184.216.34", family: 4 }];
-  return { ...dns, default: { ...dns, lookup }, lookup };
-});
+usePublicDnsLookup();
 // The overview counts Workspaces in SQL.
 useDatabase();
 
