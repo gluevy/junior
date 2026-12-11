@@ -29,7 +29,7 @@ Add or update an entry in the same pull request as the change. Newest first.
 - **Where:** `packages/junior-stripe/`,
   `packages/junior/src/toolbox/presets.ts`, docs at `/extend/stripe-plugin/`,
   `apps/example`, and the release and CI package lists.
-- **PR:** pending
+- **PR:** [#18](https://github.com/gluevy/junior/pull/18)
 - **Upstream:** Candidate. Leave out the `apps/example` registration.
 
 ### Loopback OAuth fallback for Remote MCP servers (Laravel Cloud)
