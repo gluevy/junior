@@ -80,7 +80,9 @@ Add or update an entry in the same pull request as the change. Newest first.
   unconfigured env-var plugin opens Configure with Save and enable. GitHub
   and Sentry are omitted from the generic Plugins list. Runtime skills, MCP,
   hooks, tools, system prompts, snapshot deps, active event catalog, routes,
-  OAuth, and service accounts are gated on `isPluginEnabled`.
+  OAuth, and service accounts are gated on `isPluginEnabled`. The gate on
+  plugin API apps forwards the dashboard auth context, so plugin apps such as
+  Memory can read the viewer.
 - **Why:** Installed zero-env plugins appeared "ready" in Admin with no way
   to disable or configure them and injected skills, prompts, and MCP servers
   into turns even when unused.
