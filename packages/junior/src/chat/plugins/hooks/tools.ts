@@ -220,12 +220,14 @@ export function getPluginTools(
       ...(slackContext ? { slack: slackContext } : undefined),
       userText: context.userText,
       decider: createPluginDecider(context.app.config, pluginName, {
+        app: context.app,
         onCost,
       }),
       embedder,
       egress: context.egress,
       ...(mcp ? { mcp } : undefined),
       model: createPluginModel(context.app.config, pluginName, plugin.model, {
+        app: context.app,
         onCost,
       }),
       events,

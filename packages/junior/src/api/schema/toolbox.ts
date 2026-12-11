@@ -2,6 +2,7 @@
 // Slack, GitHub, Sentry, plugin env vars, and Remote MCP servers. No response
 // carries a secret value, only whether each secret is set.
 import * as z from "zod";
+import { modelSubscriptionPolicySchema } from "./model-subscriptions";
 
 const ENV_NAME = /^[A-Z][A-Z0-9_]*$/;
 const MCP_CONNECTION_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -145,12 +146,7 @@ export const toolboxOverviewSchema = z
         ready: z.boolean(),
         activeModelId: z.string(),
         gateway: z.enum(["oidc", "api_key", "none"]),
-        policy: z
-          .object({
-            allowPersonalSubscriptions: z.boolean(),
-            fallbackToGateway: z.boolean(),
-          })
-          .strict(),
+        policy: modelSubscriptionPolicySchema,
       })
       .strict(),
     github: z

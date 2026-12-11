@@ -29,11 +29,31 @@ export const modelSubscriptionProviderStatusSchema = z
   })
   .strict();
 
-/** What the workspace allows for personal model subscriptions. */
+/** Where auxiliary LLM helpers (memory, guardian, titles, vision) run. */
+export const auxiliaryRoutingModeSchema = z.enum(["gateway", "subscription"]);
+export type AuxiliaryRoutingMode = z.infer<typeof auxiliaryRoutingModeSchema>;
+
+/** What the workspace allows and routes for model subscriptions. */
 export const modelSubscriptionPolicySchema = z
   .object({
     allowPersonalSubscriptions: z.boolean(),
     fallbackToGateway: z.boolean(),
+    workspaceModelId: z.string().nullable().default(null),
+    auxiliaryRouting: auxiliaryRoutingModeSchema.default("gateway"),
+    workspaceAuxiliaryModelId: z.string().nullable().default(null),
+    useFastMemoryModel: z.boolean().default(true),
+  })
+  .strict();
+
+/** Partial update payload for PUT /api/model-subscriptions/policy. */
+export const modelSubscriptionPolicyUpdateSchema = z
+  .object({
+    allowPersonalSubscriptions: z.boolean().optional(),
+    fallbackToGateway: z.boolean().optional(),
+    workspaceModelId: z.string().nullable().optional(),
+    auxiliaryRouting: auxiliaryRoutingModeSchema.optional(),
+    workspaceAuxiliaryModelId: z.string().nullable().optional(),
+    useFastMemoryModel: z.boolean().optional(),
   })
   .strict();
 
@@ -41,18 +61,26 @@ export const modelSubscriptionPolicySchema = z
 export const modelSubscriptionsResponseSchema = z
   .object({
     defaultModelId: z.string(),
+    /** Effective fallback model (connected workspace sub or defaultModelId). */
+    workspaceFallbackModelId: z.string().optional(),
     activeModelOverride: z.string().nullable(),
     policy: modelSubscriptionPolicySchema,
     providers: z.array(modelSubscriptionProviderStatusSchema),
   })
   .strict();
 
-/** The workspace policy as admins see it. */
+/** The workspace policy and workspace subscriptions as admins see them. */
 export const modelSubscriptionPolicyResponseSchema = z
   .object({
     allowPersonalSubscriptions: z.boolean(),
     fallbackToGateway: z.boolean(),
+    workspaceModelId: z.string().nullable(),
+    auxiliaryRouting: auxiliaryRoutingModeSchema,
+    workspaceAuxiliaryModelId: z.string().nullable(),
+    useFastMemoryModel: z.boolean(),
     defaultModelId: z.string(),
+    fastModelId: z.string(),
+    workspaceProviders: z.array(modelSubscriptionProviderStatusSchema),
   })
   .strict();
 
@@ -117,8 +145,11 @@ export const updateActiveModelBodySchema = z
   })
   .strict();
 
-export type ModelSubscriptionPolicy = z.infer<
+export type ModelSubscriptionPolicy = z.output<
   typeof modelSubscriptionPolicySchema
+>;
+export type ModelSubscriptionPolicyInput = z.input<
+  typeof modelSubscriptionPolicyUpdateSchema
 >;
 export type ModelSubscriptionPolicyResponse = z.infer<
   typeof modelSubscriptionPolicyResponseSchema

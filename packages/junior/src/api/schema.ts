@@ -362,11 +362,13 @@ export {
 } from "./schema/gateway-providers";
 export type { GatewayProviders } from "./schema/gateway-providers";
 export {
+  auxiliaryRoutingModeSchema,
   completeAnthropicSubscriptionBodySchema,
   disconnectModelSubscriptionResponseSchema,
   modelSubscriptionModelOptionSchema,
   modelSubscriptionPolicyResponseSchema,
   modelSubscriptionPolicySchema,
+  modelSubscriptionPolicyUpdateSchema,
   modelSubscriptionProviderParamsSchema,
   modelSubscriptionProviderSchema,
   modelSubscriptionProviderStatusSchema,
@@ -377,7 +379,9 @@ export {
   updateActiveModelBodySchema,
 } from "./schema/model-subscriptions";
 export type {
+  AuxiliaryRoutingMode,
   ModelSubscriptionPolicy,
+  ModelSubscriptionPolicyInput,
   ModelSubscriptionPolicyResponse,
   ModelSubscriptionProvider,
   ModelSubscriptionProviderStatus,

@@ -42,9 +42,12 @@ export type ModelSettings = {
   refusalFallbackId: string | null;
   /**
    * The user whose personal subscription the Turn's requests use. Unset
-   * means the host's shared credential.
+   * means the workspace subscription (when `workspaceSubscription` is true)
+   * or the host's AI Gateway credential.
    */
   subscriptionUserId?: string;
+  /** True when the Turn's requests use the workspace-level subscription. */
+  workspaceSubscription?: boolean;
 };
 
 /** One model request. */

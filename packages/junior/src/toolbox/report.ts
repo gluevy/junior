@@ -10,7 +10,10 @@ import {
   readModelSubscriptionPolicy,
   type ModelSubscriptionPolicy,
 } from "@/chat/pi/subscription-policy";
-import { gatewayFallbackModelId } from "@/chat/pi/turn-model-routing";
+import {
+  gatewayFallbackModelId,
+  resolveWorkspaceFallbackRouting,
+} from "@/chat/pi/turn-model-routing";
 import { mapBounded } from "@/fan-out";
 import { listWorkspaces } from "@/workspaces/store";
 import { readToolboxVercelStatus } from "./vercel-project";
@@ -245,16 +248,19 @@ async function buildPlugins(
   });
 }
 
-// Personal subscriptions only run their owners' turns, so deployment readiness
-// is about the effective AI Gateway fallback model.
+// Deployment readiness holds when either AI Gateway or a workspace
+// subscription fallback is connected.
 async function buildModel(app: OverviewApp): Promise<ToolboxOverview["model"]> {
-  const activeModelId = gatewayFallbackModelId(app);
   const [gateway, policy] = await Promise.all([
     resolveGatewayCredential(app.config.aiGateway.apiKey),
     readModelSubscriptionPolicy(app),
   ]);
+  const fallback = await resolveWorkspaceFallbackRouting(app, policy);
+  const activeModelId = fallback.workspaceSubscription
+    ? fallback.modelId
+    : gatewayFallbackModelId(app);
   return {
-    ready: gateway.mode !== "none",
+    ready: gateway.mode !== "none" || Boolean(fallback.workspaceSubscription),
     activeModelId,
     gateway: gateway.mode === "oauth" ? "none" : gateway.mode,
     policy,

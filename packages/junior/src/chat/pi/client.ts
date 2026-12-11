@@ -8,6 +8,7 @@ import {
 import {
   findGatewayModel,
   GATEWAY_PROVIDER,
+  isSubscriptionModelId,
   resolveGatewayModel,
 } from "@/chat/pi/gateway-models";
 import { createGatewayProvider } from "@ai-sdk/gateway";
@@ -54,6 +55,13 @@ import {
   structuredOutputLengthError,
   structuredOutputTokenLimit,
 } from "@/chat/pi/object-completion";
+import {
+  completeDecisionViaSubscription,
+  completeObjectViaSubscription,
+  supportsSubscriptionDecisions,
+} from "@/chat/pi/subscription-structured";
+
+export { supportsSubscriptionDecisions } from "@/chat/pi/subscription-structured";
 import {
   extractGenAiUsageAttributes,
   logException,
@@ -329,10 +337,14 @@ function bestEffortObjectCompletionCost(
   }
 }
 
-/** Execute a schema-constrained completion using the AI SDK structured output path. */
+/** Execute a schema-constrained completion via AI Gateway or a subscription. */
 export async function completeObject<TSchema extends ZodTypeAny>(params: {
   /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
   gatewayApiKey: string | undefined;
+  /** Optional provider-aware credential resolver for subscription models. */
+  resolveApiKey?: (provider: string) => Promise<GatewayCredential>;
+  /** Optional pi-ai stream used when `modelId` is a subscription model. */
+  stream?: Parameters<typeof completeText>[0]["stream"];
   modelId: string;
   schema: TSchema;
   system?: string;
@@ -349,6 +361,21 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
     params.maxTokens,
     findGatewayModel(params.modelId)?.maxTokens,
   );
+  if (
+    isSubscriptionModelId(params.modelId) &&
+    params.resolveApiKey &&
+    params.stream
+  ) {
+    return await completeObjectViaSubscription(
+      completeText,
+      {
+        ...params,
+        resolveApiKey: params.resolveApiKey,
+        stream: params.stream,
+      },
+      maxOutputTokens,
+    );
+  }
   const credential = await resolveGatewayCredential(params.gatewayApiKey);
   const provider = createGatewayProvider({ apiKey: credential.token });
   try {
@@ -413,12 +440,16 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
   }
 }
 
-/** Answer typed decision questions with an AI Gateway decision model, such as Jev. */
+/** Answer typed decision questions via AI Gateway or a subscription. */
 export async function completeDecision<
   const TQuestions extends Record<string, Experimental_DecisionQuestion>,
 >(params: {
   /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
   gatewayApiKey: string | undefined;
+  /** Optional provider-aware credential resolver for subscription models. */
+  resolveApiKey?: (provider: string) => Promise<GatewayCredential>;
+  /** Optional pi-ai stream used when `modelId` is a subscription model. */
+  stream?: Parameters<typeof completeText>[0]["stream"];
   modelId: string;
   state: Experimental_DecisionState;
   questions: TQuestions;
@@ -429,6 +460,26 @@ export async function completeDecision<
   answers: Experimental_DecisionResult<TQuestions>["answers"];
   costUsd?: number;
 }> {
+  if (
+    isSubscriptionModelId(params.modelId) &&
+    params.resolveApiKey &&
+    params.stream &&
+    supportsSubscriptionDecisions(params.questions)
+  ) {
+    return await completeDecisionViaSubscription(
+      completeText,
+      {
+        ...params,
+        resolveApiKey: params.resolveApiKey,
+        stream: params.stream,
+      },
+      (objectTokens) =>
+        structuredOutputTokenLimit(
+          objectTokens,
+          findGatewayModel(params.modelId)?.maxTokens,
+        ),
+    );
+  }
   const credential = await resolveGatewayCredential(params.gatewayApiKey);
   const provider = createGatewayProvider({ apiKey: credential.token });
   try {

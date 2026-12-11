@@ -73,6 +73,49 @@ export function listSubscriptionModels(
   }
   return openaiCodexProvider().getModels();
 }
+
+const DEFAULT_SUBSCRIPTION_MODELS: Readonly<
+  Record<SubscriptionProviderId, readonly string[]>
+> = {
+  anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-opus-5"],
+  "openai-codex": ["gpt-6.1-sol", "gpt-6-sol", "gpt-5.6-sol"],
+};
+
+const FAST_SUBSCRIPTION_MODELS: Readonly<
+  Record<SubscriptionProviderId, readonly string[]>
+> = {
+  anthropic: ["claude-haiku-5-5", "claude-haiku-4-5", "claude-sonnet-5-5"],
+  "openai-codex": ["gpt-6-luna", "gpt-5.6-luna", "gpt-6.1-terra"],
+};
+
+function pickSubscriptionModelId(
+  provider: SubscriptionProviderId,
+  preferred: readonly string[],
+): string | undefined {
+  const models = listSubscriptionModels(provider);
+  const chosen =
+    preferred
+      .map((id) => models.find((model) => model.id === id))
+      .find((model): model is Model<Api> => model !== undefined) ?? models[0];
+  return chosen ? `${provider}:${chosen.id}` : undefined;
+}
+
+/** Return the preferred default main model id of a subscription provider. */
+export function defaultSubscriptionModelId(
+  provider: SubscriptionProviderId,
+): string | undefined {
+  return pickSubscriptionModelId(
+    provider,
+    DEFAULT_SUBSCRIPTION_MODELS[provider],
+  );
+}
+
+/** Return the preferred fast/auxiliary model id of a subscription provider. */
+export function fastSubscriptionModelId(
+  provider: SubscriptionProviderId,
+): string | undefined {
+  return pickSubscriptionModelId(provider, FAST_SUBSCRIPTION_MODELS[provider]);
+}
 const GATEWAY_BASE_URL = "https://ai-gateway.vercel.sh";
 // Pi's bundled catalog can lag behind the gateway. Keep missing models and
 // metadata corrections here until the catalog includes them. Remove these

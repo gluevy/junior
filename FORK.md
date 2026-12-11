@@ -17,6 +17,35 @@ Add or update an entry in the same pull request as the change. Newest first.
 
 ## Entries
 
+### Workspace subscription fallback and hybrid/full auxiliary routing
+
+- **What:** Workspace admins can connect a workspace-level Claude Pro/Max or
+  ChatGPT Plus/Pro OAuth subscription (`junior:model-auth:workspace:<provider>`)
+  and choose the routing level in Admin → Models: **Hybrid** (agent turns and
+  compaction use personal or workspace subscriptions while auxiliary helpers
+  stay on fast AI Gateway models, with a toggle that defaults Memory extraction
+  to `fastModelId` instead of `AI_MODEL`) or **Full subscription** (also routes
+  auxiliary `completeText`, `completeObject`, and `completeDecision` calls —
+  including titles, catch-up, vision, Memory, Guardian, metadata, tool rerank,
+  and reply decisions — through the workspace subscription via pi-ai JSON
+  completion). Connecting a personal or workspace subscription auto-selects a
+  default model when none is picked yet.
+- **Why:** Non-human turns (Automations, webhooks, event wakes), unlinked Slack
+  users, and Memory extraction (which defaulted to `AI_MODEL` Opus) still
+  billed Vercel AI Gateway credits even when users had subscriptions connected,
+  and connecting a subscription previously left users on AI Gateway until they
+  manually saved a model override.
+- **Where:** `packages/junior/src/chat/pi/{gateway-models,gateway-auth,subscription-auth,subscription-web-oauth,subscription-policy,turn-model-routing,auxiliary-routing,client}.ts`,
+  `packages/junior/src/chat/{core-model,plugins/model,agent/index,services/background-compaction}.ts`,
+  `packages/junior/src/turn-steps/{prompt,consumer,background-compaction}.ts`,
+  `packages/junior/src/core/model/client.ts`,
+  `packages/junior/src/api/{schema/model-subscriptions,schema/toolbox,model-subscriptions/operations}.ts`,
+  `packages/junior/src/toolbox/report.ts`,
+  `packages/junior-dashboard/src/client/{components/SubscriptionProviderList,pages/admin/AdminModelPolicySection,pages/settings/PersonalModelSubscriptionsSection}.tsx`,
+  and unit tests.
+- **PR:** [#17](https://github.com/gluevy/junior/pull/17)
+- **Upstream:** Needs rework (depends on per-user model subscriptions).
+
 ### Child agents inherit personal model subscriptions
 
 - **What:** Human-initiated child agent Turns (`source.kind === "parent_message"`

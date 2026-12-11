@@ -5,15 +5,32 @@ import type {
   PluginModelConfig,
   PluginReranker,
 } from "@sentry/junior-plugin-api";
+import type { AppContext } from "@/app/context-types";
 import type { BotConfig, ChatConfig } from "@/chat/config";
+import { createGatewayProviderCopies } from "@/chat/gateway-providers/routing";
+import { resolveAuxiliarySubscriptionTarget } from "@/chat/pi/auxiliary-routing";
 import { isSubscriptionModelId } from "@/chat/pi/gateway-models";
+import { readModelSubscriptionPolicy } from "@/chat/pi/subscription-policy";
 import {
   completeDecision,
   completeObject,
   embedTexts,
   GEN_AI_PROVIDER_NAME,
   rerankTexts,
+  resolveProviderCredential,
 } from "@/chat/pi/client";
+import { tracedModelStreamFor } from "@/chat/pi/model-streams";
+
+type PluginRoutingApp = Pick<AppContext, "config" | "state"> &
+  Partial<Pick<AppContext, "gatewayProviderCopies">>;
+
+function pluginStreamFor(app: PluginRoutingApp) {
+  return tracedModelStreamFor({
+    state: app.state,
+    gatewayProviderCopies:
+      app.gatewayProviderCopies ?? createGatewayProviderCopies(),
+  });
+}
 
 /** The bot config models that plugin model calls use. */
 export type PluginModelIds = Pick<
@@ -42,22 +59,54 @@ export function createPluginModel(
   pluginName: string,
   options: PluginModelConfig = {},
   runtime: {
+    app?: PluginRoutingApp | undefined;
     onCost?: PluginModelCostRecorder | undefined;
     signal?: AbortSignal | undefined;
   } = {},
 ): PluginModel {
   return {
     async completeObject(input) {
-      const requestedModelId =
+      const routingApp = runtime.app;
+      const policy = routingApp
+        ? await readModelSubscriptionPolicy(routingApp)
+        : undefined;
+      // An explicit plugin structuredModelId (e.g. AI_MEMORY_MODEL) takes
+      // precedence over generic workspace auxiliary routing.
+      const auxiliary =
+        routingApp && !options.structuredModelId
+          ? await resolveAuxiliarySubscriptionTarget(routingApp, policy)
+          : undefined;
+      let requestedModelId =
         options.structuredModelId ??
         (options.structuredModel === "default"
           ? config.bot.modelId
           : config.bot.fastModelId);
-      const modelId = isSubscriptionModelId(requestedModelId)
-        ? config.bot.fastModelId
-        : requestedModelId;
+      if (
+        !auxiliary &&
+        policy?.useFastMemoryModel &&
+        !options.structuredModelId &&
+        options.structuredModel === "default"
+      ) {
+        requestedModelId = config.bot.fastModelId;
+      }
+      const modelId = auxiliary
+        ? auxiliary.modelId
+        : isSubscriptionModelId(requestedModelId)
+          ? config.bot.fastModelId
+          : requestedModelId;
       const result = await completeObject({
         gatewayApiKey: config.aiGateway.apiKey,
+        ...(auxiliary && routingApp
+          ? {
+              resolveApiKey: (provider) =>
+                resolveProviderCredential(
+                  routingApp,
+                  provider,
+                  auxiliary.scope,
+                ),
+              stream: pluginStreamFor(routingApp),
+            }
+          : undefined),
         modelId,
         schema: input.schema,
         prompt: input.prompt,
@@ -159,6 +208,7 @@ export function createPluginDecider(
   config: PluginModelSource,
   pluginName: string,
   runtime: {
+    app?: PluginRoutingApp | undefined;
     onCost?: PluginModelCostRecorder;
     signal?: AbortSignal | undefined;
   } = {},
@@ -169,9 +219,24 @@ export function createPluginDecider(
       instructions: string;
       state: string;
     }) {
+      const routingApp = runtime.app;
+      const auxiliary = routingApp
+        ? await resolveAuxiliarySubscriptionTarget(routingApp)
+        : undefined;
       const result = await completeDecision({
         gatewayApiKey: config.aiGateway.apiKey,
-        modelId: config.bot.decisionModelId,
+        ...(auxiliary && routingApp
+          ? {
+              resolveApiKey: (provider) =>
+                resolveProviderCredential(
+                  routingApp,
+                  provider,
+                  auxiliary.scope,
+                ),
+              stream: pluginStreamFor(routingApp),
+            }
+          : undefined),
+        modelId: auxiliary ? auxiliary.modelId : config.bot.decisionModelId,
         state: input.state,
         questions: {
           answer: {

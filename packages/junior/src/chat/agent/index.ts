@@ -471,9 +471,10 @@ async function executeAgentRunInPrivacyContext(
   if ("outcome" in routed) {
     return routed.outcome;
   }
-  // Each run passes its own subscription owner to every credential read,
-  // so concurrent runs of different people never share a token.
+  // Each run passes its own subscription scope to every credential read,
+  // so concurrent runs of different people never share a personal token.
   const subscriptionUserId = routed.routing.subscriptionUserId;
+  const workspaceSubscription = routed.routing.workspaceSubscription;
   // A refusal fallback replaces this for the rest of the run slice, so
   // compaction limits and input support follow the model that runs.
   let activeModelId = routed.routing.modelId;
@@ -1016,6 +1017,7 @@ async function executeAgentRunInPrivacyContext(
         conversationPrivacy,
         modelId: activeModelId,
         subscriptionUserId,
+        workspaceSubscription,
         contextWindowTokens: bot.contextWindowTokens,
         queue: run.environment?.backgroundCompactionQueue,
       });
@@ -1232,7 +1234,10 @@ async function executeAgentRunInPrivacyContext(
     agent = new Agent({
       // Resolve on every call so runtime OIDC and OAuth tokens stay fresh.
       getApiKey: (provider) =>
-        getProviderApiKey(app, provider, { userId: subscriptionUserId }),
+        getProviderApiKey(app, provider, {
+          userId: subscriptionUserId,
+          workspace: workspaceSubscription,
+        }),
       // One AI Gateway session per Conversation, not a prompt fingerprint.
       // A fork continues its source's session.
       sessionId: await loadModelSession(app.sql, conversationId),

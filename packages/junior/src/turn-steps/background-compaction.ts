@@ -31,6 +31,8 @@ type TurnRequestPrefix = BackgroundRequestPrefix & {
   modelId: string;
   /** The User whose personal subscription the Turn's model uses. */
   subscriptionUserId?: string;
+  /** True when the Turn's model uses the workspace-level subscription. */
+  workspaceSubscription?: boolean;
 };
 
 function prefixKey(turnId: string): string {
@@ -46,6 +48,9 @@ function requestPrefix(
     modelId: request.model.id,
     ...(request.model.subscriptionUserId
       ? { subscriptionUserId: request.model.subscriptionUserId }
+      : undefined),
+    ...(request.model.workspaceSubscription
+      ? { workspaceSubscription: true }
       : undefined),
     systemPrompt: request.baseSystemPrompt,
     thinkingLevel:
@@ -63,6 +68,7 @@ async function requestWithPrefix(
     conversationPrivacy,
     modelId,
     subscriptionUserId,
+    workspaceSubscription,
     ...prefix
   }: TurnRequestPrefix,
 ): Promise<void> {
@@ -71,6 +77,7 @@ async function requestWithPrefix(
     conversationPrivacy,
     modelId,
     subscriptionUserId,
+    workspaceSubscription,
     contextWindowTokens: bot.contextWindowTokens,
     queue,
     history,

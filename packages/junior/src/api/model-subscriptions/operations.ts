@@ -14,7 +14,11 @@ import {
 } from "@/chat/pi/gateway-models";
 import { listSubscriptionAuthStatus } from "@/chat/pi/subscription-auth";
 import {
+  autoSelectUserActiveModel,
+  autoSelectWorkspaceModel,
   disconnectUserSubscription,
+  disconnectWorkspaceSubscription,
+  InvalidModelSubscriptionError,
   readModelSubscriptionPolicy,
   readUserActiveModelOverride,
   saveModelSubscriptionPolicy,
@@ -29,7 +33,10 @@ import {
   startAnthropicWebAuth,
   startOpenAICodexWebAuth,
 } from "@/chat/pi/subscription-web-oauth";
-import { gatewayFallbackModelId } from "@/chat/pi/turn-model-routing";
+import {
+  gatewayFallbackModelId,
+  resolveWorkspaceFallbackRouting,
+} from "@/chat/pi/turn-model-routing";
 import { throwApiError } from "../http";
 import {
   defineOperation,
@@ -41,7 +48,7 @@ import {
   completeAnthropicSubscriptionBodySchema,
   disconnectModelSubscriptionResponseSchema,
   modelSubscriptionPolicyResponseSchema,
-  modelSubscriptionPolicySchema,
+  modelSubscriptionPolicyUpdateSchema,
   modelSubscriptionProviderParamsSchema,
   modelSubscriptionsResponseSchema,
   pollOpenAICodexSubscriptionBodySchema,
@@ -67,17 +74,10 @@ const destructiveAnnotations = {
   readOnlyHint: false,
 };
 
-async function buildModelSubscriptionsReport(
-  app: SubscriptionApp,
-  userId: string,
-): Promise<ModelSubscriptionsResponse> {
-  const [statuses, activeModelOverride, policy] = await Promise.all([
-    listSubscriptionAuthStatus(app, { userId }),
-    readUserActiveModelOverride(app, userId),
-    readModelSubscriptionPolicy(app),
-  ]);
-
-  const providers = statuses.map((status) => {
+function formatProviderStatuses(
+  statuses: Awaited<ReturnType<typeof listSubscriptionAuthStatus>>,
+): ModelSubscriptionProviderStatus[] {
+  return statuses.map((status) => {
     const entry: ModelSubscriptionProviderStatus = {
       provider: status.provider,
       displayName: DISPLAY_NAMES[status.provider],
@@ -92,12 +92,25 @@ async function buildModelSubscriptionsReport(
     if (status.accountId !== undefined) entry.accountId = status.accountId;
     return entry;
   });
+}
+
+async function buildModelSubscriptionsReport(
+  app: SubscriptionApp,
+  userId: string,
+): Promise<ModelSubscriptionsResponse> {
+  const [statuses, activeModelOverride, policy] = await Promise.all([
+    listSubscriptionAuthStatus(app, { userId }),
+    readUserActiveModelOverride(app, userId),
+    readModelSubscriptionPolicy(app),
+  ]);
+  const fallback = await resolveWorkspaceFallbackRouting(app, policy);
 
   return {
     defaultModelId: gatewayFallbackModelId(app),
+    workspaceFallbackModelId: fallback.modelId,
     activeModelOverride,
     policy,
-    providers,
+    providers: formatProviderStatuses(statuses),
   };
 }
 
@@ -176,6 +189,7 @@ export const completeAnthropicSubscriptionOperation = defineOperation({
     } catch (error) {
       throwSignInError(error, "Could not complete sign-in.");
     }
+    await autoSelectUserActiveModel(app, viewer.id, "anthropic");
     logInfo("dashboard.model_subscription.connected", {
       "app.credential.provider": "anthropic",
     });
@@ -200,6 +214,7 @@ export const pollOpenAICodexSubscriptionOperation = defineOperation({
       throwSignInError(error, "Could not poll sign-in.");
     }
     if (status === "connected") {
+      await autoSelectUserActiveModel(app, viewer.id, "openai-codex");
       logInfo("dashboard.model_subscription.connected", {
         "app.credential.provider": "openai-codex",
       });
@@ -276,17 +291,22 @@ async function buildPolicyReport(
   app: SubscriptionApp,
   policy?: ModelSubscriptionPolicy,
 ): Promise<ModelSubscriptionPolicyResponse> {
-  const current = policy ?? (await readModelSubscriptionPolicy(app));
+  const [current, workspaceStatuses] = await Promise.all([
+    policy ? Promise.resolve(policy) : readModelSubscriptionPolicy(app),
+    listSubscriptionAuthStatus(app, { workspace: true }),
+  ]);
   return {
     ...current,
     defaultModelId: gatewayFallbackModelId(app),
+    fastModelId: app.config.bot.fastModelId,
+    workspaceProviders: formatProviderStatuses(workspaceStatuses),
   };
 }
 
 /** Read the workspace model subscription policy. Admins only. */
 export const getModelSubscriptionPolicyOperation = defineOperation({
   name: "getModelSubscriptionPolicy",
-  description: "Read the workspace policy for personal model subscriptions.",
+  description: "Read the workspace policy for model subscriptions and routing.",
   input: z.object({}),
   output: modelSubscriptionPolicyResponseSchema,
   annotations: readAnnotations,
@@ -301,20 +321,139 @@ export const getModelSubscriptionPolicyOperation = defineOperation({
 export const updateModelSubscriptionPolicyOperation = defineOperation({
   name: "updateModelSubscriptionPolicy",
   description:
-    "Allow or turn off personal model subscriptions, and pick what happens for people without one.",
-  input: modelSubscriptionPolicySchema,
+    "Configure personal subscriptions, workspace fallback, and hybrid vs full subscription routing.",
+  input: modelSubscriptionPolicyUpdateSchema,
   output: modelSubscriptionPolicyResponseSchema,
   annotations: writeAnnotations,
   run: async (viewer, policy, { app }) => {
     assertAdmin(viewer);
-    const saved = await saveModelSubscriptionPolicy(app, policy);
+    let saved: ModelSubscriptionPolicy;
+    try {
+      saved = await saveModelSubscriptionPolicy(app, policy);
+    } catch (error) {
+      if (error instanceof SubscriptionNotConnectedError) {
+        throwApiError(
+          400,
+          `Connect workspace ${DISPLAY_NAMES[error.provider]} first.`,
+        );
+      }
+      if (error instanceof InvalidModelSubscriptionError) {
+        throwApiError(400, error.message);
+      }
+      throw error;
+    }
     logInfo("dashboard.model_subscription.policy_updated");
     return await buildPolicyReport(app, saved);
   },
   api: { method: "PUT", path: "/api/model-subscriptions/policy" },
 });
 
-/** Every operation for personal model subscriptions and their policy. */
+/** Start web OAuth sign-in for a workspace-level subscription. Admins only. */
+export const startWorkspaceSubscriptionAuthOperation = defineOperation({
+  name: "startWorkspaceSubscriptionAuth",
+  description:
+    "Start connecting a workspace Claude Pro/Max or ChatGPT Plus/Pro subscription.",
+  input: modelSubscriptionProviderParamsSchema,
+  output: startModelSubscriptionAuthResponseSchema,
+  annotations: writeAnnotations,
+  run: async (viewer, { provider }, { app }) => {
+    assertAdmin(viewer);
+    return provider === "anthropic"
+      ? await startAnthropicWebAuth(app, viewer.id, "workspace")
+      : await startOpenAICodexWebAuth(app, viewer.id, "workspace");
+  },
+  api: {
+    method: "POST",
+    path: "/api/model-subscriptions/workspace/:provider/start",
+  },
+});
+
+/** Finish a workspace Claude Pro/Max copy-code sign-in. Admins only. */
+export const completeWorkspaceAnthropicSubscriptionOperation = defineOperation({
+  name: "completeWorkspaceAnthropicSubscription",
+  description:
+    "Exchange a pasted Claude OAuth code and save it as the workspace subscription.",
+  input: completeAnthropicSubscriptionBodySchema,
+  output: modelSubscriptionPolicyResponseSchema,
+  annotations: writeAnnotations,
+  run: async (viewer, { sessionId, code }, { app }) => {
+    assertAdmin(viewer);
+    try {
+      await completeAnthropicWebAuth(
+        app,
+        viewer.id,
+        sessionId,
+        code,
+        "workspace",
+      );
+    } catch (error) {
+      throwSignInError(error, "Could not complete sign-in.");
+    }
+    const policy = await autoSelectWorkspaceModel(app, "anthropic");
+    logInfo("dashboard.model_subscription.workspace_connected", {
+      "app.credential.provider": "anthropic",
+    });
+    return await buildPolicyReport(app, policy);
+  },
+  api: {
+    method: "POST",
+    path: "/api/model-subscriptions/workspace/anthropic/complete",
+  },
+});
+
+/** Poll a workspace ChatGPT device-code sign-in once. Admins only. */
+export const pollWorkspaceOpenAICodexSubscriptionOperation = defineOperation({
+  name: "pollWorkspaceOpenAICodexSubscription",
+  description: "Poll an in-flight workspace ChatGPT device-code sign-in.",
+  input: pollOpenAICodexSubscriptionBodySchema,
+  output: pollOpenAICodexSubscriptionResponseSchema,
+  annotations: writeAnnotations,
+  run: async (viewer, { sessionId }, { app }) => {
+    assertAdmin(viewer);
+    let status: "pending" | "connected";
+    try {
+      status = (
+        await pollOpenAICodexWebAuth(app, viewer.id, sessionId, "workspace")
+      ).status;
+    } catch (error) {
+      throwSignInError(error, "Could not poll sign-in.");
+    }
+    if (status === "connected") {
+      await autoSelectWorkspaceModel(app, "openai-codex");
+      logInfo("dashboard.model_subscription.workspace_connected", {
+        "app.credential.provider": "openai-codex",
+      });
+    }
+    return { status };
+  },
+  api: {
+    method: "POST",
+    path: "/api/model-subscriptions/workspace/openai-codex/poll",
+  },
+});
+
+/** Disconnect a workspace-level subscription. Admins only. */
+export const disconnectWorkspaceSubscriptionOperation = defineOperation({
+  name: "disconnectWorkspaceSubscription",
+  description: "Remove stored workspace OAuth credentials for a provider.",
+  input: modelSubscriptionProviderParamsSchema,
+  output: disconnectModelSubscriptionResponseSchema,
+  annotations: destructiveAnnotations,
+  run: async (viewer, { provider }, { app }) => {
+    assertAdmin(viewer);
+    await disconnectWorkspaceSubscription(app, provider);
+    logInfo("dashboard.model_subscription.workspace_disconnected", {
+      "app.credential.provider": provider,
+    });
+    return { disconnected: true as const };
+  },
+  api: {
+    method: "DELETE",
+    path: "/api/model-subscriptions/workspace/:provider",
+  },
+});
+
+/** Every operation for personal and workspace model subscriptions. */
 export const modelSubscriptionOperations: readonly SignedInOperation[] = [
   getModelSubscriptionsOperation,
   getModelSubscriptionPolicyOperation,
@@ -324,4 +463,8 @@ export const modelSubscriptionOperations: readonly SignedInOperation[] = [
   pollOpenAICodexSubscriptionOperation,
   disconnectModelSubscriptionOperation,
   updateActiveModelOperation,
+  startWorkspaceSubscriptionAuthOperation,
+  completeWorkspaceAnthropicSubscriptionOperation,
+  pollWorkspaceOpenAICodexSubscriptionOperation,
+  disconnectWorkspaceSubscriptionOperation,
 ];

@@ -155,6 +155,7 @@ export function invocationPluginContext(
         }
       : undefined),
     model: createPluginModel(modelConfig, plugin.manifest.name, plugin.model, {
+      app,
       onCost,
     }),
     reranker: createPluginReranker(modelConfig, plugin.manifest.name, {

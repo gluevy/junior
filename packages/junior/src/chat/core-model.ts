@@ -16,6 +16,7 @@ import {
 } from "@/chat/conversation-privacy";
 import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/conversations/structured-events";
 import { runBestEffort } from "@/chat/logging";
+import { resolveAuxiliarySubscriptionTarget } from "@/chat/pi/auxiliary-routing";
 import * as gateway from "@/chat/pi/client";
 import { tracedModelStreamFor } from "@/chat/pi/model-streams";
 import * as transcription from "@/chat/pi/transcription";
@@ -68,7 +69,29 @@ type ModelCallAttribution =
 type Attributed<TParams> = Omit<TParams, "gatewayApiKey" | "promptName"> &
   ModelCallAttribution;
 
-type ModelApp = Pick<AppContext, "config" | "stores">;
+type ModelApp = Pick<AppContext, "config" | "stores"> &
+  Partial<Pick<AppContext, "state" | "gatewayProviderCopies">>;
+
+async function auxiliaryRoutingFor(app: ModelApp) {
+  if (!app.state || !app.gatewayProviderCopies) {
+    return undefined;
+  }
+  const stateApp = {
+    config: app.config,
+    state: app.state,
+    gatewayProviderCopies: app.gatewayProviderCopies,
+  };
+  const target = await resolveAuxiliarySubscriptionTarget(stateApp);
+  if (!target) {
+    return undefined;
+  }
+  return {
+    modelId: target.modelId,
+    resolveApiKey: (provider: string) =>
+      gateway.resolveProviderCredential(stateApp, provider, target.scope),
+    stream: tracedModelStreamFor(stateApp),
+  };
+}
 
 function gatewayParams<TParams extends ModelCallAttribution>(
   params: TParams,
@@ -134,6 +157,14 @@ async function withCallPrivacy<T>(
   return await runWithConversationPrivacy(privacy, call);
 }
 
+function metadataWithModel(
+  metadata: Record<string, unknown> | undefined,
+  modelId: string,
+): Record<string, unknown> | undefined {
+  if (!metadata || !("modelId" in metadata)) return metadata;
+  return { ...metadata, modelId };
+}
+
 /** Run a text completion and attribute its cost. */
 export async function completeText(
   app: Pick<
@@ -144,13 +175,25 @@ export async function completeText(
     Omit<Parameters<typeof gateway.completeText>[0], "stream">
   >,
 ): Promise<Awaited<ReturnType<typeof gateway.completeText>>> {
+  // Cache warming must hit the exact AI Gateway model whose cache it warms.
+  const auxiliary =
+    params.operation === "cache_warmup"
+      ? undefined
+      : await auxiliaryRoutingFor(app);
   const result = await withCallPrivacy(app, params, () =>
     gateway.completeText({
       ...gatewayParams(params),
+      ...(auxiliary
+        ? {
+            modelId: auxiliary.modelId,
+            metadata: metadataWithModel(params.metadata, auxiliary.modelId),
+          }
+        : undefined),
       gatewayApiKey: app.config.aiGateway.apiKey,
-      resolveApiKey: (provider) =>
-        gateway.resolveProviderCredential(app, provider),
-      stream: tracedModelStreamFor(app),
+      resolveApiKey:
+        auxiliary?.resolveApiKey ??
+        ((provider) => gateway.resolveProviderCredential(app, provider)),
+      stream: auxiliary?.stream ?? tracedModelStreamFor(app),
     }),
   );
   await recordCost(
@@ -166,9 +209,18 @@ export async function completeObject<TSchema extends ZodTypeAny>(
   app: ModelApp,
   params: Attributed<Parameters<typeof gateway.completeObject<TSchema>>[0]>,
 ): Promise<{ costUsd?: number; object: z.infer<TSchema> }> {
+  const auxiliary = await auxiliaryRoutingFor(app);
   const result = await withCallPrivacy(app, params, () =>
     gateway.completeObject<TSchema>({
       ...gatewayParams(params),
+      ...(auxiliary
+        ? {
+            modelId: auxiliary.modelId,
+            metadata: metadataWithModel(params.metadata, auxiliary.modelId),
+            resolveApiKey: auxiliary.resolveApiKey,
+            stream: auxiliary.stream,
+          }
+        : undefined),
       gatewayApiKey: app.config.aiGateway.apiKey,
     }),
   );
@@ -187,9 +239,22 @@ export async function completeDecision<
     Parameters<typeof gateway.completeDecision<TQuestions>>[0]
   >,
 ): Promise<Awaited<ReturnType<typeof gateway.completeDecision<TQuestions>>>> {
+  // Only route to the subscription adapter when every question is supported,
+  // so unsupported question types keep their AI Gateway decision model id.
+  const auxiliary = gateway.supportsSubscriptionDecisions(params.questions)
+    ? await auxiliaryRoutingFor(app)
+    : undefined;
   const result = await withCallPrivacy(app, params, () =>
     gateway.completeDecision<TQuestions>({
       ...gatewayParams(params),
+      ...(auxiliary
+        ? {
+            modelId: auxiliary.modelId,
+            metadata: metadataWithModel(params.metadata, auxiliary.modelId),
+            resolveApiKey: auxiliary.resolveApiKey,
+            stream: auxiliary.stream,
+          }
+        : undefined),
       gatewayApiKey: app.config.aiGateway.apiKey,
     }),
   );
