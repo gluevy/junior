@@ -24,8 +24,8 @@ import {
   setSpanAttributes,
   withSpan,
 } from "@/chat/logging";
-import type { ConversationPrivacy } from "@/chat/conversation-privacy";
-import { toGenAiPayloadMetadata } from "@/chat/conversation-privacy";
+import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import { toGenAiPayloadMetadata } from "@/chat/thread-privacy";
 import {
   serviceAccountAllows,
   serviceAccountOnly,
@@ -47,9 +47,12 @@ import {
   getMcpProviderErrorAttributes,
   McpServiceAccountRequiredError,
   McpToolError,
+  McpToolResultError,
 } from "./errors";
 import {
   boundMcpContent,
+  mcpResultFiles,
+  type McpResultFile,
   summarizeStructuredContent,
   toAgentToolContent,
   toModelVisibleMcpContent,
@@ -165,6 +168,8 @@ export interface ManagedMcpToolResult {
   /** Original provider content before model-visible result normalization. */
   providerContent?: Array<TextContent | ImageContent>;
   structuredContent?: unknown;
+  /** Binary resources of the result, which `content` only names. */
+  files?: McpResultFile[];
 }
 
 export interface ManagedMcpToolDescriptor {
@@ -186,7 +191,7 @@ export interface ManagedMcpTool extends ManagedMcpToolDescriptor {
     options?: {
       /** Agent-written purpose shown if this call needs user authorization. */
       authorizationIntent?: string;
-      conversationPrivacy?: ConversationPrivacy;
+      conversationPrivacy?: ThreadPrivacy;
       /** Cancels the provider request when the host preempts the call. */
       signal?: AbortSignal;
       toolCallId?: string;
@@ -587,7 +592,7 @@ export class McpToolManager {
                 options?.signal,
               );
               if ("isError" in result && result.isError) {
-                throw new McpToolError(extractMcpErrorMessage(result));
+                throw new McpToolResultError(extractMcpErrorMessage(result));
               }
               this.logToolCallAudit(plugin, tool.name, {
                 "gen_ai.tool.name": managedToolName,
@@ -610,12 +615,14 @@ export class McpToolManager {
               const providerContent = boundMcpContent(
                 toAgentToolContent(result),
               );
+              const files = mcpResultFiles(result);
               const successResult = {
                 content: toModelVisibleMcpContent(result),
                 providerContent,
                 ...(result.structuredContent !== undefined
                   ? { structuredContent: result.structuredContent }
                   : undefined),
+                ...(files.length > 0 ? { files } : undefined),
               };
               const cards = await this.options.onToolSuccess?.({
                 arguments: resolvedArgs,
@@ -834,7 +841,7 @@ function toOptionalRecord(value: unknown): Record<string, unknown> | undefined {
 
 function serializeMcpPayload(
   payload: unknown,
-  privacy: ConversationPrivacy,
+  privacy: ThreadPrivacy,
   options: { privateMetadata?: boolean } = {},
 ): string | undefined {
   if (privacy !== "private") {

@@ -91,7 +91,7 @@ export function SystemActivityLoading(props: { range: TimeRangeDays }) {
             }
           />
           <ChartCardLoading
-            description="Subscriptions are estimated spend on people's own plans. Overhead is spend with no verified person. Events are Turns that an Event, such as a Watch, started in a person's Conversation."
+            description="Subscriptions are estimated spend on people's own plans. Overhead is spend with no verified person. Events are Turns that an Event, such as a Watch, started in a person's Thread."
             title="Spend by Actor"
             trailing={
               <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">

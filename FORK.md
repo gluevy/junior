@@ -17,6 +17,15 @@ Add or update an entry in the same pull request as the change. Newest first.
 
 ## Entries
 
+### Upstream sync through 44b12c8f3
+
+- **What:** Moved subscription routing and spend reports to the Thread API.
+  Skill loading and Workspace switches use the Toolbox plugin settings.
+  The Laravel Cloud and Stripe packages now match Junior 0.340.0.
+- **Why:** Upstream renamed the API and added paths that load skills and
+  switch Workspaces. They must respect the plugins that an Admin enabled.
+- **Upstream:** Fork-only.
+
 ### Stripe CLI plugin
 
 - **What:** The `@sentry/junior-stripe` plugin adds the Stripe CLI to the

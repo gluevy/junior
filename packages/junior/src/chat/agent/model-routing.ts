@@ -10,7 +10,7 @@ import {
 } from "@/chat/pi/turn-model-routing";
 import type { AgentRunOutcome } from "@/chat/runtime/agent-run-outcome";
 import type { TurnReasoningLevel } from "@/chat/reasoning-level";
-import { isPersonInput } from "@/conversations/kind-behavior";
+import { isPersonInput } from "@/threads/kind-behavior";
 
 /**
  * True when the run answers a person's own message or a child agent spawned

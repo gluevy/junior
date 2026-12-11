@@ -6,7 +6,7 @@
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import type { AppContext } from "@/app/context-types";
 import { logWarn } from "@/chat/logging";
-import type { ConversationPrivacy } from "@/chat/conversation-privacy";
+import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import { McpAuthorizationRequiredError } from "@/chat/mcp/client";
 import {
   getMcpAwareTelemetryMessage,
@@ -250,7 +250,7 @@ export function toolboxMcpClientOptions(
 export function logToolboxRestoreFailure(
   provider: string,
   error: unknown,
-  conversationPrivacy: ConversationPrivacy | undefined,
+  conversationPrivacy: ThreadPrivacy | undefined,
 ): void {
   logWarn("toolbox.mcp_provider.restore_failed", {
     ...getMcpProviderErrorAttributes(error),

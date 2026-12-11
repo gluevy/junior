@@ -13,7 +13,8 @@ import { loadSnapshotsForProfile } from "@/chat/sandbox/snapshot/store";
 import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
 import { resolveWorkspaceSnapshot } from "@/chat/sandbox/snapshot/workspace";
 import type { SandboxSession } from "@/chat/sandbox/workspace";
-import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
+import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { getWorkspace } from "@/workspaces/store";
 import type { Workspace } from "@/workspaces/types";
 import { workspaceSnapshotFinishedEvent } from "./events";
@@ -46,10 +47,12 @@ async function publishFinishedEvent(
     | "toolbox"
   >,
   input: Parameters<typeof workspaceSnapshotFinishedEvent>[0],
+  queue: ThreadWorkQueue | undefined,
 ): Promise<void> {
   const event = workspaceSnapshotFinishedEvent(input);
-  const queue = createVercelConversationWorkQueue(app);
-  await ingestEvent(app, event, { queue });
+  await ingestEvent(app, event, {
+    queue: queue ?? createVercelThreadWorkQueue(app),
+  });
 }
 
 function createSnapshotBuildHelpers(
@@ -114,14 +117,21 @@ export async function processWorkspaceSnapshotJob(
     | "toolbox"
   >,
   message: WorkspaceSnapshotJobMessage,
-  options: { signal?: AbortSignal } = {},
+  options: {
+    signal?: AbortSignal;
+    /** Main's queue, which the finished Event wakes. */
+    queue?: ThreadWorkQueue | undefined;
+  } = {},
 ): Promise<void> {
+  const publish = (
+    input: Parameters<typeof workspaceSnapshotFinishedEvent>[0],
+  ) => publishFinishedEvent(app, input, options.queue);
   const workspace = await getWorkspace(app, app.sql.db(), message.workspaceId);
   if (!workspace) {
     logInfo("workspace.snapshot.job.workspace_missing", {
       "app.workspace.id": message.workspaceId,
     });
-    await publishFinishedEvent(app, {
+    await publish({
       workspaceId: message.workspaceId,
       resultId: message.profileHash,
       status: "failed",
@@ -143,7 +153,7 @@ export async function processWorkspaceSnapshotJob(
     value.hash,
   );
   if (before.ready) {
-    await publishFinishedEvent(app, {
+    await publish({
       workspaceId: workspace.id,
       resultId: before.ready.id,
       status: "ready",
@@ -174,7 +184,7 @@ export async function processWorkspaceSnapshotJob(
       value.hash,
     );
     if (afterFailure.build?.status === "failed") {
-      await publishFinishedEvent(app, {
+      await publish({
         workspaceId: workspace.id,
         resultId: afterFailure.build.id,
         status: "failed",
@@ -191,7 +201,7 @@ export async function processWorkspaceSnapshotJob(
     value.hash,
   );
   if (after.ready) {
-    await publishFinishedEvent(app, {
+    await publish({
       workspaceId: workspace.id,
       resultId: after.ready.id,
       status: "ready",
@@ -199,7 +209,7 @@ export async function processWorkspaceSnapshotJob(
     return;
   }
   if (after.build?.status === "failed") {
-    await publishFinishedEvent(app, {
+    await publish({
       workspaceId: workspace.id,
       resultId: after.build.id,
       status: "failed",

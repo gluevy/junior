@@ -7,8 +7,8 @@ import type { AppContext, JuniorAppPaths } from "@/app/context-types";
 import type { MemoryOptions } from "@/chat/memory/registration";
 import type { JuniorPluginSet } from "@/plugins";
 import type {
-  ConversationQueueMessage,
-  ConversationWorkQueue,
+  ThreadQueueMessage,
+  ThreadWorkQueue,
 } from "@/chat/task-execution/queue";
 import type {
   PluginTaskQueueMessage,
@@ -18,7 +18,7 @@ import type {
   BackgroundCompactionMessage,
   BackgroundCompactionQueue,
 } from "@/chat/services/background-compaction-queue";
-import type { ConversationWorkCallbackOptions } from "@/chat/app/conversation-work";
+import type { ThreadWorkCallbackOptions } from "@/chat/app/thread-work";
 import type { WaitUntilFn } from "@/handlers/types";
 import type { SandboxProvider } from "@/chat/sandbox/provider";
 import type { JuniorDashboardOptions } from "@/dashboard-routes";
@@ -89,7 +89,7 @@ export interface JuniorAppOptions extends BotModelConfig {
    */
   configDefaults?: Record<string, unknown>;
   /** Build the conversation worker's queue wiring from this app's context. */
-  conversationWork?: (context: AppContext) => ConversationWorkCallbackOptions;
+  conversationWork?: (context: AppContext) => ThreadWorkCallbackOptions;
   /**
    * Replace the Vercel Queue transport for conversation work, for example
    * with an in-process queue. `consume` runs one message through this app's
@@ -97,10 +97,10 @@ export interface JuniorAppOptions extends BotModelConfig {
    */
   conversationWorkQueue?: (
     consume: (
-      message: ConversationQueueMessage,
+      message: ThreadQueueMessage,
       delivery: { messageId: string },
     ) => Promise<void>,
-  ) => ConversationWorkQueue;
+  ) => ThreadWorkQueue;
   /**
    * Replace the Vercel Queue transport for plugin tasks, for example with an
    * in-process queue. `consume` runs one task through this app's task runner.

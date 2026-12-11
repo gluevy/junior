@@ -14,20 +14,20 @@ message: "Do not read an app service from a module getter or a global. Take it f
 files:
   - packages/junior/src/**/*.ts
 ignores:
-  - packages/junior/src/chat/plugins/conversation-events.ts
+  - packages/junior/src/chat/plugins/thread-events.ts
   - packages/junior/src/chat/plugins/hooks/registry.ts
   - packages/junior/src/chat/plugins/hooks/routes.ts
-  - packages/junior/src/chat/plugins/purge-conversations.ts
+  - packages/junior/src/chat/plugins/purge-threads.ts
   - packages/junior/src/chat/plugins/started-task-runner.ts
   - packages/junior/src/chat/plugins/task-runner.ts
   - packages/junior/src/deployment.ts
   - packages/junior/src/turn-steps/engine-context.ts
 metadata:
   baseline:
-    packages/junior/src/chat/plugins/conversation-events.ts: 2
+    packages/junior/src/chat/plugins/thread-events.ts: 2
     packages/junior/src/chat/plugins/hooks/registry.ts: 1
     packages/junior/src/chat/plugins/hooks/routes.ts: 2
-    packages/junior/src/chat/plugins/purge-conversations.ts: 2
+    packages/junior/src/chat/plugins/purge-threads.ts: 2
     packages/junior/src/chat/plugins/started-task-runner.ts: 2
     packages/junior/src/chat/plugins/task-runner.ts: 3
     packages/junior/src/deployment.ts: 2

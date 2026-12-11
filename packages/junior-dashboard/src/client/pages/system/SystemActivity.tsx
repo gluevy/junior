@@ -1,6 +1,6 @@
 import type {
-  ConversationMetricDay,
-  ConversationStatsReport,
+  ThreadMetricDay,
+  ThreadStatsReport,
 } from "@sentry/junior/api/schema";
 import {
   CircleDollarSign,
@@ -21,17 +21,17 @@ import { Card } from "../../components/layout/Card";
 import { StatCard } from "../../components/metrics/StatCard";
 import { SystemMetricCharts } from "../../components/charts/SystemMetricCharts";
 import { formatCompactNumber, formatCostSummary } from "../../format";
-import { ConversationActivityChart } from "./ConversationActivityChart";
+import { ThreadActivityChart } from "./ThreadActivityChart";
 import { GuardianActivity } from "./GuardianActivity";
 import { MergedChangeCostChart } from "./MergedChangeCostChart";
 import { PersonSpendBreakdown } from "./PersonSpendBreakdown";
 import { PersonSpendCharts } from "./PersonSpendCharts";
 import { SystemActivityLoading } from "./SystemActivityLoading";
 
-function periodTotals(days: ConversationMetricDay[]) {
+function periodTotals(days: ThreadMetricDay[]) {
   return days.reduce(
     (total, day) => ({
-      conversations: total.conversations + day.conversations,
+      conversations: total.conversations + day.threads,
       costUsd: total.costUsd + (day.costUsd ?? 0),
       subscriptionCostUsd:
         total.subscriptionCostUsd + (day.subscriptionCostUsd ?? 0),
@@ -48,10 +48,10 @@ function periodTotals(days: ConversationMetricDay[]) {
 
 // Longer series in the same bucket size, so rolling windows start full.
 function mergedChangeCostHistory(
-  stats: ConversationStatsReport,
+  stats: ThreadStatsReport,
   bucketUnit: TimeRangeBucketUnit,
-  days: ConversationMetricDay[],
-): readonly ConversationMetricDay[] {
+  days: ThreadMetricDay[],
+): readonly ThreadMetricDay[] {
   if (bucketUnit === "day") return stats.metricDays;
   if (bucketUnit === "hour" && stats.metricHours?.length) {
     return stats.metricHours;
@@ -64,7 +64,7 @@ export function SystemActivity(props: {
   error: boolean;
   loading: boolean;
   range: TimeRangeDays;
-  stats: ConversationStatsReport | undefined;
+  stats: ThreadStatsReport | undefined;
 }) {
   if (!props.stats) {
     if (props.loading) {
@@ -86,7 +86,7 @@ export function SystemActivity(props: {
     hours: props.stats.metricHours,
     sixHours: props.stats.metricSixHours,
     range: props.range,
-    emptySixHour: (date) => ({ conversations: 0, date, durationMs: 0 }),
+    emptySixHour: (date) => ({ threads: 0, date, durationMs: 0 }),
   });
   const guardianDays = selectTimeSeries({
     days: props.stats.guardian.metricDays,
@@ -153,7 +153,7 @@ export function SystemActivity(props: {
         range={props.range}
       />
       <SystemMetricCharts bucketUnit={bucketUnit} cacheBreakdown days={days} />
-      <ConversationActivityChart bucketUnit={bucketUnit} days={days} />
+      <ThreadActivityChart bucketUnit={bucketUnit} days={days} />
       <GuardianActivity bucketUnit={bucketUnit} days={guardianDays} />
     </section>
   );
