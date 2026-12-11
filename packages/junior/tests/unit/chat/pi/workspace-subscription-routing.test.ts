@@ -266,7 +266,8 @@ describe("hybrid vs full auxiliary LLM routing", () => {
     const streamSpy = vi.fn((_model, _context, options) => ({
       result: async () => {
         expect(options?.apiKey).toBe("ws-token");
-        return fakeAssistantMessage('```json\n{"ok": true}\n```');
+        // Leading bracketed prose before the real JSON object still parses.
+        return fakeAssistantMessage('[note] ```json\n{"ok": true}\n```');
       },
     }));
 
@@ -316,6 +317,34 @@ describe("hybrid vs full auxiliary LLM routing", () => {
       probabilities: { reply: 0.42 },
     });
     expect(capturedMaxTokens).toBeGreaterThanOrEqual(256);
+
+    // Omitted confidence and extra keys do not break subscription decisions.
+    const noConfidenceStream = vi.fn(() => ({
+      result: async () =>
+        fakeAssistantMessage('{"route":{"choice":"reply"},"extra":true}'),
+    }));
+    const noConfResult = await completeDecision({
+      gatewayApiKey: undefined,
+      resolveApiKey: (provider) =>
+        resolveProviderCredential(app, provider, { workspace: true }),
+      stream: noConfidenceStream,
+      modelId: CLAUDE_FAST,
+      state: "User asked a direct follow-up",
+      questions: {
+        route: {
+          type: "choice",
+          instructions: "Pick route",
+          criteria: {
+            reply: "Answer the user",
+            stay_quiet: "Do not interrupt",
+          },
+        },
+      },
+    });
+    expect(noConfResult.answers.route).toEqual({
+      type: "choice",
+      choice: "reply",
+    });
 
     // Non-choice questions are not routed to the subscription adapter.
     expect(

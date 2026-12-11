@@ -2199,6 +2199,7 @@ describe("turn checkpoint", () => {
   it("preserves actorIsApp across pause and resume checkpoints", async () => {
     const conversationId = "conversation-bot-child-resume";
     const turnId = "turn-bot-child-resume";
+    const initial = userMessage("investigate");
 
     await upsertTurnRecord(app, {
       actor: { platform: "slack", teamId: "T123", userId: "U0BOT" },
@@ -2209,7 +2210,7 @@ describe("turn checkpoint", () => {
       sliceId: 1,
       state: "paused",
       resumeReason: "yield",
-      piMessages: [userMessage("investigate")],
+      piMessages: [initial],
     });
 
     const resumed = await loadTurnCheckpoint(app, { conversationId, turnId });
@@ -2222,7 +2223,7 @@ describe("turn checkpoint", () => {
       turnId,
       sliceId: 2,
       state: "completed",
-      piMessages: [userMessage("investigate"), assistantMessage("done", 2)],
+      piMessages: [initial, assistantMessage("done", 2)],
     });
     const completed = await getTurnRecord(app, conversationId, turnId);
     expect(completed?.actorIsApp).toBe(true);

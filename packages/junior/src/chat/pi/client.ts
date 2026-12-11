@@ -330,23 +330,28 @@ function bestEffortObjectCompletionCost(
   }
 }
 
-function extractJsonCandidate(text: string): string {
+function parseJsonCandidate(text: string): unknown {
   const trimmed = text.trim();
+  const candidates: string[] = [trimmed];
   const objStart = trimmed.indexOf("{");
   const objEnd = trimmed.lastIndexOf("}");
+  if (objStart >= 0 && objEnd > objStart) {
+    candidates.push(trimmed.slice(objStart, objEnd + 1));
+  }
   const arrStart = trimmed.indexOf("[");
   const arrEnd = trimmed.lastIndexOf("]");
-  if (
-    objStart >= 0 &&
-    objEnd > objStart &&
-    (arrStart < 0 || objStart < arrStart)
-  ) {
-    return trimmed.slice(objStart, objEnd + 1);
-  }
   if (arrStart >= 0 && arrEnd > arrStart) {
-    return trimmed.slice(arrStart, arrEnd + 1);
+    candidates.push(trimmed.slice(arrStart, arrEnd + 1));
   }
-  return trimmed;
+  let lastError: unknown;
+  for (const candidate of candidates) {
+    try {
+      return JSON.parse(candidate);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError ?? new SyntaxError("Empty JSON response");
 }
 
 function formatDecisionInput(value: unknown): string {
@@ -408,7 +413,7 @@ async function completeObjectViaSubscription<TSchema extends ZodTypeAny>(
     });
   }
   try {
-    const parsed: unknown = JSON.parse(extractJsonCandidate(text));
+    const parsed: unknown = parseJsonCandidate(text);
     const object = params.schema.parse(parsed);
     const costUsd = message.usage.cost.total;
     return {
@@ -566,12 +571,10 @@ async function completeDecisionViaSubscription<
     allowedByKey.set(key, new Set(choices));
     const [first, ...rest] = choices;
     const choiceSchema = first ? z.enum([first, ...rest]) : z.string();
-    questionSchemas[key] = z
-      .object({
-        choice: choiceSchema,
-        confidence: z.number().min(0).max(1),
-      })
-      .strict();
+    questionSchemas[key] = z.object({
+      choice: choiceSchema,
+      confidence: z.number().min(0).max(1).optional(),
+    });
     const criteriaLines = Object.entries(question.criteria).map(
       ([choice, desc]) => `  - ${choice}: ${formatDecisionInput(desc)}`,
     );
@@ -592,7 +595,7 @@ async function completeDecisionViaSubscription<
     resolveApiKey: params.resolveApiKey,
     stream: params.stream,
     modelId: params.modelId,
-    schema: z.object(questionSchemas).strict(),
+    schema: z.object(questionSchemas),
     system:
       'Evaluate each decision question against the provided state and return a JSON object mapping each question key to {"choice": "<label>", "confidence": <number between 0 and 1>}. Give a calibrated confidence score reflecting how clear the evidence is.',
     prompt: `State:\n${stateText}\n\n${questionBlocks.join("\n\n")}`,
@@ -603,7 +606,7 @@ async function completeDecisionViaSubscription<
   });
   const parsedChoiceSchema = z.object({
     choice: z.string(),
-    confidence: z.number().min(0).max(1),
+    confidence: z.number().min(0).max(1).optional(),
   });
   const answersSchema = z.custom<
     Experimental_DecisionResult<TQuestions>["answers"]
@@ -637,7 +640,9 @@ async function completeDecisionViaSubscription<
           {
             type: "choice" as const,
             choice: entry.choice,
-            probabilities: { [entry.choice]: entry.confidence },
+            ...(entry.confidence !== undefined
+              ? { probabilities: { [entry.choice]: entry.confidence } }
+              : undefined),
           },
         ];
       }),
