@@ -629,7 +629,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
     it("requests nothing after a last reply below the background mark", async () => {
       const { fixture } = await secondTurnAt(
         engine,
-        LIMITS.backgroundMark / 2,
+        between(LIMITS.backgroundMark / 2, LIMITS.backgroundMark),
         ANSWER,
       );
 
