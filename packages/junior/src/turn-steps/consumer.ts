@@ -68,6 +68,7 @@ import type { HostEngineContext } from "./engine-context";
 import type { ScriptCallObserver } from "./script-pipeline";
 import { hydrateToolboxFailOpen } from "@/toolbox/hydrate";
 import { engineTracer } from "./tracer";
+import { createWakeSandboxes, type WakeSandboxes } from "./wake-sandboxes";
 
 // A step that fails this many times fails its Turn, as main gives a
 // Conversation's work five deliveries (chat/task-execution/state.ts
@@ -188,6 +189,7 @@ export async function turnWakeConsumer(
       { executor: engineCtx.executor, app },
       client,
     );
+    const sandboxes = createWakeSandboxes();
     const advance = advanceThread(
       engineCtx,
       { conversationId: message.conversationId },
@@ -218,6 +220,7 @@ export async function turnWakeConsumer(
             inputs,
             wake,
             warming.client,
+            sandboxes,
             async (call, result) => {
               await status?.afterScriptCall(call, result);
               await receipts.afterScriptCall(call, result);
@@ -333,6 +336,7 @@ export async function turnWakeConsumer(
     } finally {
       // Main stops its recorder when its run ends (chat/agent/index.ts:1774).
       await cacheWarming.stop();
+      sandboxes.close();
       // As main's run that sees its stop late, also when the run fails
       // (chat/app/thread-work.ts:122-162), a wake that ran a step
       // stops the child agents that it spawned after the stop. Its tool
@@ -361,6 +365,7 @@ export type TurnToolsBuilder = (
   ...args: [
     ...Parameters<AdvanceTurnOptions["tools"]>,
     client: ModelClient,
+    sandboxes: WakeSandboxes,
     afterScriptCall?: ScriptCallObserver,
   ]
 ) => ReturnType<AdvanceTurnOptions["tools"]>;

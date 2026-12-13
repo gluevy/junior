@@ -100,7 +100,7 @@ export function ConnectionsSettings() {
       description={
         <>
           Your own accounts. Connect one so {getDashboardAgentName()} can act as
-          you in conversations you start here. Only you use them.
+          you in threads you start here. Only you use them.
         </>
       }
       title="Identities"

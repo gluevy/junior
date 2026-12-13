@@ -520,12 +520,17 @@ export async function mockDashboardApis(
   await page.route("**/api/artifacts/*/preview", async (route) => {
     await route.fulfill({ json: { status: "running" } });
   });
+  // Mock artifacts have no saved versions. A spec that shows some routes
+  // its own.
+  await page.route("**/api/artifacts/*/versions", async (route) => {
+    await route.fulfill({ json: { canUnpublish: false, versions: [] } });
+  });
   await page.route("**/api/user-pages", async (route) => {
     await route.fulfill({
       json: {
         pages: [
           {
-            description: "Public memories Junior can use across conversations.",
+            description: "Public memories Junior can use across threads.",
             id: "memories",
             label: "Memories",
             navigation: "profile",
