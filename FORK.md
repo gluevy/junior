@@ -17,6 +17,17 @@ Add or update an entry in the same pull request as the change. Newest first.
 
 ## Entries
 
+### Upstream sync through 6b811cec9
+
+- **What:** Merged `getsentry/junior` 0.344.0. The Thread stats report now
+  comes from upstream's `getThreadStats` operation, which also asks for a
+  viewer, so the fork's hand-written `/stats` route is gone. The dashboard
+  keeps the fork's subscription spend text with upstream's Thread words. The
+  Laravel Cloud and Stripe packages now match Junior 0.344.0.
+- **Why:** Keep the fork compatible with upstream without losing Gluevy
+  changes.
+- **Upstream:** Fork-only.
+
 ### Test fixes for main
 
 - **What:** The Toolbox MCP OAuth unit tests spy on the DNS lookup through

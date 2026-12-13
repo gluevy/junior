@@ -709,7 +709,7 @@ export async function assemblePrompt(
       | "source"
       | "destination"
       | "dispatch"
-      | "slackConversation"
+      | "slackChannel"
       | "location"
       | "delivery"
     >;
@@ -791,7 +791,7 @@ export async function assemblePrompt(
         userCustomization,
         runtime: {
           conversationId: args.spanContext.conversationId,
-          slackConversation: args.run.slackConversation,
+          slackChannel: args.run.slackChannel,
         },
         dispatch: args.run.dispatch
           ? {

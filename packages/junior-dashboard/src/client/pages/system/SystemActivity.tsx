@@ -74,8 +74,8 @@ export function SystemActivity(props: {
       <Card padding="sm">
         <EmptyTelemetry>
           {props.error
-            ? "Conversation metrics failed to load."
-            : "No conversation metrics have been reported yet."}
+            ? "Thread metrics failed to load."
+            : "No thread metrics have been reported yet."}
         </EmptyTelemetry>
       </Card>
     );
@@ -112,9 +112,9 @@ export function SystemActivity(props: {
       ) : null}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
-          detail={`Root conversations in the ${timeRangeDetail(props.range)}`}
+          detail={`Root threads in the ${timeRangeDetail(props.range)}`}
           icon={MessageSquare}
-          label="Conversations"
+          label="Threads"
           value={formatCompactNumber(totals.conversations)}
         />
         <StatCard

@@ -23,6 +23,7 @@ import {
   getCacheWarmingSavingsOperation,
 } from "@/api/cache-warming/operations";
 import { getStatsOperation } from "@/api/system/operations";
+import { getThreadStatsOperation } from "@/threads/operations/get-thread-stats";
 import { agentOperationToolDefinition } from "@/chat/tools/operation";
 import type { AppContext } from "@/app/context-types";
 import { searchInboxItemsToolDefinition } from "@/inbox/tools/search";
@@ -41,7 +42,7 @@ import { slackCanvasReadToolDefinition } from "@/chat/slack/tools/canvas/read";
 import { slackCanvasWriteToolDefinition } from "@/chat/slack/tools/canvas/write";
 import { slackChannelJoinToolDefinition } from "@/chat/slack/tools/channel-join";
 import { slackChannelListMessagesToolDefinition } from "@/chat/slack/tools/channel-list-messages";
-import { slackConversationSearchChannelFilter } from "@/chat/slack/tool-support/thread-search";
+import { slackThreadSearchChannelFilter } from "@/chat/slack/tool-support/thread-search";
 import { searchThreadMessagesToolDefinition } from "@/chat/slack/tools/thread-message-search";
 import { slackListAddItemsToolDefinition } from "@/chat/slack/tools/list/add-items";
 import { slackListCreateToolDefinition } from "@/chat/slack/tools/list/create";
@@ -275,7 +276,7 @@ const CORE_TOOLS = {
     definition: ({ app, platform }) =>
       listAgentsToolDefinition(
         app,
-        platform === "slack" ? slackConversationSearchChannelFilter : undefined,
+        platform === "slack" ? slackThreadSearchChannelFilter : undefined,
       ),
   },
   messageAgent: always(messageAgentToolDefinition),
@@ -357,6 +358,7 @@ const CORE_TOOLS = {
     agentOperationToolDefinition(getCacheWarmingSavingsOperation),
   ),
   getCacheHealth: always(agentOperationToolDefinition(getCacheHealthOperation)),
+  getThreadStats: always(agentOperationToolDefinition(getThreadStatsOperation)),
 } satisfies Record<string, StaticToolEntry | RunBuiltToolEntry>;
 
 type CoreToolSlotKey = keyof typeof CORE_TOOLS;
