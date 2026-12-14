@@ -358,6 +358,7 @@ export function resolveToolRuntimeRoute(args: {
 export interface ToolWiring {
   activeMcpCatalogs: ActiveMcpCatalogSummary[];
   agentTools: AgentTool[];
+  catalogTools: PlannedToolExposure["catalogTools"];
   getPendingAuthPause: () => AuthorizationPauseError | undefined;
   mcpToolManager: McpToolManager;
   pluginHooks: PluginHookRunner;
@@ -783,6 +784,7 @@ export async function wireAgentTools(
   return {
     activeMcpCatalogs,
     agentTools,
+    catalogTools: plannedToolExposure.catalogTools,
     getPendingAuthPause,
     mcpToolManager,
     pluginHooks,

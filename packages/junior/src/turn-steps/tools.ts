@@ -7,6 +7,8 @@ import type { JsonValue, ToolCall } from "@earendil-works/pi-ai";
 import type { FileUpload } from "chat";
 import * as z from "zod";
 import { createFileSync } from "@/chat/files/sync";
+import { eventResume } from "@/chat/services/event-resume";
+import { historyItemProvenance } from "@/chat/pi/thread-events";
 import { credentialAuditSource } from "@/chat/credentials/audit";
 import {
   createAgentSandbox,
@@ -299,6 +301,38 @@ export function createTurnTools(
         afterScriptCall,
       ),
     );
+}
+
+// Only the model gets the smaller view. Guardian reads the original wake.
+function eventClient(
+  client: ModelClient,
+  history: ToolsWake["history"],
+  turnId: string,
+  catalog: Record<string, AnyToolDefinition>,
+): ModelClient {
+  return {
+    complete(request, signal) {
+      const prior = [];
+      for (const entry of history) {
+        if (entry.turnId === turnId) break;
+        prior.push({
+          message: entry.message,
+          seq: entry.seq,
+          actor: historyItemProvenance(entry.item).actor,
+        });
+      }
+      const project = eventResume(prior, request.model.id, catalog);
+      if (!project) return client.complete(request, signal);
+      const { context } = request;
+      return client.complete(
+        {
+          ...request,
+          context: { ...context, messages: project(context.messages) },
+        },
+        signal,
+      );
+    },
+  };
 }
 
 /**
@@ -651,7 +685,10 @@ async function turnTools(
     recordStart: (call) => recordToolStart(deps.app, turn, call),
   });
   return {
-    client,
+    client:
+      requester.requester.source.kind === "event"
+        ? eventClient(client, wake.history, turn.turnId, plan.catalogTools)
+        : client,
     definitions: [
       ...Object.keys(plan.directTools).map((name) => runnable.get(name)!),
       coreTool(

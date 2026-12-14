@@ -183,6 +183,47 @@ describe("context compaction retained messages", () => {
     ).toBe(5_550);
   });
 
+  it("budgets the full History after a smaller Event request on a different profile", async () => {
+    const { estimateHistoryTokens } =
+      await import("@/chat/services/context-compaction-tokens");
+    const reply = (model: string, input: number, timestamp: number) =>
+      ({
+        ...assistant("done", timestamp),
+        model,
+        usage: {
+          input,
+          output: 0,
+          cacheRead: 0,
+          cacheWrite: 0,
+          totalTokens: input,
+        },
+      }) as PiMessage;
+    const history = [
+      reply("prior", 100_000, 1),
+      user("Event", 2),
+      reply("event", 40_000, 3),
+      reply("event", 41_000, 4),
+    ];
+    expect(estimateHistoryTokens(history, "openai/gpt-5.4")).toBeGreaterThan(
+      100_000,
+    );
+    // The Event can add enough work to outgrow the last full request.
+    const longer = [
+      ...history,
+      user("x".repeat(300_000), 5),
+      reply("event", 115_000, 6),
+    ];
+    expect(estimateHistoryTokens(longer, "openai/gpt-5.4")).toBeGreaterThan(
+      160_000,
+    );
+    expect(
+      estimateHistoryTokens(
+        [...longer, reply("prior", 180_000, 7)],
+        "openai/gpt-5.4",
+      ),
+    ).toBe(180_000);
+  });
+
   it("estimates Claude images from their pixel size", async () => {
     const { estimateReplacementTokens } =
       await import("@/chat/services/context-compaction-tokens");

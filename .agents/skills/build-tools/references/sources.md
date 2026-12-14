@@ -6,6 +6,8 @@ to any of these cites a source here.
 
 ## Prompt blocks
 
+- Anthropic [Tool search](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool) and [Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) (fetched 2026-12-14). Load searchable schemas on demand. Keep the reusable prefix stable across calls.
+
 Fetched 2026-10-29. Research and summaries: getsentry/junior#2364.
 
 - OpenAI: [Prompt engineering](https://developers.openai.com/api/docs/guides/prompt-engineering.md), [GPT-5.5](https://developers.openai.com/api/docs/guides/latest-model/gpt-5.5.md), [GPT-5.6](https://developers.openai.com/api/docs/guides/prompt-guidance-gpt-5p6.md), [GPT-4.1 guide](https://cookbook.openai.com/examples/gpt4-1_prompting_guide), [Model Spec](https://model-spec.openai.com/2026-08-18.html).

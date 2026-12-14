@@ -26,6 +26,45 @@ Add or update an entry in the same pull request as the change. Newest first.
   changes `apps/ios`. Gluevy does not build the iOS app.
 - **Upstream:** Fork-only.
 
+### Smaller Event requests and Code Mode schemas on demand
+
+- **Why** Cut repeated input and cache writes with the same models and routing.
+- **Event requests** [`e16fb6fdc`](https://github.com/gluevy/junior/commit/e16fb6fdce1af5a746542cd3204478e1874b47d7)
+  adds `eventResume` to both Turn engines. When the model or provider changes
+  after at least 50,000 input tokens, an Event can shorten older successful,
+  read-only text results over 2,000 characters. It keeps the last two tool
+  batches whole. Each excerpt points to `readConversationEvent`. Guardian and
+  the next person keep the full History. Consecutive Events reuse the prefix.
+  A worker can resume a saved tool step without adding the Event twice.
+- **Code Mode** [`3234fd003`](https://github.com/gluevy/junior/commit/3234fd003e131ede734c14cd496322ed784f42da)
+  changes `renderScriptTools` to reserve space for script-only declarations
+  and list catalog names that fit. Junior can use `searchTools` for a missing
+  schema and reuse it on the next Turn.
+- **Upstream** Candidate after Gluevy trials. Each commit includes its tests.
+  Both patches applied separately and together to `getsentry/junior` at
+  `6b811cec9` and `0a0152522`. We ran the tests in Gluevy. Leave this file
+  out of the port. The separate search eval fix (`b4f19426c`) replaces
+  checks for the retired `searchConversations` tool.
+
+| Task | Command |
+| --- | --- |
+| Example prompt on Gluevy `998172448` with local Postgres | `pnpm prompt-tokens --out /tmp/junior-base.json` |
+| Example prompt with both changes | `pnpm prompt-tokens --base /tmp/junior-base.json` |
+| Event recovery, compaction and tool exposure | `pnpm --filter @sentry/junior exec vitest run event-resume.test.ts intake-watch-events.test.ts context-compaction-retained-messages.test.ts tool-exposure.test.ts` |
+| Live schema reuse on both engines (paid) | `pnpm --filter @sentry/junior-evals evals:integration evals/integration/agent/scripts.eval.ts -t "a script can use a catalog tool"` and repeat with `evals:integration:core` |
+| Fetch both commits in a local upstream clone | `git fetch https://github.com/gluevy/junior.git 3234fd003e131ede734c14cd496322ed784f42da` |
+| Apply both on a test branch, or pick either one | `git cherry-pick e16fb6fdc 3234fd003` |
+
+The example prompt fell from 26,755 to 21,964 estimated tokens. In a separate
+paid Watch trial, each engine read ten synthetic logs in five batches before
+a simulated model change. One task asked for deploy status. The other also
+asked for a random receipt in the middle of an old log. All four tasks
+passed on each build. Mean input for the first Event request fell from
+115,915 to 49,979 tokens. With cache reads and recovery calls, the estimated
+agent cost for four Events fell from $2.01 to $0.74. Receipt recovery took
+3.08 s before and 5.15 s after on average. Three Code Mode batching evals
+failed on both builds.
+
 ### Upstream sync through 6b811cec9
 
 - **What:** Merged `getsentry/junior` 0.344.0. The Thread stats report now

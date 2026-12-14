@@ -3,6 +3,7 @@
  * counts the request, and message sizes where it does not.
  */
 import { calculateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
+import { MIN_WARMUP_PREFIX_TOKENS } from "@/chat/cache-warming/model";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { hasCompactedThreadContext } from "@/chat/services/context-compaction-marker";
 import { estimateMessagesTokens } from "@/chat/services/token-estimate";
@@ -23,17 +24,11 @@ function latestSummaryIndex(messages: PiMessage[]): number {
   return -1;
 }
 
-/** Find when the latest compaction summary in history was written. */
-function latestSummaryTimestamp(messages: PiMessage[]): number | undefined {
-  const index = latestSummaryIndex(messages);
-  return index < 0 ? undefined : timestampOf(messages[index]!);
-}
-
 /**
  * Read the input size that the provider reported for one model call. Output
  * is left out: it is not part of the request that the call measured.
  */
-function measuredInputTokens(message: PiMessage): number | undefined {
+export function measuredInputTokens(message: PiMessage): number | undefined {
   if (message.role !== "assistant") return undefined;
   const { stopReason, usage } = message;
   if (!usage || stopReason === "aborted" || stopReason === "error") {
@@ -47,11 +42,11 @@ function measuredInputTokens(message: PiMessage): number | undefined {
 // Pi 1.0 removed `estimateContextTokens` from agent-core. pi-ai's version also
 // drops the usage of an assistant message that is stamped before any earlier
 // message, such as after clock skew, and then estimates all history by size.
-// Junior checks only the case that matters, a newer summary, below.
-function lastAssistantUsage(
-  messages: PiMessage[],
-): { tokens: number; index: number } | undefined {
-  for (let index = messages.length - 1; index >= 0; index--) {
+// Junior ignores measurements that predate the latest summary.
+function fullHistoryUsage(messages: PiMessage[], summaryIndex: number) {
+  let measured: { tokens: number; index: number } | undefined;
+  let next: { tokens: number; provider: string; model: string } | undefined;
+  for (let index = messages.length - 1; index > summaryIndex; index--) {
     const message = messages[index]!;
     if (
       message.role !== "assistant" ||
@@ -62,9 +57,24 @@ function lastAssistantUsage(
       continue;
     }
     const tokens = calculateContextTokens(message.usage);
-    if (tokens > 0) return { tokens, index };
+    if (!(tokens > 0)) continue;
+    // Compare adjacent calls at a profile change. A shorter Event can
+    // grow past the original input before a person resumes full History.
+    if (
+      next &&
+      (message.provider !== next.provider || message.model !== next.model)
+    ) {
+      if (
+        tokens <= next.tokens ||
+        (measuredInputTokens(message) ?? 0) < MIN_WARMUP_PREFIX_TOKENS
+      )
+        break;
+      measured = { tokens, index };
+    }
+    measured ??= { tokens, index };
+    next = { tokens, provider: message.provider, model: message.model };
   }
-  return undefined;
+  return measured;
 }
 
 /**
@@ -80,8 +90,10 @@ export function estimateHistoryTokens(
   modelId: string,
   requestOverheadTokens = 0,
 ): number {
-  const usage = lastAssistantUsage(messages);
-  const summaryAt = latestSummaryTimestamp(messages);
+  const summaryIndex = latestSummaryIndex(messages);
+  const usage = fullHistoryUsage(messages, summaryIndex);
+  const summaryAt =
+    summaryIndex < 0 ? undefined : timestampOf(messages[summaryIndex]!);
   const usageAt = usage ? timestampOf(messages[usage.index]!) : undefined;
   if (
     usage &&

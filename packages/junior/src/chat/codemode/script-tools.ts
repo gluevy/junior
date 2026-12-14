@@ -14,14 +14,10 @@ import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { estimateTextTokens } from "@/chat/services/token-estimate";
 
-/**
- * Estimated tokens that the tool declarations may use in the description.
- * Pi's coding agent uses 3,000. Junior has more deferred core tools, so that
- * leaves out tools that agents rely on.
- */
+// Reserve space for script-only signatures before listing searchable names.
 const DECLARATION_BUDGET_TOKENS = 3_500;
 
-/** Fields of the shared tool result envelope. They say nothing about one tool. */
+/** Shared result fields say nothing about one tool. */
 const ENVELOPE_FIELDS = new Set<string>(juniorToolOutputSchema.keyof().options);
 
 /**
@@ -55,7 +51,7 @@ function scriptOutputSchema(
   };
 }
 
-/** One member of `declare const tools`, with its description as a doc comment. */
+/** One declared tool with its description as a doc comment. */
 function renderDeclaration(name: string, tool: AnyToolDefinition): string {
   const description = summarizeModelVisibleDescription(
     tool.description,
@@ -69,39 +65,25 @@ function renderDeclaration(name: string, tool: AnyToolDefinition): string {
   return `  /** ${description} */\n  ${signature.replace(/\n/g, "\n  ")}`;
 }
 
-/**
- * Tell the script which tools it may call, for the `<script-tools>` system
- * prompt section. Direct tools are only named: the model already has their
- * input schemas. The other tools are declared within the token budget,
- * cheapest first, so that the most tools fit. The others stay callable. The
- * model finds their input with `searchTools`. Script-only tools come first,
- * because `searchTools` does not find them. The same tools give the same
- * text, so the section is not sent again while the tools stay the same.
- */
+/** List script tools. Declare only the tools without another schema source. */
 export function renderScriptTools(
   tools: Record<string, AnyToolDefinition>,
 ): string {
-  const directNames = Object.entries(tools)
-    .filter(([, tool]) => effectiveToolExposure(tool) === "direct")
-    .map(([name]) => name)
-    .sort((a, b) => a.localeCompare(b));
-  const entries = Object.entries(tools)
-    .filter(([, tool]) => effectiveToolExposure(tool) !== "direct")
-    .map(([name, tool]) => {
+  const directNames: string[] = [];
+  const deferredNames: string[] = [];
+  const entries: { name: string; text: string; cost: number }[] = [];
+  for (const [name, tool] of Object.entries(tools)) {
+    const exposure = effectiveToolExposure(tool);
+    if (exposure === "direct") directNames.push(name);
+    if (exposure === "deferred") deferredNames.push(name);
+    if (exposure === "codemode") {
       const text = renderDeclaration(name, tool);
-      return {
-        cost: estimateTextTokens(text),
-        name,
-        scriptOnly: effectiveToolExposure(tool) === "codemode",
-        text,
-      };
-    })
-    .sort(
-      (a, b) =>
-        Number(b.scriptOnly) - Number(a.scriptOnly) ||
-        a.cost - b.cost ||
-        a.name.localeCompare(b.name),
-    );
+      entries.push({ cost: estimateTextTokens(text), name, text });
+    }
+  }
+  directNames.sort();
+  const catalog = deferredNames.sort().join(", ");
+  entries.sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
   let remaining = DECLARATION_BUDGET_TOKENS;
   const shown: typeof entries = [];
   for (const entry of entries) {
@@ -112,7 +94,6 @@ export function renderScriptTools(
     shown.push(entry);
   }
   shown.sort((a, b) => a.name.localeCompare(b.name));
-  const omitted = entries.length - shown.length;
   return [
     ...(directNames.length > 0
       ? [
@@ -122,10 +103,12 @@ export function renderScriptTools(
     ...(shown.length > 0
       ? ["declare const tools: {", ...shown.map((entry) => entry.text), "};"]
       : []),
-    // The catalog tools are `modelOnly`. Models still call them from scripts.
-    ...(omitted > 0
+    ...(deferredNames.length > 0
       ? [
-          `${omitted} more tools are not declared here. To find one, call ${SEARCH_TOOLS_NAME} directly before the script. Then call each result as \`tools.<tool_name>(args)\`, with its input_schema. ${PARAMS_PREVIEW_HINT} A script cannot call ${SEARCH_TOOLS_NAME} or ${EXECUTE_TOOL_NAME}.`,
+          estimateTextTokens(catalog) <= remaining
+            ? `Catalog tools: ${catalog}.`
+            : `${deferredNames.length} tools are available through tool search.`,
+          `Call a catalog tool as \`tools.<tool_name>(args)\` with its input_schema. If the schema is missing, call ${SEARCH_TOOLS_NAME} directly before the script. ${PARAMS_PREVIEW_HINT} A script cannot call ${SEARCH_TOOLS_NAME} or ${EXECUTE_TOOL_NAME}.`,
         ]
       : []),
     // MCP tools are not script tools. Only `callMcpTool` reaches them.
