@@ -560,13 +560,29 @@ async function executeAgentRunInPrivacyContext(
     const skillSandbox = new SkillSandbox(availableSkills);
 
     // ── Turn checkpoint (resume cursor) ──────────────────────────────
-    const [checkpoint, turnStart] = await Promise.all([
+    const [loaded, turnStart] = await Promise.all([
       loadTurnCheckpoint(app, { conversationId, turnId }),
       loadTurnStart(app, conversationId, turnId),
     ]);
+    const existingSessionRecord = loaded.record;
+    const savedTurn = existingSessionRecord
+      ? savedTurnMessages(existingSessionRecord, turnStart)
+      : [];
+    // An Event can be redelivered with a running checkpoint after its
+    // worker died. Continue from its saved tool step without adding it again.
+    const checkpoint =
+      runSource.kind === "event" &&
+      existingSessionRecord?.state === "running" &&
+      existingSessionRecord.promptSaved &&
+      savedTurn.at(-1)?.message.role === "toolResult"
+        ? {
+            resumed: true as const,
+            sliceId: existingSessionRecord.sliceId,
+            record: existingSessionRecord,
+          }
+        : loaded;
     const resumedFromSessionRecord = checkpoint.resumed;
     const currentSliceId = checkpoint.sliceId;
-    const existingSessionRecord = checkpoint.record;
     // Mirror the committed provenance prefix the turn session record owns. A
     // fresh run may already include batched parked input committed before the
     // agent starts, then adds the current actor's turn-start instruction.
@@ -584,9 +600,6 @@ async function executeAgentRunInPrivacyContext(
     ];
     const runActors = (): Actor[] =>
       instructionActors(committedInstructionProvenance);
-    const savedTurn = existingSessionRecord
-      ? savedTurnMessages(existingSessionRecord, turnStart)
-      : [];
     const currentTurnMessages = savedTurn.map(({ message }) => message);
     const promptSaved = existingSessionRecord?.promptSaved === true;
     const guardianIntentParts = savedTurn.flatMap(({ message, provenance }) => {
@@ -1273,7 +1286,16 @@ async function executeAgentRunInPrivacyContext(
           },
           cacheWarming.wrap(modelStream),
         ),
-        { systemPrompt: baseInstructions, tools: wiring.agentTools },
+        {
+          systemPrompt: baseInstructions,
+          tools: wiring.agentTools,
+          projectMessages: runResume.eventProjection(
+            promptHistoryMessages,
+            run.history?.provenance,
+            activeModelId,
+            wiring.catalogTools,
+          ),
+        },
       ),
       steeringMode: "all",
       beforeToolCall: async ({ assistantMessage, context, toolCall }) => {

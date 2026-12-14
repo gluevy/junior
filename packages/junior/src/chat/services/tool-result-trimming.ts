@@ -1,5 +1,5 @@
 /**
- * Tool-result trimming for replacement histories.
+ * Tool-result trimming for replacement histories and Event requests.
  *
  * A history replacement breaks the prompt cache anyway, so it is the cheap
  * time to shrink old tool results. The full result stays in the conversation
@@ -8,6 +8,7 @@
  */
 import type { PiMessage } from "@/core/model/pi-messages";
 import { hasTurnInput } from "@/chat/pi/transcript";
+import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
 
 /** Results up to this many text characters stay whole. */
 const MAX_KEPT_RESULT_CHARS = 2_000;
@@ -49,14 +50,17 @@ function resultText(parts: ToolResultPart[]): string {
     .join("\n");
 }
 
-function pointer(seq: number): string {
-  return `readConversationEvent({ seq: ${seq} })`;
+function pointer(seq: number, mode: "event" | "replacement"): string {
+  const call = `readConversationEvent({ seq: ${seq} })`;
+  return mode === "event"
+    ? `in ${CODEMODE_TOOL_NAME}: (await tools.${call}).text`
+    : call;
 }
 
 /** Replace a long result text with a header, its edges, and a read-back pointer. */
-function clearedText(toolName: string, text: string, seq: number): string {
+function clearedText(toolName: string, text: string, read: string): string {
   return [
-    `[Tool result cleared to save context: ${toolName}, ${text.length.toLocaleString("en-US")} chars. Full result: ${pointer(seq)}`,
+    `[Tool result cleared to save context: ${toolName}, ${text.length.toLocaleString("en-US")} chars. Full result: ${read}`,
     "First 500 chars:",
     text.slice(0, EDGE_CHARS),
     "Last 500 chars:",
@@ -64,9 +68,11 @@ function clearedText(toolName: string, text: string, seq: number): string {
   ].join("\n");
 }
 
-function trimResult(
+/** Shorten a result that has a readable source Event. */
+export function trimToolResult(
   message: PiMessage,
   seq: number,
+  mode: "event" | "replacement",
 ): { message: PiMessage; removedChars: number } | undefined {
   const parts = resultParts(message);
   const text = resultText(parts);
@@ -81,7 +87,7 @@ function trimResult(
     (message as { toolName?: unknown }).toolName ?? "tool",
   );
   const content = clearText
-    ? [{ type: "text", text: clearedText(toolName, text, seq) }]
+    ? [{ type: "text", text: clearedText(toolName, text, pointer(seq, mode)) }]
     : parts.map((part) =>
         part.type === "image"
           ? { type: "text", text: `[image cleared: ${toolName}, seq ${seq}]` }
@@ -125,7 +131,11 @@ export function trimToolResults<T extends TrimmableEntry>(
     ) {
       return entry;
     }
-    const result = trimResult(entry.message, entry.sourceEventSeq);
+    const result = trimToolResult(
+      entry.message,
+      entry.sourceEventSeq,
+      "replacement",
+    );
     if (!result) {
       return entry;
     }

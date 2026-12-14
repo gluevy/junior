@@ -320,6 +320,8 @@ export type AgentEnvironment = {
 export interface AgentHistory {
   messages: readonly PiMessage[];
   seqs: readonly number[];
+  /** A mailbox Turn uses the stored Actors to recognize earlier Events. */
+  provenance?: readonly ThreadMessageProvenance[];
 }
 
 /**

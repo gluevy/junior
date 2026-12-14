@@ -7585,21 +7585,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/intake-watch-events.test.ts",
-        "line": 112,
+        "line": 248,
         "name": "adds no second input when the provider sends the same Event again",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/intake-watch-events.test.ts",
-        "line": 124,
+        "line": 260,
         "name": "drops an Event for an expired Watch",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/intake-watch-events.test.ts",
-        "line": 135,
+        "line": 271,
         "name": "drops an Event that does not satisfy the Watch's match facts",
         "path": "switchable"
       }
@@ -7649,7 +7649,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/intake-watch-events.test.ts",
-        "line": 95,
+        "line": 231,
         "name": "starts a Turn whose input carries the Watch's intent, label and summary",
         "path": "switchable"
       }
@@ -8790,14 +8790,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/services/context-compaction-retained-messages.test.ts",
-        "line": 220,
+        "line": 261,
         "name": "uses configured model context windows for runtime thresholds",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/services/context-compaction-retained-messages.test.ts",
-        "line": 260,
+        "line": 301,
         "name": "never raises an active model's advertised context window",
         "path": "main-only"
       }

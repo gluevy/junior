@@ -145,7 +145,8 @@ export async function createTurnToolReview(
       userIntent: () => userIntent,
       // As main, the whole agent history, earlier Turns included
       // (`chat/agent/tools.ts:597`).
-      evidence: () => buildToolActionEvidence(wake.history),
+      evidence: () =>
+        buildToolActionEvidence(wake.history.map((entry) => entry.message)),
       // As on main, the requester's earlier messages can authorize: a
       // parent agent's tasks when it has none. A system Actor, such as an
       // Event's, wrote none of them, so an Event Turn reads them as its Watch

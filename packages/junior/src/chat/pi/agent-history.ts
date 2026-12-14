@@ -113,18 +113,27 @@ export function systemSectionsUpdate(
  */
 export function withAgentRequest(
   base: AgentRequestStreamFn,
-  request: { systemPrompt: string; tools: AgentTool[] },
+  request: {
+    systemPrompt: string;
+    tools: AgentTool[];
+    /** Only agent calls use this view. A summary reads the full History. */
+    projectMessages?:
+      | ((messages: Context["messages"]) => Context["messages"])
+      | undefined;
+  },
 ): StreamFn {
-  return (model, context, options) =>
-    base(
+  return (model, context, options) => {
+    const messages = readAgentHistory(context.messages);
+    return base(
       model,
       {
         ...foldLeadingSystemMessages(
           request.systemPrompt,
-          readAgentHistory(context.messages),
+          request.projectMessages?.(messages) ?? messages,
         ),
         tools: request.tools,
       },
       options,
     );
+  };
 }
