@@ -46,6 +46,8 @@ import {
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
 import type { TurnStart } from "@/threads/turn-lifecycle";
 import { isTurnMessage } from "@/chat/task-execution/turn-membership";
+import { eventResume } from "@/chat/services/event-resume";
+import type { PlannedToolExposure } from "@/chat/tool-exposure";
 
 interface ResumeStateArgs {
   channelName?: string | undefined;
@@ -178,6 +180,26 @@ export function createResumeState(
     },
     get timedOut(): boolean {
       return timedOut;
+    },
+    /** Keep this Event's model view stable across slices. */
+    eventProjection(
+      history: readonly PiMessage[],
+      initialProvenance: readonly ThreadMessageProvenance[] | undefined,
+      modelId: string,
+      catalog: PlannedToolExposure["catalogTools"],
+    ) {
+      const start = args.turnStart;
+      if (args.runSource.kind !== "event" || !start) return undefined;
+      const provenance = args.checkpoint.resumed
+        ? args.checkpoint.record.piMessageProvenance
+        : initialProvenance;
+      const prior = history.flatMap((message, index) => {
+        const seq = committedSeqs[index];
+        return seq !== undefined && seq > start.seq
+          ? []
+          : [{ message, seq, actor: provenance?.[index]?.actor }];
+      });
+      return eventResume(prior, modelId, catalog);
     },
     /**
      * True when the agent message at `index` belongs to this Turn. Without

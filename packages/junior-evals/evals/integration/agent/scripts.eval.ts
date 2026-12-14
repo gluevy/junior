@@ -16,6 +16,33 @@ function scriptResults(conversation: { toolCalls: ToolCall[] }): string[] {
 }
 
 describe("Code Mode Scripts", () => {
+  test("a script can use a catalog tool and reuse its schema on the next Turn", async ({
+    run,
+  }) => {
+    const conversation = await run(
+      slackMention(
+        "Check which fields the Inbox search accepts, then use one Code Mode script to count my open Inbox items. Give me the count. Leave the items unchanged.",
+      ),
+    );
+
+    expect(
+      completedToolCalls("searchTools", conversation).length,
+    ).toBeGreaterThan(0);
+    const next = await conversation.continue(
+      slackMention(
+        "Now count my dismissed Inbox items in one Code Mode script. Give me the count. Leave the items unchanged.",
+      ),
+    );
+    expect(toolCallsOf("searchTools", next)).toEqual([]);
+    for (const turn of [conversation, next]) {
+      expect(scriptResults(turn)).toEqual([
+        expect.stringContaining("searchInboxItems: ok"),
+      ]);
+      expect(toolCallsOf("updateInboxItem", turn)).toEqual([]);
+      expect(turn.replies).toHaveLength(1);
+    }
+  });
+
   test("when a script calls tools at the same time, each call runs and the result lists it", async ({
     run,
   }) => {

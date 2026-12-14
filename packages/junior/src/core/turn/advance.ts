@@ -542,7 +542,7 @@ async function runClaimedStep(
       const stepTools = await tools(
         claim,
         await findTurnInputs({ executor }, claim.turnId),
-        { startSeq, history: history.entries.map((entry) => entry.message) },
+        { startSeq, history: history.entries },
       );
       const beforeRequest =
         beforeModelCall &&

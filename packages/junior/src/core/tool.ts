@@ -18,7 +18,7 @@ import type { TurnWait } from "@/core/turn/step";
 /** A step's wake, with the agent history that its model request reads. */
 export type ToolsWake = {
   startSeq: number;
-  history: readonly AgentHistoryEntry["message"][];
+  history: readonly AgentHistoryEntry[];
 };
 
 /**
