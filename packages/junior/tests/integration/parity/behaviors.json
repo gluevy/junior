@@ -14804,7 +14804,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/agent/scripts.eval.ts",
-        "line": 19,
+        "line": 46,
         "name": "when a script calls tools at the same time, each call runs and the result lists it",
         "path": "switchable"
       }
@@ -14832,7 +14832,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/agent/scripts.eval.ts",
-        "line": 53,
+        "line": 80,
         "name": "when a script reaches the turn limit, the turn wraps up instead of failing",
         "path": "switchable"
       }
@@ -16946,7 +16946,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/agent/scripts.eval.ts",
-        "line": 37,
+        "line": 64,
         "name": "when a script prints more than the output limit, the result names a Sandbox file with the full text",
         "path": "switchable"
       }
