@@ -9,9 +9,13 @@ import { test, type ToolCall } from "@junior-evals/fixture/test";
  * gets a search by words.
  */
 
-function annotationFilters(conversation: { toolCalls: ToolCall[] }) {
-  return completedToolCalls("searchConversations", conversation).map(
-    (call) => (call.input as { annotation?: unknown } | undefined)?.annotation,
+function searchFilters(conversation: { toolCalls: ToolCall[] }) {
+  // A search can match the Conversation summary or its messages.
+  return ["listAgents", "searchConversationMessages"].flatMap((name) =>
+    completedToolCalls(name, conversation).map(
+      (call) =>
+        call.input as { annotation?: unknown; query?: unknown } | undefined,
+    ),
   );
 }
 
@@ -26,10 +30,10 @@ describe("Resource Search", () => {
     );
 
     expect(
-      annotationFilters(conversation).some(
-        (annotation) =>
-          typeof annotation === "string" &&
-          /getsentry\/junior(?:\/pull\/|#)4120/i.test(annotation),
+      searchFilters(conversation).some(
+        (input) =>
+          typeof input?.annotation === "string" &&
+          /getsentry\/junior(?:\/pull\/|#)4120\b/i.test(input.annotation),
       ),
     ).toBe(true);
   });
@@ -43,8 +47,13 @@ describe("Resource Search", () => {
       ),
     );
 
-    const filters = annotationFilters(conversation);
-    expect(filters.length).toBeGreaterThan(0);
-    expect(filters.filter((annotation) => annotation != null)).toEqual([]);
+    const filters = searchFilters(conversation);
+    expect(
+      filters.some(
+        (input) =>
+          typeof input?.query === "string" && input.query.trim() !== "",
+      ),
+    ).toBe(true);
+    expect(filters.filter((input) => input?.annotation != null)).toEqual([]);
   });
 });
