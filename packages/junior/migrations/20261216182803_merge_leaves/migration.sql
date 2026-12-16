@@ -1,0 +1,2 @@
+-- Join Gluevy's Lead tables and Sentry's Thread indexes in one snapshot.
+-- Both migrations already define their schema changes.

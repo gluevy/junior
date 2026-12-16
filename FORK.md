@@ -17,6 +17,18 @@ Add or update an entry in the same pull request as the change. Newest first.
 
 ## Entries
 
+### Junior 0.351.0
+
+- **What** Merge [0.351.0](https://github.com/getsentry/junior/releases/tag/0.351.0)
+  and [Sentry main through `18d2f1d82`](https://github.com/getsentry/junior/commit/18d2f1d82d293b0c954c0de2ae6015703dc6b523).
+  Junior loads plugin sets without the runtime. Two indexes speed up the
+  Thread outline and child list. The dashboard reads memories less often.
+  Guardian reports a review timeout during a retry. A migration joins
+  the Lead and index snapshots without changing the schema.
+- **Why** Keep Gluevy current and align the Stripe and Laravel Cloud
+  plugins with Junior. Keep the Lead opt-in.
+- **Upstream** Fork-only. Sentry shipped the runtime changes.
+
 ### Sentry main after 0.350.1
 
 - **What** Merge [Sentry main through `4854df5ee`](https://github.com/getsentry/junior/commit/4854df5ee6b08f081400c77cb8e77cb9156c4a95).
