@@ -17,6 +17,13 @@ Add or update an entry in the same pull request as the change. Newest first.
 
 ## Entries
 
+### Sentry lint update
+
+- **What** Merge [Sentry main through `977c1f977`](https://github.com/getsentry/junior/commit/977c1f977c227375dc7bdc071a9a0946a151c699).
+  Use oxlint 1.98.0 and Sentry's cleanup in the CLI and Slack tests.
+- **Why** Keep Gluevy on the same checks as Sentry for Junior 0.351.0.
+- **Upstream** Fork-only. The lint change came from Sentry.
+
 ### Shrapnel trial on Cloudflare
 
 - **What** At `/shrapnel`, a signed-in person can try four simulated SDK
