@@ -1,9 +1,3 @@
-/**
- * A pending switch: a `switchWorkspace` call whose snapshot was still
- * building. The Turn of its ready Event switches the sandbox before the
- * model reads the Event. Each call records its Watch as the latest request,
- * so an older Watch's Event, even one already delivered, does not switch.
- */
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import {
@@ -40,28 +34,22 @@ type PendingSwitchApp = Pick<
   | "toolbox"
 >;
 
-const latestRequestKey = (conversationId: string) =>
-  `junior:workspace_switch_request:v1:${conversationId}`;
+const latestRequestKey = (threadId: string) =>
+  `junior:workspace_switch_request:v1:${threadId}`;
 
 async function latestRequestWatchId(
   app: Pick<AppContext, "state">,
-  conversationId: string,
+  threadId: string,
 ): Promise<string | undefined> {
-  const value = await app.state.get(latestRequestKey(conversationId));
+  const value = await app.state.get(latestRequestKey(threadId));
   return z.string().safeParse(value).data;
 }
 
-/** Switch the Turn's sandbox to a Workspace whose snapshot is ready. */
 export type SwitchSandbox = (
   workspace: Workspace,
   signal?: AbortSignal,
 ) => Promise<void>;
 
-/**
- * Watch a Workspace's snapshot ready and failed Events as its pending
- * switch. Create it before the build can finish: a ready Event is terminal
- * and does not replay for a later Watch.
- */
 export async function watchPendingSwitch(
   app: Pick<AppContext, "config" | "state">,
   input: { conversationId: string; workspace: Workspace },
@@ -89,7 +77,6 @@ export async function watchPendingSwitch(
   return created;
 }
 
-/** Cancel the Conversation's pending switches to every other Workspace. */
 export async function cancelOtherPendingSwitches(
   app: Pick<AppContext, "config" | "state">,
   input: { conversationId: string; workspaceId: string },
@@ -106,7 +93,6 @@ export async function cancelOtherPendingSwitches(
   );
 }
 
-/** Stop a pending switch that is no longer needed. */
 export async function stopPendingSwitch(
   app: Pick<AppContext, "config" | "state">,
   input: { conversationId: string; id: string },
@@ -121,7 +107,6 @@ export async function stopPendingSwitch(
   }
 }
 
-/** Record optional reporting without changing the switch outcome. */
 export async function recordWorkspaceSwitch(
   app: Pick<AppContext, "sql">,
   workspace: Workspace,
@@ -142,19 +127,12 @@ export async function recordWorkspaceSwitch(
   }
 }
 
-/** One unread snapshot ready Event of a Turn, with its saved task facts. */
 export type SnapshotReadyEvent = {
   inputId: string;
   watchId: string;
   facts: EventTaskFacts;
 };
 
-/**
- * Switch the sandbox for each ready Event whose Watch is this Conversation's
- * latest switch request. Both engines call it once the Turn has its
- * sandbox. Returns, by input id, the task facts that the model reads in
- * place of the saved ones, with the outcome of the switch.
- */
 export async function switchOnSnapshotReady(
   app: PendingSwitchApp,
   input: {

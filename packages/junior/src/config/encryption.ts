@@ -9,12 +9,10 @@ const DERIVED_ENCRYPTION_SALT = "junior-encryption-v1";
 const DERIVED_ENCRYPTION_INFO = "secrets-at-rest";
 const ENCRYPTION_KEY_ID_PATTERN = /^[A-Za-z0-9._-]{1,32}$/;
 const ENCRYPTION_KEY_MATERIAL_PATTERN = /^[A-Za-z0-9+/_-]+={0,2}$/;
-/** How to generate a key, for the missing-keys error. */
 export const ENCRYPTION_KEYS_HINT =
   "Generate a key with: " +
   `node -e "console.log('k1:' + require('node:crypto').randomBytes(32).toString('base64url'))"`;
 
-// A key is 32 random bytes in base64 or base64url.
 function isEncryptionKeyMaterial(material: string): boolean {
   return (
     ENCRYPTION_KEY_MATERIAL_PATTERN.test(material) &&
@@ -22,15 +20,9 @@ function isEncryptionKeyMaterial(material: string): boolean {
   );
 }
 
-/**
- * Keys for secrets at rest, as plain data. `createEncryptionKeyring` builds
- * the keyring. Startup fails when they are missing or invalid.
- */
 export const encryptionSchema = z
   .strictObject({
-    /** Key for new values. */
     activeKeyId: z.string(),
-    /** Every key that decrypts, as base64 key material. */
     keys: z
       .array(
         z.strictObject({
@@ -57,7 +49,6 @@ export const encryptionSchema = z
     },
   );
 
-/** Env var that sets each encryption field, for error messages. */
 export const encryptionEnvNames: Record<string, string> = {
   encryption: "JUNIOR_ENCRYPTION_KEYS",
   "encryption.activeKeyId": "JUNIOR_ENCRYPTION_KEY_ID",
@@ -82,7 +73,6 @@ function parseEncryptionKey(
   const separator = entry.indexOf(":");
   const id = entry.slice(0, separator).trim();
   const key = entry.slice(separator + 1).trim();
-  // Errors name the entry, never the key material.
   if (separator < 0 || !ENCRYPTION_KEY_ID_PATTERN.test(id)) {
     throw new Error(
       `JUNIOR_ENCRYPTION_KEYS entry ${index + 1} must be <id>:<key> with an id of letters, digits, ".", "_", or "-"`,

@@ -2,19 +2,10 @@ import * as z from "zod";
 import { usageSchema } from "@/usage-schema";
 import type { Usage, UsageCost } from "@/usage-schema";
 
-/** Estimated USD cost reported by pi-ai for one or more model calls. */
 export type AgentTurnCost = UsageCost;
 
 export const agentTurnUsageSchema = usageSchema;
 
-/**
- * Structured token and cost usage captured for a single agent turn.
- *
- * Mirrors the fields pi-ai emits on `AssistantMessage.usage` (see
- * `@earendil-works/pi-ai` `Usage`) so diagnostics carry every counter the
- * provider normalizes into the pi-ai shape as its own item. Renderers decide
- * whether to display a breakdown or a single aggregate.
- */
 export type AgentTurnUsage = Usage;
 
 /**
@@ -37,7 +28,6 @@ const COST_COMPONENT_FIELDS = [
   "cacheWrite",
 ] as const satisfies ReadonlyArray<keyof AgentTurnCost>;
 
-/** Return whether any token counter is present on a usage record. */
 export function hasAgentTurnUsage(
   usage: AgentTurnUsage | undefined,
 ): usage is AgentTurnUsage {
@@ -79,7 +69,6 @@ function getComponentTotal(usage: AgentTurnUsage): number | undefined {
   return total;
 }
 
-/** Estimated total USD cost from one usage record, when any cost field is present. */
 export function agentTurnCostUsd(
   usage: AgentTurnUsage | undefined,
 ): number | undefined {
@@ -131,7 +120,6 @@ export function agentTurnTotalTokens(
   return getFiniteCount(usage.totalTokens);
 }
 
-/** Aggregate token usage across slices without double-counting provider totals. */
 export function addAgentTurnUsage(
   ...usages: Array<AgentTurnUsage | undefined>
 ): AgentTurnUsage | undefined {
@@ -196,9 +184,6 @@ function toFiniteCost(value: unknown): number | undefined {
     : undefined;
 }
 
-// pi-ai `Usage` field name -> our camelCase equivalent. This is the only shape
-// that reaches the extractor today; pi-ai normalizes every provider response
-// into this canonical set before we ever see it.
 const PI_USAGE_FIELDS: ReadonlyArray<[string, keyof AgentTurnUsage]> = [
   ["input", "inputTokens"],
   ["output", "outputTokens"],
@@ -222,7 +207,6 @@ function readPiUsage(source: unknown): AgentTurnUsage {
   if (!record.success) {
     return {};
   }
-  // Accept a pi-ai AssistantMessage (with `.usage`) or a bare Usage record.
   const nested = looseRecordSchema.safeParse(record.data["usage"]);
   const usage = nested.success ? nested.data : record.data;
   const summary: AgentTurnUsage = {};

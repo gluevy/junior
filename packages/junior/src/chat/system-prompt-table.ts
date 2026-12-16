@@ -11,10 +11,6 @@ import {
 } from "@/chat/prompt";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 
-// A build imports this module, so it must not import `@/chat/config` or
-// anything else that reads runtime configuration when it loads.
-
-/** The system prompt sections of every platform and Prompt mode. */
 export type SystemPromptTable = Record<
   Platform,
   Record<PromptMode, SystemPromptSection[]>
@@ -29,7 +25,6 @@ export type BuiltPluginSystemPrompts = Record<
 /** What `#junior/system-prompts` exports. */
 export type BuiltSystemPrompts = {
   systemPrompts: SystemPromptTable;
-  /** The `SOUL.md` text that the personality section holds. */
   personality: string;
   /**
    * Plugin `systemPrompt` contributions, kept per plugin so disabled ones drop
@@ -56,7 +51,6 @@ export async function buildPluginSections(
   );
 }
 
-/** The core blocks for one platform and Prompt mode, then `pluginSections`. */
 export function buildModeSections(args: {
   platform: Platform;
   mode: PromptMode;
@@ -103,13 +97,6 @@ async function buildPlatformSections(
   };
 }
 
-/**
- * Build the system prompt sections of every platform and Prompt mode: the
- * core blocks with `bot` and the `SOUL.md` and `WORLD.md` in `home`,
- * then the guidance of `plugins`. `juniorNitro` runs it once at build. A
- * plugin hook that fails, a `SOUL.md` or `WORLD.md` that exists but can't be
- * read, or an empty `SOUL.md` throws an error that names it.
- */
 export async function buildSystemPrompts(
   plugins: readonly PluginRegistration[],
   bot: BotNames,

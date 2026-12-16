@@ -105,8 +105,6 @@ function providerDomains(manifest: PluginDefinition["manifest"]): string[] {
   ].sort((left, right) => left.localeCompare(right));
 }
 
-// Every plugin's command env merges into one Sandbox env, so a shared name
-// would let one plugin silently overwrite another's value.
 function sandboxEnvNames(manifest: PluginDefinition["manifest"]): string[] {
   return [
     ...new Set([
@@ -148,8 +146,6 @@ function registerPluginManifest(
     }
   }
 
-  // All plugins federate as one Vercel principal. One identity per plugin
-  // keeps a manifest from minting tokens for another plugin's identity.
   const identity =
     manifest.credentials?.type === "workload-identity"
       ? workloadIdentityKey(manifest.credentials)
@@ -205,7 +201,6 @@ function registerYamlPluginManifest(
       return false;
     }
   })();
-  // Declarative manifests are manifest-only; code registrations claim migrations.
   registerPluginManifest(
     state,
     manifest,
@@ -433,7 +428,7 @@ function buildLoadedPluginState(
       try {
         raw = readFileSync(manifestPath, "utf8");
       } catch {
-        continue; // No manifest — skip
+        continue;
       }
 
       registerYamlPluginManifest(state, raw, pluginDir, config);
@@ -468,10 +463,6 @@ function ensurePluginsLoaded(
   return state;
 }
 
-/**
- * Create a plugin catalog that reads local plugins from `paths.pluginRoots`
- * and resolves plugin packages from `paths.cwd`.
- */
 export function createPluginCatalogRuntime(
   paths: Pick<AppPaths, "cwd" | "pluginRoots">,
 ): PluginCatalogRuntime {

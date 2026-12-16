@@ -1,7 +1,3 @@
-/**
- * History token estimates for compaction: provider usage where it still
- * counts the request, and message sizes where it does not.
- */
 import { calculateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
 import { MIN_WARMUP_PREFIX_TOKENS } from "@/chat/cache-warming/model";
 import type { PiMessage } from "@/core/model/pi-messages";
@@ -13,7 +9,6 @@ function timestampOf(message: PiMessage): number | undefined {
   return typeof timestamp === "number" ? timestamp : undefined;
 }
 
-/** Find the latest compaction summary in history. */
 function latestSummaryIndex(messages: PiMessage[]): number {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index]!;
@@ -77,14 +72,6 @@ function fullHistoryUsage(messages: PiMessage[], summaryIndex: number) {
   return measured;
 }
 
-/**
- * Measure provider-visible history without counting host-only message fields.
- *
- * Provider usage counts the request that produced it. A replacement keeps
- * assistant messages that are older than its summary, and their usage counts
- * the history before the replacement. So when the latest usage is older than
- * the latest summary, estimate each message by size.
- */
 export function estimateHistoryTokens(
   messages: PiMessage[],
   modelId: string,
@@ -100,7 +87,6 @@ export function estimateHistoryTokens(
     usageAt !== undefined &&
     (summaryAt === undefined || usageAt > summaryAt)
   ) {
-    // The usage counts the request up to that call. Estimate the rest by size.
     return (
       usage.tokens +
       estimateMessagesTokens(messages.slice(usage.index + 1), modelId)
@@ -109,13 +95,6 @@ export function estimateHistoryTokens(
   return estimateReplacementTokens(messages, modelId, requestOverheadTokens);
 }
 
-/**
- * Read the provider-reported input of the first model call after the latest
- * full compaction. That request held only the summary and the kept context,
- * so another full compaction of the same context cannot get much below it.
- * A swap also keeps agent history from before its summary. A full compaction
- * can still drop that history, so a swap gives no such size.
- */
 export function measuredReplacementTokens(
   messages: PiMessage[],
 ): number | undefined {
@@ -126,7 +105,6 @@ export function measuredReplacementTokens(
   for (const message of messages.slice(summaryIndex + 1)) {
     const timestamp = timestampOf(message);
     if (timestamp === undefined || timestamp <= summaryAt) {
-      // A replacement adds only user messages and folded system state.
       const role = message.role;
       if (role !== "user" && role !== "system") return undefined;
       continue;
@@ -137,11 +115,6 @@ export function measuredReplacementTokens(
   return undefined;
 }
 
-/**
- * Estimate a replacement request from each message's own size. A kept
- * assistant message holds provider usage for the whole request before the
- * replacement, so usage is ignored here.
- */
 export function estimateReplacementTokens(
   messages: PiMessage[],
   modelId: string,

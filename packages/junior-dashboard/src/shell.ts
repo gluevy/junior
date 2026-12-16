@@ -54,7 +54,6 @@ function readDashboardColorIcon(): ArrayBuffer {
   return Uint8Array.from(readFileSync(assetUrl)).buffer;
 }
 
-/** Load the dashboard header avatar image. */
 export function readDashboardAvatarHeader(): ArrayBuffer {
   return readDashboardColorIcon();
 }
@@ -63,12 +62,10 @@ function readDashboardInstallIcon(): ArrayBuffer {
   return readDashboardColorIcon();
 }
 
-/** Use the exact registered dashboard base path so installed launches do not 404. */
 function dashboardStartUrl(basePath: string): string {
   return basePath;
 }
 
-/** List the browser page paths served by the authenticated dashboard shell. */
 export function dashboardPagePaths(
   basePath: string,
 ): Array<{ nested?: boolean; path: string }> {
@@ -134,7 +131,6 @@ export function dashboardPagePaths(
   ];
 }
 
-/** Serve the installable web app manifest for the dashboard shell. */
 export function renderManifest(basePath: string, agentName: string): Response {
   const startUrl = dashboardStartUrl(basePath);
   return new Response(
@@ -165,7 +161,6 @@ export function renderManifest(basePath: string, agentName: string): Response {
   );
 }
 
-/** Serve the install icon used by the dashboard shell. */
 export function renderInstallIcon(): Response {
   return new Response(readDashboardInstallIcon(), {
     headers: {
@@ -179,8 +174,6 @@ function scriptJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, "\\u003c");
 }
 
-// The browser SDK reads these meta tags to continue the trace of the request
-// that served this page, so its pageload span joins the server spans.
 function renderSentryHead(sentry: BrowserSentryConfig | undefined): string {
   if (!sentry) return "";
   const { baggage, sentryTrace, ...options } = sentry;
@@ -194,8 +187,6 @@ function renderSentryHead(sentry: BrowserSentryConfig | undefined): string {
     .join("\n  ");
 }
 
-// Send the shell at once and the tail when it is ready, so the browser loads
-// the client while the server still reads what the tail holds.
 function streamDocument(
   shell: string,
   tail: Promise<string>,
@@ -206,7 +197,6 @@ function streamDocument(
     start(controller) {
       controller.enqueue(encoder.encode(shell));
       void tail.then((text) => {
-        // The browser can leave before the tail is ready.
         if (cancelled) return;
         controller.enqueue(encoder.encode(text));
         controller.close();
@@ -218,10 +208,6 @@ function streamDocument(
   });
 }
 
-/**
- * Render the authenticated dashboard HTML shell. With `threadDetail`,
- * the document streams, and its end hands that read to the client.
- */
 export function renderDashboard(
   basePath: string,
   agentName: string,
@@ -240,8 +226,6 @@ export function renderDashboard(
     ? `window.__JUNIOR_DASHBOARD_BOOTSTRAP__ = ${scriptJson(bootstrap)};`
     : "";
   const client = readDashboardClientManifest();
-  // Without these hints, the browser finds the chunks only after the entry
-  // has downloaded and parsed, and the fonts only after the stylesheet has.
   const clientPreloads = [
     ...client.imports.map(
       (file) =>
@@ -337,8 +321,6 @@ export function renderDashboard(
   const end = `
 </body>
 </html>`;
-  // The entry module is `async`, so it runs as soon as it loads. A deferred
-  // module would wait for the whole document, and so for the streamed detail.
   return new Response(
     conversationDetail
       ? streamDocument(
@@ -370,7 +352,6 @@ function readDashboardFavicon(): ArrayBuffer {
   return Uint8Array.from(readFileSync(assetUrl)).buffer;
 }
 
-/** Serve the head-only dashboard favicon, which stays readable at 16px. */
 export function renderFavicon(): Response {
   return new Response(readDashboardFavicon(), {
     headers: {
@@ -380,7 +361,6 @@ export function renderFavicon(): Response {
   });
 }
 
-/** Render a browser-readable access denied page for blocked dashboard users. */
 export function renderForbiddenPage(agentName: string): Response {
   return new Response(
     `<!DOCTYPE html>

@@ -3,20 +3,13 @@ import { juniorThreads } from "./threads";
 import { juniorUsers } from "./users";
 import { timestamptz } from "./timestamps";
 
-/**
- * How far one signed-in user has read one Conversation transcript.
- *
- * `last_read_seq` is the event sequence of the last transcript row the user
- * saw. It only moves forward, so clients on several devices can write in any
- * order.
- */
 export const juniorThreadReadPositions = pgTable(
-  "junior_conversation_read_positions",
+  "junior_thread_read_positions",
   {
     userId: text("user_id")
       .notNull()
       .references(() => juniorUsers.id),
-    conversationId: text("conversation_id")
+    conversationId: text("thread_id")
       .notNull()
       .references(() => juniorThreads.conversationId),
     lastReadSeq: integer("last_read_seq").notNull(),
@@ -24,7 +17,7 @@ export const juniorThreadReadPositions = pgTable(
   },
   (table) => [
     primaryKey({
-      name: "junior_conversation_read_positions_user_conversation_pk",
+      name: "junior_thread_read_positions_user_thread_pk",
       columns: [table.userId, table.conversationId],
     }),
   ],

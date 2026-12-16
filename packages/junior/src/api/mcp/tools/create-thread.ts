@@ -1,17 +1,16 @@
 import { randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { encodeThreadCursor } from "@/threads/cursor";
 import * as z from "zod";
 import { createThreadForViewer } from "@/threads/create";
 import { threadTitleSchema } from "@/threads/schema/title";
-import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import {
   mcpAcceptedMessageSchema,
   mcpIdempotencyKeySchema,
   mcpMessageTextSchema,
   mcpSendInputError,
   mcpUploadIdsSchema,
-  readMcpPendingWorkAfterSend,
+  readSentMessageFollowUp,
+  withMcpAvatarPaths,
 } from "../thread";
 import {
   apiToolError,
@@ -20,10 +19,6 @@ import {
   type McpToolContext,
 } from "../tool-context";
 
-/**
- * Register `createConversation`, which starts a dashboard Conversation with
- * the user's first message. Junior starts a Turn for it.
- */
 export function registerCreateThreadTool(
   server: McpServer,
   { app, attachmentStorage, queue, user }: McpToolContext,
@@ -82,17 +77,12 @@ export function registerCreateThreadTool(
       } catch (error) {
         return apiToolError(error);
       }
-      const { threadId } = accepted;
-      return mcpToolResult({
-        ...accepted,
-        ...(await readMcpPendingWorkAfterSend(app, user, threadId)),
-        // A new Thread has no events yet.
-        cursor: encodeThreadCursor(app, {
-          conversationId: threadId,
-          seq: -1,
+      return mcpToolResult(
+        withMcpAvatarPaths({
+          ...accepted,
+          ...(await readSentMessageFollowUp(app, user, accepted, -1)),
         }),
-        url: getDashboardThreadLink(app, threadId),
-      });
+      );
     },
   );
 }

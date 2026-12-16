@@ -45,16 +45,10 @@ export type OAuthStatePayload = {
   coreTurn?: CoreTurnLink | undefined;
 };
 
-/**
- * The core Turn that waits on this sign-in. Only the core sign-in gate sets
- * it. Main's resume ids stay unset, so main's callback paths do not read a
- * core Turn as one of its paused Turns.
- */
 export type CoreTurnLink = { conversationId: string; turnId: string };
 
 type OAuthFlowInput = {
   actorId: string;
-  /** The person who connects. The callback links the account to them. */
   actor: Actor;
   channelId?: string | undefined;
   destination?: Destination | undefined;
@@ -68,7 +62,6 @@ type OAuthFlowInput = {
   coreTurn?: CoreTurnLink | undefined;
 };
 
-/** How long a plugin authorization link works. */
 export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 
 const optionalStateStringSchema = z.string().min(1).optional().catch(undefined);
@@ -90,7 +83,6 @@ const oauthStatePayloadSchema = z.object({
     .catch(undefined),
 });
 
-/** Parse OAuth callback state that was persisted before a provider redirect. */
 export function parseOAuthStatePayload(
   value: unknown,
 ): OAuthStatePayload | undefined {
@@ -98,7 +90,6 @@ export function parseOAuthStatePayload(
   return parsed.success ? parsed.data : undefined;
 }
 
-/** Return the manifest-owned display label for a provider. */
 export function formatProviderLabel(
   app: Pick<AppContext, "catalog">,
   provider: string,
@@ -110,10 +101,6 @@ export function formatProviderLabel(
   return displayName;
 }
 
-/**
- * Authorization links must only be visible to the requesting user.
- * Try in-context private delivery first, then fall back to a DM.
- */
 export async function deliverPrivateMessage(
   app: Pick<AppContext, "config">,
   input: {
@@ -194,7 +181,6 @@ export async function deliverPrivateMessage(
   }
 }
 
-/** Present one OAuth request through the active surface's private delivery. */
 export async function deliverOAuthAuthorization(
   app: Pick<AppContext, "config">,
   request: OAuthAuthorizationRequest,
@@ -217,7 +203,6 @@ export async function deliverOAuthAuthorization(
   });
 }
 
-/** Initiate an OAuth authorization code flow for a provider and deliver the auth link to the user. */
 export async function startOAuthFlow(
   app: Pick<AppContext, "catalog" | "config" | "state" | "toolbox">,
   provider: string,

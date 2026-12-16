@@ -6,11 +6,6 @@ import {
 import { createClientMetadata } from "@/chat/mcp/oauth-provider";
 import { isPluginEnabled } from "@/toolbox/plugin-enablement";
 
-/**
- * Serve the Client ID Metadata Document of Junior's OAuth client for one
- * MCP provider. An authorization server without dynamic registration reads
- * it to learn the client's name and callback.
- */
 export function GET(
   app: Pick<AppContext, "catalog" | "config" | "toolbox">,
   provider: string,

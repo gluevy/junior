@@ -43,14 +43,6 @@ import {
   useServiceAccounts,
 } from "./ServiceAccountsSection";
 
-/**
- * Set up the deployment as a Junior admin, on one page whose pane lists its
- * sections: setup left, Vercel, Slack, GitHub, Sentry, Remote MCP, plugins, and
- * models.
- *
- * The server hides admin pages and service accounts from other viewers and
- * refuses their requests, so this page only arranges them.
- */
 export function AdminPage(props: { pages: PluginUserPageLink[] }) {
   const agentName = getDashboardAgentName();
   const adminPages = props.pages.filter((page) => page.navigation === "admin");

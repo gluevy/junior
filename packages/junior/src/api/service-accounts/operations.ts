@@ -1,4 +1,3 @@
-/** Own the operations of plugin service accounts. */
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/fan-out";
@@ -26,7 +25,6 @@ import {
 } from "../schema/service-account";
 import { assertAdmin } from "../viewer";
 
-/** Read the plugin of a service account, or answer 404. */
 export function requirePlugin(
   app: Pick<AppContext, "catalog">,
   provider: string,
@@ -38,10 +36,6 @@ export function requirePlugin(
   return plugin;
 }
 
-// Whoever signs in decides which account everyone falls back to, so only a
-// Junior admin can list or disconnect service accounts.
-
-/** List each plugin's service account and whether it is connected. */
 export const listServiceAccountsOperation = defineOperation({
   name: "listServiceAccounts",
   description:
@@ -65,7 +59,6 @@ export const listServiceAccountsOperation = defineOperation({
   api: { method: "GET", path: "/api/service-accounts" },
 });
 
-/** Disconnect a plugin's service account. */
 export const disconnectServiceAccountOperation = defineOperation({
   name: "disconnectServiceAccount",
   description: "Disconnect the service account of one plugin.",
@@ -88,7 +81,6 @@ export const disconnectServiceAccountOperation = defineOperation({
   api: { method: "DELETE", path: "/api/service-accounts/:provider" },
 });
 
-/** Every service account operation. */
 export const serviceAccountOperations: readonly SignedInOperation[] = [
   listServiceAccountsOperation,
   disconnectServiceAccountOperation,

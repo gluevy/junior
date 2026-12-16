@@ -1,4 +1,3 @@
-/** Plugin hooks that add to the prompt and format Markdown. */
 import type { AppContext } from "@/app/context-types";
 import {
   type PromptHistoryMessage,
@@ -76,8 +75,6 @@ function toUserPromptContributionContext(args: {
   if (!context.success) {
     return undefined;
   }
-  // Call it on its object: plugins may write renderPrompt as a method that
-  // reads `this`.
   const rendered: unknown = value.renderPrompt.call(value);
   const text = promptMessageSchema.safeParse({ text: rendered });
   if (!text.success) {
@@ -108,17 +105,12 @@ function logInvalidPromptContributions(args: {
   });
 }
 
-/** Conversation facts that plugin Markdown rewrites may use. */
 export interface PluginMarkdownFormat {
-  /** Config values by full key. Install defaults fill keys it does not set. */
   configuration?: Record<string, unknown> | undefined;
-  /** Slack mentions of known people, by lowercase `provider:handle`. */
   mentions?: ReadonlyMap<string, string> | undefined;
-  /** Where the text shows. Defaults to Slack. */
   platform?: "slack" | "web";
 }
 
-/** Apply plugin Markdown rewrites before destination delivery formatting. */
 export function applyPluginFormatMarkdown(
   app: Pick<AppContext, "config" | "plugins">,
   text: string,
@@ -152,7 +144,6 @@ export function applyPluginFormatMarkdown(
         transformed = next;
       }
     } catch (error) {
-      // Fail open: reply delivery must not depend on optional provider formatting.
       logWarn("plugin.format_markdown.hook.failed", {
         "app.plugin.name": plugin.manifest.name,
         "exception.message": safeErrorMessage(error),
@@ -162,8 +153,6 @@ export function applyPluginFormatMarkdown(
   return transformed;
 }
 
-// Say that a plugin's Turn context is missing, so the model does not take
-// its absence as no state.
 function missingContextNote(
   pluginName: string,
 ): PluginPromptContributionContext {
@@ -175,7 +164,6 @@ function missingContextNote(
   });
 }
 
-/** Collect request-scoped plugin prompt contributions. */
 export async function getPluginUserPromptContributions(
   app: Pick<
     AppContext,
@@ -200,7 +188,6 @@ export async function getPluginUserPromptContributions(
       | "source"
       | "userText"
     >;
-    /** Read the model history that the prompt replays, for one plugin. */
     historyMessages?: (pluginName: string) => PromptHistoryMessage[];
     turnId?: string;
   },

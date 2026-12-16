@@ -12,10 +12,6 @@ import {
 } from "@/chat/slack/channel-message-events";
 import { isPluginEnabled } from "@/toolbox/plugin-enablement";
 
-/**
- * Installed event registrations for rendering historical Automations,
- * Watches, and Inbox items, even after a plugin is disabled.
- */
 export function buildEventCatalog(
   app: Pick<AppContext, "config" | "plugins">,
 ): EventCatalog {

@@ -19,7 +19,6 @@ import { withChatSpanAttributes } from "@/chat/pi/chat-span";
 import { GATEWAY_PROVIDER } from "@/chat/pi/gateway-models";
 import { withKeptSystemPrompt } from "./kept-system-prompt";
 
-/** A pi-ai `streamSimple` function that one app owns. */
 export type ModelStream = typeof streamSimple;
 
 function isMessagesModel(
@@ -62,12 +61,6 @@ export function modelStreamFor(
   });
 }
 
-/**
- * `modelStreamFor` for callers that record no `gen_ai.chat` span of their
- * own. Messages calls go through an app-owned pi-ai `Models`, which the SDK's
- * `piAiIntegration` traces, and `withChatSpanAttributes` adds Junior's
- * attributes to that span.
- */
 export function tracedModelStreamFor(
   app: Pick<AppContext, "state" | "gatewayProviderCopies">,
 ): ModelStream {
@@ -87,7 +80,6 @@ export function tracedModelStreamFor(
       auth: passThroughKeyAuth("Vercel AI Gateway API key"),
       models: [],
       api: {
-        // Junior calls only `streamSimple`.
         stream: streamAnthropic,
         streamSimple: withChatSpanAttributes(
           withEnabledGatewayProviders(app, streamSimpleAnthropic),
