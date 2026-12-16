@@ -59,10 +59,6 @@ type SettingsPageProps = {
   identity: DashboardIdentity;
 };
 
-/**
- * Show every Settings section on one page. The pane lists the sections and
- * links to each with its `#anchor`.
- */
 export function SettingsPage({ identity }: SettingsPageProps) {
   return (
     <SettingsPageLayout>
@@ -76,7 +72,6 @@ export function SettingsPage({ identity }: SettingsPageProps) {
   );
 }
 
-/** Let the signed-in user manage their dashboard profile. */
 function GeneralSettings({ identity }: SettingsPageProps) {
   const queryClient = useQueryClient();
   const [displayName, setDisplayName] = useState(identity.user.name ?? "");
@@ -162,7 +157,6 @@ function GeneralSettings({ identity }: SettingsPageProps) {
   );
 }
 
-/** Group the choices for how the dashboard looks and works. */
 function InterfaceSettings() {
   return (
     <SettingsSection
@@ -203,7 +197,6 @@ const startPositionOptions: {
   },
 ];
 
-/** Let the user choose where a Conversation opens on this browser. */
 function ThreadStartSetting() {
   const [startPosition, setStartPosition] = useThreadStartPosition();
   return (
@@ -244,10 +237,6 @@ function ThreadStartSetting() {
   );
 }
 
-/**
- * Let the user turn on keyboard autocorrect, and turn off live Markdown, in
- * the composer on this browser.
- */
 function MessageBoxSetting() {
   const [autocorrect, setAutocorrect] = useComposerAutocorrect();
   const [liveMarkdown, setLiveMarkdown] = useComposerLiveMarkdown();
@@ -288,10 +277,6 @@ function MessageBoxSetting() {
   );
 }
 
-/**
- * Let the user turn off the shortcuts that are one letter, such as N for New
- * conversation, on this browser.
- */
 function KeyboardShortcutsSetting() {
   const [enabled, setEnabled] = useSingleKeyShortcutsSetting();
   return (
@@ -321,7 +306,6 @@ function KeyboardShortcutsSetting() {
   );
 }
 
-/** Let the user hide the Inbox count in this browser's tab. */
 function InboxTabCountSetting() {
   const [showCount, setShowCount] = useInboxTabCountSetting();
   return (
@@ -346,7 +330,6 @@ function InboxTabCountSetting() {
   );
 }
 
-/** Let the user turn on the Inbox magnify on this browser. */
 function InboxMagnifySetting() {
   const [magnify, setMagnify] = useInboxMagnify();
   return (
@@ -372,10 +355,6 @@ function InboxMagnifySetting() {
   );
 }
 
-/**
- * Let the user save text that changes how the agent replies to them. The
- * server returns 404 when the app does not enable this experiment.
- */
 function CustomizationForm() {
   const queryClient = useQueryClient();
   const [text, setText] = useState("");

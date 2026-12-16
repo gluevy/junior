@@ -1,7 +1,3 @@
-/**
- * The git and pnpm steps that the artifact tools run in a checkout of the
- * artifacts repository, so the agent spends its Turn on the content.
- */
 import { setSpanAttributes, withSpan } from "@/chat/logging";
 import type {
   SandboxCommandInput,
@@ -14,36 +10,28 @@ import {
   type ArtifactToolArgs,
 } from "./tool-support";
 
-/** Timeout of `pnpm install`, a commit with its hooks, or a push. */
 export const LONG_COMMAND_TIMEOUT_MS = 5 * 60_000;
-// Long logs keep their end, where the error is.
 const MAX_LOG_CHARS = 4_000;
 
-// Git steps act for the Actor, so their commits carry the plugins' git
-// identity. Repository scripts, such as `pnpm install`, get no plugin env.
 type Checkout = Pick<ArtifactToolArgs, "runActorCommand" | "workspace">;
 type RunCommand = ArtifactToolArgs["runActorCommand"];
 
-/** The end of a command's output, where its error is. */
 export function logTail(result: SandboxCommandResult): string {
   return `${result.stdout}\n${result.stderr}`.trim().slice(-MAX_LOG_CHARS);
 }
 
-/** A step of the artifact tools that can take long, with its own span. */
 export type ArtifactStep =
   | "build"
   | "check"
+  | "clone"
   | "commit"
+  | "draft"
   | "fetch"
   | "install"
   | "merge"
   | "push"
   | "scaffold";
 
-/**
- * Run one step's command in a span, so a slow or failed tool call shows
- * which step it spent its time on.
- */
 export async function runArtifactStep(
   run: RunCommand,
   step: ArtifactStep,
@@ -86,7 +74,14 @@ function gitStep(
   });
 }
 
-/** Whether the checkout has changes that are not committed. */
+function artifactDraftRef(slug: string): string {
+  return `refs/drafts/${slug}`;
+}
+
+function draftTrackingRef(slug: string): string {
+  return `refs/remotes/origin/drafts/${slug}`;
+}
+
 export async function hasUncommittedChanges(
   checkout: Checkout,
   cwd: string,
@@ -95,7 +90,6 @@ export async function hasUncommittedChanges(
   return status.exitCode !== 0 || status.stdout.trim() !== "";
 }
 
-/** The checked-out branch, or an empty string when HEAD is detached. */
 export async function currentBranch(
   checkout: Checkout,
   cwd: string,
@@ -104,11 +98,6 @@ export async function currentBranch(
   return head.stdout.trim();
 }
 
-/**
- * Fetch origin, and return the remote-tracking ref of its default branch.
- * A clone can be shallow and track only the default branch, so this deepens
- * it for merges and fetches `branch` by name when given.
- */
 async function fetchOrigin(checkout: Checkout, cwd: string, branch?: string) {
   const shallow = await git(checkout, cwd, [
     "rev-parse",
@@ -133,7 +122,6 @@ async function fetchOrigin(checkout: Checkout, cwd: string, branch?: string) {
       "origin",
       `+refs/heads/${branch}:refs/remotes/origin/${branch}`,
     ]);
-    // A branch that was never pushed is not on origin, which is no error.
     if (
       fetchedBranch.exitCode !== 0 &&
       !fetchedBranch.stderr.includes("couldn't find remote ref")
@@ -148,7 +136,6 @@ async function fetchOrigin(checkout: Checkout, cwd: string, branch?: string) {
     git(checkout, cwd, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
   let head = await readHead();
   if (head.exitCode !== 0) {
-    // A clone made without a checkout has no origin/HEAD yet.
     await git(checkout, cwd, ["remote", "set-head", "origin", "--auto"]);
     head = await readHead();
   }
@@ -161,7 +148,6 @@ async function fetchOrigin(checkout: Checkout, cwd: string, branch?: string) {
   return head.stdout.trim();
 }
 
-/** Branch the artifact from origin's default branch, and check it out. */
 export async function createArtifactBranch(
   checkout: Checkout,
   cwd: string,
@@ -218,16 +204,11 @@ async function merge(
   );
 }
 
-/**
- * Check out the artifact's branch, and merge into it the commits that others
- * pushed to it and the latest default branch. Merge, not rebase: a published
- * branch must never need a force push. Throws a repairable error when the
- * checkout has changes on another branch.
- */
 export async function updateArtifactBranch(
   checkout: Checkout,
   cwd: string,
   slug: string,
+  options: { applyDraft?: boolean } = {},
 ): Promise<void> {
   const branch = artifactBranch(slug);
   const current = await currentBranch(checkout, cwd);
@@ -239,32 +220,48 @@ export async function updateArtifactBranch(
     );
   }
   const base = await fetchOrigin(checkout, cwd, branch);
+  const seen = options.applyDraft
+    ? await readDraftTrackingRef(checkout, cwd, slug)
+    : undefined;
+  const draft = options.applyDraft
+    ? await fetchDraft(checkout, cwd, slug, seen)
+    : undefined;
+  await checkOutAndMerge(checkout, cwd, { base, branch, current, draft });
+  if (!draft) return;
+  await applyDraft(checkout, cwd, slug, draft);
+  await git(checkout, cwd, ["update-ref", draftTrackingRef(slug), draft]);
+}
+
+async function checkOutAndMerge(
+  checkout: Checkout,
+  cwd: string,
+  {
+    base,
+    branch,
+    current,
+    draft,
+  }: { base: string; branch: string; current: string; draft?: string },
+): Promise<void> {
   const hasRef = async (ref: string) =>
     (await git(checkout, cwd, ["rev-parse", "--verify", "--quiet", ref]))
       .exitCode === 0;
   const pushed = await hasRef(`refs/remotes/origin/${branch}`);
   if (current !== branch) {
     const local = await hasRef(`refs/heads/${branch}`);
-    if (!local && !pushed) {
+    const start = pushed
+      ? `refs/remotes/origin/${branch}`
+      : draft && `${draft}^`;
+    const create = ["switch", "--quiet", "--no-track", "--create", branch];
+    const switchArgs = local
+      ? ["switch", "--quiet", branch]
+      : start && [...create, start];
+    if (!switchArgs) {
       throw new ToolInputError(
-        `${branch} is neither in ${cwd} nor on origin. Check that the slug is right; an artifact that was never pushed is lost with its sandbox.`,
+        `${branch} is neither in ${cwd} nor on origin, and has no draft. Check that the slug is right.`,
         { reason: "artifact_branch_missing" },
       );
     }
-    const switched = await git(
-      checkout,
-      cwd,
-      local
-        ? ["switch", "--quiet", branch]
-        : [
-            "switch",
-            "--quiet",
-            "--no-track",
-            "--create",
-            branch,
-            `refs/remotes/origin/${branch}`,
-          ],
-    );
+    const switched = await git(checkout, cwd, switchArgs);
     if (switched.exitCode !== 0) {
       throw new ToolInputError(
         `Could not check out ${branch} in ${cwd}.\n${logTail(switched)}`,
@@ -275,7 +272,6 @@ export async function updateArtifactBranch(
   if (pushed) {
     await merge(checkout, cwd, `origin/${branch}`, branch);
   }
-  // How often a tool call brings in framework changes from main.
   setSpanAttributes({
     "app.artifact.default_branch_merge": await merge(
       checkout,
@@ -286,7 +282,6 @@ export async function updateArtifactBranch(
   });
 }
 
-/** Install the checkout's dependencies, as its lockfile pins them. */
 export async function installDependencies(
   checkout: Checkout,
   cwd: string,
@@ -309,7 +304,6 @@ export async function installDependencies(
   }
 }
 
-/** Commit every change in the checkout, when it has any. */
 export async function commitChanges(
   checkout: Checkout,
   cwd: string,
@@ -317,7 +311,6 @@ export async function commitChanges(
 ): Promise<void> {
   if (!(await hasUncommittedChanges(checkout, cwd))) return;
   const added = await git(checkout, cwd, ["add", "--all"]);
-  // The repository's commit hook checks the staged files.
   const committed =
     added.exitCode === 0
       ? await gitStep(
@@ -336,7 +329,6 @@ export async function commitChanges(
   }
 }
 
-/** Push HEAD to the artifact's branch on origin, with the push hook. */
 export async function pushArtifactBranch(
   checkout: Checkout,
   cwd: string,
@@ -356,4 +348,191 @@ export async function pushArtifactBranch(
       { reason: "artifact_push_failed" },
     );
   }
+}
+
+async function readDraftTrackingRef(
+  checkout: Checkout,
+  cwd: string,
+  slug: string,
+): Promise<string | undefined> {
+  const read = await git(checkout, cwd, [
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    draftTrackingRef(slug),
+  ]);
+  return read.exitCode === 0 ? read.stdout.trim() : undefined;
+}
+
+async function fetchDraft(
+  checkout: Checkout,
+  cwd: string,
+  slug: string,
+  seen: string | undefined,
+): Promise<string | undefined> {
+  const fetched = await gitStep(checkout, "fetch", cwd, [
+    "fetch",
+    "--quiet",
+    "origin",
+    artifactDraftRef(slug),
+  ]);
+  if (fetched.exitCode !== 0) {
+    if (fetched.stderr.includes("couldn't find remote ref")) return undefined;
+    throw new ToolInputError(
+      `git fetch of the draft of ${slug} failed in ${cwd}. Call this tool again.\n${logTail(fetched)}`,
+      { reason: "artifact_fetch_failed" },
+    );
+  }
+  const draft = (
+    await git(checkout, cwd, ["rev-parse", "FETCH_HEAD"])
+  ).stdout.trim();
+  return draft !== seen ? draft : undefined;
+}
+
+async function applyDraft(
+  checkout: Checkout,
+  cwd: string,
+  slug: string,
+  draft: string,
+): Promise<void> {
+  const applied = await git(checkout, cwd, [
+    "cherry-pick",
+    "--no-commit",
+    draft,
+  ]);
+  if (applied.exitCode === 0) {
+    await git(checkout, cwd, ["reset", "--quiet"]);
+    return;
+  }
+  const unmerged = await git(checkout, cwd, [
+    "diff",
+    "--name-only",
+    "--diff-filter=U",
+  ]);
+  await git(checkout, cwd, ["cherry-pick", "--abort"]);
+  const conflicts = unmerged.stdout.trim();
+  throw new ToolInputError(
+    conflicts
+      ? `The unpublished draft of ${slug} conflicts with its branch in:\n${conflicts}\nRun \`git cherry-pick --no-commit ${draft}\` in ${cwd}, resolve the conflicts so both sides stay, run \`git reset\`, and call this tool again.`
+      : `Applying the unpublished draft of ${slug} failed in ${cwd}.\n${logTail(applied)}`,
+    { reason: "artifact_draft_conflict" },
+  );
+}
+
+export async function deleteArtifactDraft(
+  checkout: Checkout,
+  cwd: string,
+  slug: string,
+): Promise<string | undefined> {
+  const seen = await readDraftTrackingRef(checkout, cwd, slug);
+  if (!seen) return undefined;
+  const ref = artifactDraftRef(slug);
+  await gitStep(checkout, "push", cwd, [
+    "push",
+    "--quiet",
+    "--no-verify",
+    `--force-with-lease=${ref}:${seen}`,
+    "origin",
+    `:${ref}`,
+  ]);
+  await git(checkout, cwd, ["update-ref", "-d", draftTrackingRef(slug)]);
+  return seen;
+}
+
+export async function saveArtifactDraft(
+  checkout: Checkout,
+  cwd: string,
+  slug: string,
+): Promise<string | undefined> {
+  if ((await currentBranch(checkout, cwd)) !== artifactBranch(slug)) {
+    return undefined;
+  }
+  const status = await git(checkout, cwd, ["status", "--porcelain"]);
+  if (status.exitCode !== 0 || !status.stdout.trim()) return undefined;
+  const indexPath = (
+    await git(checkout, cwd, [
+      "rev-parse",
+      "--path-format=absolute",
+      "--git-path",
+      "index",
+    ])
+  ).stdout.trim();
+  const draftIndex = `${indexPath}.draft`;
+  await checkout.workspace.runCommand({
+    args: [indexPath, draftIndex],
+    cmd: "cp",
+    cwd,
+    timeoutMs: GIT_TIMEOUT_MS,
+  });
+  const inDraftIndex = (args: string[]) =>
+    checkout.runActorCommand({
+      args,
+      cmd: "git",
+      cwd,
+      env: { GIT_INDEX_FILE: draftIndex },
+      timeoutMs: GIT_TIMEOUT_MS,
+    });
+  let written: SandboxCommandResult;
+  try {
+    const added = await inDraftIndex(["add", "--all"]);
+    written = added.exitCode === 0 ? await inDraftIndex(["write-tree"]) : added;
+  } finally {
+    await checkout.workspace.runCommand({
+      args: ["-f", draftIndex],
+      cmd: "rm",
+      cwd,
+      timeoutMs: GIT_TIMEOUT_MS,
+    });
+  }
+  if (written.exitCode !== 0) {
+    throw new Error(`Writing the draft's tree failed: ${logTail(written)}`);
+  }
+  const tree = written.stdout.trim();
+  const saved = await readDraftTrackingRef(checkout, cwd, slug);
+  if (saved) {
+    const savedTree = await git(checkout, cwd, [
+      "rev-parse",
+      `${saved}^{tree}`,
+    ]);
+    if (savedTree.stdout.trim() === tree) return undefined;
+  }
+  const committed = await git(checkout, cwd, [
+    "commit-tree",
+    tree,
+    "-p",
+    "HEAD",
+    "-m",
+    `Draft of ${slug}`,
+  ]);
+  if (committed.exitCode !== 0) {
+    throw new Error(`git commit-tree failed: ${logTail(committed)}`);
+  }
+  const draft = committed.stdout.trim();
+  const ref = artifactDraftRef(slug);
+  const push = (expected: string) =>
+    gitStep(checkout, "draft", cwd, [
+      "push",
+      "--quiet",
+      "--no-verify",
+      `--force-with-lease=${ref}:${expected}`,
+      "origin",
+      `${draft}:${ref}`,
+    ]);
+  let pushed = await push(saved ?? "");
+  if (pushed.exitCode !== 0) {
+    const remote = await git(checkout, cwd, ["ls-remote", "origin", ref]);
+    const current = remote.stdout.split(/\s/, 1)[0] ?? "";
+    const known =
+      !current ||
+      (await git(checkout, cwd, ["cat-file", "-e", `${current}^{commit}`]))
+        .exitCode === 0;
+    if (remote.exitCode === 0 && known && current !== (saved ?? "")) {
+      pushed = await push(current);
+    }
+  }
+  if (pushed.exitCode !== 0) {
+    throw new Error(`git push of the draft failed: ${logTail(pushed)}`);
+  }
+  await git(checkout, cwd, ["update-ref", draftTrackingRef(slug), draft]);
+  return draft;
 }

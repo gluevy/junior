@@ -4,7 +4,6 @@ import { formatCliFailure } from "./failure";
 import { runCli } from "./run";
 import type { JuniorPluginSet } from "../plugins";
 
-// bin/junior.mjs loads this module and formats its own failures with this.
 export { formatCliFailure } from "./failure";
 
 const SENTRY_FLUSH_TIMEOUT_MS = 2_000;
@@ -76,12 +75,10 @@ function topLevelCommand(argv: string[]): string | undefined {
   return normalized[0];
 }
 
-/** Run the packaged CLI entrypoint with plugin command bootstrap enabled. */
 export async function runMain(
   argv: string[],
   options: { instrument?: boolean } = {},
 ): Promise<void> {
-  // Stdout carries command output. Send info and debug logs to stderr.
   console.info = console.error;
   console.debug = console.error;
   loadCliEnvFiles();
@@ -90,7 +87,6 @@ export async function runMain(
     await initSentry();
   }
   const command = topLevelCommand(argv);
-  // `admin` and `model-auth` need no app plugin loading, like `init`.
   const cliPluginsModule =
     command &&
     command !== "init" &&

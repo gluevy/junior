@@ -38,9 +38,6 @@ import { SHORT_TITLE_MAX_LENGTH } from "@/chat/services/short-title";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import { AUTOMATIONS_TOOL_SOURCE } from "@/automations/tool-source";
 
-// An outcome's `current_conversation` is the Automation's destination. When
-// the Automation delivers somewhere other than this Conversation, say so in
-// code, so action review reads the real target of its messages.
 function describeDelivery(input: {
   destination?: string | null;
   outcomes?: TaskOutcomeInput[];
@@ -54,11 +51,7 @@ function describeDelivery(input: {
   return `Its send_message outcomes with destination current_conversation post to ${input.destination}, the automation's destination, not to this conversation.`;
 }
 
-/**
- * Create the tool that stores a scheduled or event Automation.
- *
- * @runBuilt createAutomation
- */
+/** @runBuilt createAutomation */
 export function createAutomationTool(
   app: Pick<
     AppContext,
@@ -77,7 +70,6 @@ export function createAutomationTool(
   >,
   context: AutomationToolContext,
   catalog: EventCatalog,
-  /** Every discovered skill, listed in the skill input. */
   skills: readonly SkillMetadata[] = [],
 ) {
   const trigger = automationTriggerSchema(catalog);
@@ -136,7 +128,6 @@ export function createAutomationTool(
         destination: automationDestinationParam
           .nullable()
           .describe(
-            // A web Conversation has no Slack channel or DM to default to.
             `${automationDestinationParam.description} ${
               context.destination
                 ? "Omit or use null for current_conversation."
@@ -190,7 +181,6 @@ export function createAutomationTool(
       );
       const creator = requireToolCreator(caller, destination, kind);
       const { createdBy } = creator;
-      // prepareArguments removed the nulls.
       const task = newAutomationTask(
         {
           instruction: input.instruction ?? undefined,
@@ -226,7 +216,6 @@ export function createAutomationTool(
         creator,
         destination,
         visibility,
-        // Replaying a durable tool call returns its original Automation.
         operationKey: toolCallId,
         task,
         trigger:

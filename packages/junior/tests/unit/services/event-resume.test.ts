@@ -24,7 +24,7 @@ const definition = (readOnlyHint: boolean) =>
 const catalog = {
   log: definition(true),
   deploy: definition(false),
-  readConversationEvent: definition(true),
+  readThreadEvent: definition(true),
 };
 
 function batch(

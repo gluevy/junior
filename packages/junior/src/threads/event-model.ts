@@ -5,7 +5,6 @@ import type { ThreadReportEvent } from "./schema/thread";
 
 type EventModel = ThreadReportEvent["model"];
 
-/** Apply recorded model choices without carrying a previous turn's settings forward. */
 export function threadEventModel(
   data: ThreadEvent["data"],
   current: EventModel,
@@ -35,7 +34,6 @@ function text(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-/** Allowlist model-call diagnostics; never expose opaque provider metadata. */
 export function threadEventModelCall(
   data: ThreadEvent["data"],
 ): ThreadReportEvent["modelCall"] {

@@ -29,9 +29,6 @@ function isFloating(dep: PluginRuntimeDependency): boolean {
   return dep.type === "npm" && !isExactNpmVersion(dep.version);
 }
 
-/**
- * Merge dependencies for one global install, rejecting competing npm versions.
- */
 function mergeDependencies(
   dependencies: PluginRuntimeDependency[],
 ): PluginRuntimeDependency[] {
@@ -67,7 +64,6 @@ function mergeDependencies(
   return merged;
 }
 
-/** Locale-independent string order for stable profile hashes. */
 function compareCodePoints(left: string, right: string): number {
   if (left < right) return -1;
   if (left > right) return 1;
@@ -75,7 +71,6 @@ function compareCodePoints(left: string, right: string): number {
 }
 
 function workspaceRecipe(workspace: Workspace) {
-  // Sort repos so profile hashes stay stable when query order differs.
   const repos = [...workspace.repos]
     .map(({ provider, repo }) => ({
       provider,
@@ -93,7 +88,6 @@ function workspaceRecipe(workspace: Workspace) {
   };
 }
 
-/** Build the complete profile that selects one reusable sandbox snapshot. */
 export function create(
   app: Pick<
     AppContext,
@@ -129,13 +123,10 @@ export function create(
   }
 
   const { rebuildEpoch } = app.config.sandbox.snapshot;
-  // Plugin postinstall commands may fetch mutable artifacts, so profiles
-  // containing them expire on the same schedule as floating npm selectors.
   const floating =
     dependencies.some((dependency) => isFloating(dependency)) ||
     pluginPostinstall.length > 0 ||
     Boolean(workspace);
-  // Omit workspace when unset so base profiles keep pre-workspace hashes.
   const hash = createHash("sha256")
     .update(
       JSON.stringify({
@@ -158,7 +149,6 @@ export function create(
   };
 }
 
-/** Return the current dependency profile hash without building its snapshot. */
 export function hash(
   app: Pick<
     AppContext,
@@ -176,7 +166,6 @@ export function hash(
   return create(app, runtime, workspace)?.hash;
 }
 
-/** Decide whether a cached snapshot has outlived a floating profile. */
 export function isStale(
   app: Pick<AppContext, "config">,
   profile: Profile,

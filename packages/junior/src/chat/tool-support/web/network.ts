@@ -105,12 +105,10 @@ type ResolvedAddress = {
 
 type ResolvedAddresses = [ResolvedAddress, ...ResolvedAddress[]];
 
-/** Resolve every address of a hostname, like `dns.lookup` with `all`. */
 export type HostnameLookup = (
   hostname: string,
 ) => Promise<Array<{ address: string; family: number }>>;
 
-/** Resolve hostnames with the system resolver. */
 export const systemHostnameLookup: HostnameLookup = (hostname) =>
   dns.lookup(hostname, { all: true, verbatim: true });
 
@@ -255,8 +253,6 @@ async function fetchWithPinnedLookup(
           if (!hasBody) {
             response.resume();
           }
-          // Stream the body so readers can stop at a byte limit instead of
-          // holding the whole page in memory.
           resolve(
             new Response(
               hasBody
@@ -286,7 +282,6 @@ async function fetchWithPinnedLookup(
   });
 }
 
-/** Parse `rawUrl`, and reject it unless it is http(s) to public addresses. */
 export async function assertPublicUrl(
   rawUrl: string,
   lookup: HostnameLookup,
@@ -340,9 +335,7 @@ export async function withTimeout<T>(
       reject(new Error(`${label} timed out`));
       try {
         options?.onTimeout?.();
-      } catch {
-        // Timeout semantics must not depend on cleanup success.
-      }
+      } catch {}
     }, timeoutMs);
   });
 
@@ -353,7 +346,6 @@ export async function withTimeout<T>(
   }
 }
 
-/** Fetch `url` pinned to its checked addresses, and follow public redirects. */
 export async function fetchTextWithRedirects(
   url: URL,
   redirectsLeft: number,
@@ -388,11 +380,6 @@ export async function fetchTextWithRedirects(
   return fetchTextWithRedirects(safeUrl, redirectsLeft - 1, lookup);
 }
 
-/**
- * Read at most `maxBytes` of a response body within the fetch timeout. A
- * longer body is cut at the limit, and a slow body fails. Both cancel the rest
- * of the body, so the connection stops downloading.
- */
 export async function readResponseBytes(
   response: Response,
   maxBytes: number,
@@ -407,7 +394,6 @@ export async function readResponseBytes(
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
-    // Cancel ends the pending read. A cancel failure must not hide the timeout.
     reader.cancel().catch(() => undefined);
   }, FETCH_TIMEOUT_MS);
 

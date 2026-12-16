@@ -15,13 +15,6 @@ import {
 } from "@/chat/system-prompt-table";
 import { isPluginEnabled } from "@/toolbox/plugin-enablement";
 
-/**
- * Give the system prompt of every Turn on this deployment for one platform
- * and Prompt mode. A `juniorNitro()` build reads it from the table that the
- * build made, filtering plugin contributions to enabled plugins. With no
- * build, such as in `nitro dev`, the CLI and tests, it builds the sections
- * from enabled plugins and `files`, which default to `app.paths.home`.
- */
 export async function buildDeploymentSystemPrompt(
   app: Pick<
     AppContext,
@@ -68,10 +61,6 @@ export async function buildDeploymentSystemPrompt(
   return sections.map((section) => section.text).join("\n\n");
 }
 
-/**
- * Give the personality that this deployment's system prompt holds: from the
- * build, or with no build, from `SOUL.md` in `app.paths.home`.
- */
 export function readDeploymentPersonality(
   app: Pick<AppContext, "builtSystemPrompts" | "paths">,
 ): string {

@@ -35,7 +35,6 @@ const eventBodySchema = z.object({
   environment: z.string(),
 });
 
-// A provider plugin whose route publishes a deploy Event, as a webhook does.
 const deployPlugin = defineJuniorPlugin({
   manifest: {
     name: "parity-watch-deploys",
@@ -155,7 +154,7 @@ describe.each(ENGINES)("Watch Events on %s", { timeout: 60_000 }, (engine) => {
               name: "codemode",
               arguments: (prompt: AgentPrompt) => {
                 const read =
-                  /in codemode: (\(await tools\.readConversationEvent\(\{ seq: \d+ \}\)\)\.text)/.exec(
+                  /in codemode: (\(await tools\.readThreadEvent\(\{ seq: \d+ \}\)\)\.text)/.exec(
                     JSON.stringify(prompt.messages),
                   )?.[1];
                 return { code: `return ${read};` };

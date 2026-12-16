@@ -26,6 +26,16 @@ Add or update an entry in the same pull request as the change. Newest first.
   changes `apps/ios`. Gluevy does not build the iOS app.
 - **Upstream:** Fork-only.
 
+### Junior 0.350.0
+
+- **What** Merge [0.350.0](https://github.com/getsentry/junior/releases/tag/0.350.0).
+  Keep Gluevy's plugins, Toolbox routes, model routing, and Event excerpts.
+  Excerpts now use `readThreadEvent`. The fork keeps its short JSDoc rule,
+  comment length check, and approved design text.
+- **Why** Use the released Thread storage and Message reactions without
+  changing the fork's tools or authoring rules.
+- **Upstream** Fork-only. The release comes from `d1bf7a0b0`.
+
 ### Smaller Event requests and Code Mode schemas on demand
 
 - **Why** Cut repeated input and cache writes with the same models and routing.
@@ -33,7 +43,7 @@ Add or update an entry in the same pull request as the change. Newest first.
   adds `eventResume` to both Turn engines. When the model or provider changes
   after at least 50,000 input tokens, an Event can shorten older successful,
   read-only text results over 2,000 characters. It keeps the last two tool
-  batches whole. Each excerpt points to `readConversationEvent`. Guardian and
+  batches whole. Each excerpt points to `readThreadEvent`. Guardian and
   the next person keep the full History. Consecutive Events reuse the prefix.
   A worker can resume a saved tool step without adding the Event twice.
 - **Code Mode** [`3234fd003`](https://github.com/gluevy/junior/commit/3234fd003e131ede734c14cd496322ed784f42da)

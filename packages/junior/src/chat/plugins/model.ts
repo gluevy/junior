@@ -32,7 +32,6 @@ function pluginStreamFor(app: PluginRoutingApp) {
   });
 }
 
-/** The bot config models that plugin model calls use. */
 export type PluginModelIds = Pick<
   BotConfig,
   | "decisionModelId"
@@ -42,18 +41,15 @@ export type PluginModelIds = Pick<
   | "rerankingModelId"
 >;
 
-/** The config that plugin model calls read: models and the gateway key. */
 export type PluginModelSource = Pick<ChatConfig, "aiGateway"> & {
   bot: PluginModelIds;
 };
 
-/** Host hook for the priced cost of one plugin model call. */
 export type PluginModelCostRecorder = (cost: {
   costUsd: number;
   modelRole: "decision" | "embedding" | "reranking" | "structured";
 }) => Promise<void>;
 
-/** Create the host-owned structured model capability exposed to plugins. */
 export function createPluginModel(
   config: PluginModelSource,
   pluginName: string,
@@ -137,7 +133,6 @@ export function createPluginModel(
   };
 }
 
-/** Create the host-owned embedding capability exposed to prompt hooks. */
 export function createPluginEmbedder(
   config: PluginModelSource,
   pluginName: string,
@@ -174,7 +169,6 @@ export function createPluginEmbedder(
   };
 }
 
-/** Create the host-owned reranking capability exposed to prompt hooks. */
 export function createPluginReranker(
   config: PluginModelSource,
   pluginName: string,
@@ -203,7 +197,6 @@ export function createPluginReranker(
   };
 }
 
-/** Create the host-owned decision model capability exposed to tool hooks. */
 export function createPluginDecider(
   config: PluginModelSource,
   pluginName: string,

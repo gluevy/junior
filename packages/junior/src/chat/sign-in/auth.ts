@@ -1,11 +1,3 @@
-/**
- * Google sign-in session for the dashboard.
- *
- * Better Auth runs the Google OAuth flow and keeps the browser session in an
- * encrypted cookie. With allowed domains, only Google Workspace accounts on
- * those domains can sign in. Each sign-in also saves the native Google
- * identity.
- */
 import type { AppContext } from "@/app/context-types";
 import { createAuthMiddleware } from "better-auth/api";
 import { getSessionCookie } from "better-auth/cookies";
@@ -30,16 +22,11 @@ import { parseEnvList } from "@/config/env-list";
 const DEFAULT_AUTH_PATH = "/api/auth";
 const DEFAULT_SESSION_MAX_AGE_SECONDS = 60 * 60 * 8;
 
-/** Set one attribute on the request span that runs this sign-in step. */
 function setRequestSpanAttribute(key: string, value: number | string): void {
   const span = getActiveSpan();
   if (span) getRootSpan(span).setAttribute(key, value);
 }
 
-// Claims Junior reads from the Google ID token. Google sets `hd` only for
-// Google Workspace accounts, so it proves the account belongs to the domain.
-// The email domain does not: a personal Google account can use any email.
-// Keep the full profile for Better Auth to read the native account subject.
 const googleClaimsSchema = z.object({
   sub: z.string().min(1),
   email: z.string().optional(),
@@ -49,10 +36,6 @@ const googleClaimsSchema = z.object({
   picture: z.string().optional(),
 });
 
-/**
- * Read Google ID token claims. Returns undefined for a malformed token, so
- * Better Auth redirects with `unable_to_get_user_info` instead of a 500.
- */
 function readGoogleClaims(idToken: string): GoogleProfile | undefined {
   let payload: GoogleProfile;
   try {
@@ -64,12 +47,10 @@ function readGoogleClaims(idToken: string): GoogleProfile | undefined {
   return parsed.success ? payload : undefined;
 }
 
-/** Verified Google account of one browser session. */
 export interface SignInSession {
   user: { email: string; emailVerified: boolean; name?: string };
 }
 
-/** Browser sign-in routes and session reads. */
 export interface SignInAuth {
   handler(request: Request): Promise<Response>;
   getSession(request: Request): Promise<SignInSession | null>;
@@ -80,10 +61,8 @@ export interface SignInAuth {
   ): Promise<Response>;
 }
 
-/** Settings for the dashboard Google sign-in session. */
 export interface SignInAuthConfig {
   agentName: string;
-  /** Google Workspace domains that may sign in. Empty allows every account. */
   allowedDomains: string[];
   authPath: string;
   baseURL: string;
@@ -94,7 +73,6 @@ export interface SignInAuthConfig {
   trustedOrigins: string[];
 }
 
-/** Dashboard options that also configure the sign-in session. */
 export interface SignInAuthOptions {
   authPath?: string;
   baseURL?: string;
@@ -102,7 +80,6 @@ export interface SignInAuthOptions {
   trustedOrigins?: string[];
 }
 
-// Loop instead of a regex, so many slashes cannot make it slow.
 function trimSlashes(value: string, leading: boolean): string {
   let start = 0;
   let end = value.length;
@@ -117,7 +94,6 @@ function withHttps(host: string): string {
     : `https://${host}`;
 }
 
-/** Resolve sign-in settings from dashboard options and config. */
 export function resolveSignInAuthConfig(
   app: Pick<AppContext, "config">,
   agentName: string,
@@ -166,9 +142,6 @@ function createBetterAuth(
     "JUNIOR_SECRET or BETTER_AUTH_SECRET",
   );
   const { sessionMaxAgeSeconds } = config;
-  // `hd` limits the Google account chooser: to the one allowed domain, or to
-  // Workspace accounts when more than one domain is allowed. It is only a
-  // hint, so `getUserInfo` checks the `hd` claim.
   const { allowedDomains } = config;
   const hostedDomain =
     allowedDomains.length === 0
@@ -194,15 +167,8 @@ function createBetterAuth(
         ),
         hd: hostedDomain,
         prompt: "select_account",
-        // Junior signs in only through the redirect flow. Turn off direct
-        // ID-token sign-in, so `getUserInfo` only reads tokens from Google.
         disableIdTokenSignIn: true,
-        // Refresh the name and photo from Google on each sign-in. Without
-        // this, Better Auth keeps the values from the first sign-in.
         overrideUserInfoOnSignIn: true,
-        // Replaces Better Auth's default, which can check only one `hd`.
-        // The ID token comes from Google's token endpoint over TLS, so this
-        // reads its claims without a signature check.
         async getUserInfo(token) {
           if (!token.idToken) return null;
           const claims = readGoogleClaims(token.idToken);
@@ -219,7 +185,6 @@ function createBetterAuth(
             user: {
               email: claims.email,
               emailVerified: claims.email_verified,
-              // `null` clears a photo that the person removed.
               image: claims.picture ?? null,
               name: claims.name,
             },
@@ -244,8 +209,6 @@ function createBetterAuth(
       },
     },
     hooks: {
-      // Save the native Google identity of each sign-in. `getUserInfo`
-      // already rejected accounts outside the allowed domains.
       after: createAuthMiddleware(async (ctx) => {
         const created = ctx.context.newSession;
         if (!created || !ctx.path.startsWith("/callback/")) return;
@@ -298,10 +261,6 @@ function createBetterAuth(
   });
 }
 
-/**
- * Create the Google sign-in session. Better Auth starts on first use, so apps
- * that never sign in need no Google credentials.
- */
 export function createSignInAuth(
   app: Pick<AppContext, "config" | "sql" | "state">,
   config: SignInAuthConfig,
@@ -321,8 +280,6 @@ export function createSignInAuth(
       return { user: { email, emailVerified, name } };
     },
     async signInWithGoogle(request, callbackURL, errorCallbackURL) {
-      // A cookie that reaches here was rejected. Without one, the session
-      // expired or this browser never signed in.
       setRequestSpanAttribute(
         "app.sign_in.session_cookie",
         getSessionCookie(request) ? "present" : "missing",

@@ -113,7 +113,6 @@ function logSnapshotProfile(
   }
 }
 
-/** Resolve or create the default sandbox snapshot and report its progress. */
 export async function runSnapshotCreate(
   log: (line: string) => void = console.log,
   options: { pluginSet?: JuniorPluginSet | undefined } = {},
@@ -128,7 +127,6 @@ export async function runSnapshotCreate(
   );
 }
 
-/** Resolve or create the default snapshot of one app context, with its logs. */
 export async function createSnapshot(
   context: AppContext,
   log: (line: string) => void,

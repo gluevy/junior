@@ -1,7 +1,3 @@
-// Core owns host-level route ordering for Junior. ACP and MCP mount before
-// plugin routes, and plugin routes mount before the dashboard (see
-// dashboard-routes).
-
 import { Hono, type Context } from "hono";
 import { loadConfig } from "@/config";
 import { assertLoggingConfigured, logException, logWarn } from "@/chat/logging";
@@ -45,10 +41,7 @@ import { GET as mcpOauthCallbackGET } from "@/handlers/mcp-oauth-callback";
 import { GET as mcpOauthClientMetadataGET } from "@/handlers/mcp-oauth-client-metadata";
 import { GET as oauthCallbackGET } from "@/handlers/oauth-callback";
 import { handleSandboxEgressRoute } from "@/handlers/sandbox-egress-route";
-import {
-  DELETE as sandboxEgressSignalsDELETE,
-  GET as sandboxEgressSignalsGET,
-} from "@/handlers/sandbox-egress-signals";
+import { GET as sandboxEgressSignalsGET } from "@/handlers/sandbox-egress-signals";
 import { POST as slackWebhookPOST } from "@/handlers/slack-webhook";
 import {
   JUNIOR_AUTO_ARCHIVE_ROUTE,
@@ -57,6 +50,7 @@ import {
   JUNIOR_THREAD_WORK_CALLBACK_ROUTE,
   JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE,
   JUNIOR_WORKSPACE_SNAPSHOT_JOB_CALLBACK_ROUTE,
+  JUNIOR_ARTIFACT_PUBLISH_CALLBACK_ROUTE,
 } from "@/deployment";
 import {
   consumeThreadQueueMessage,
@@ -82,6 +76,7 @@ import {
 } from "@/chat/plugins/task-runner";
 import { createVercelCacheWarmupCallback } from "@/chat/cache-warming/queue";
 import { createVercelWorkspaceSnapshotJobCallback } from "@/chat/sandbox/snapshot/job-callback";
+import { createVercelArtifactPublishJobCallback } from "@/artifacts/publish-job";
 import { processWorkspaceSnapshotJob } from "@/chat/sandbox/snapshot/job-runner";
 import { createVercelBackgroundCompactionCallback } from "@/chat/services/background-compaction-callback";
 import { processBackgroundCompaction } from "@/chat/services/background-compaction";
@@ -115,9 +110,12 @@ import { receiveLocalOAuthCredential } from "@/chat/local/credential-sync";
 import type { StateAdapter } from "chat";
 import { createAcpThreads } from "@/api/acp/threads";
 import { createAcpHttpHandler } from "@/api/acp/route";
-import { handleMcpConsentPage } from "@/api/mcp/oauth/consent-page";
-import { MCP_CONSENT_PATH } from "@/api/mcp/oauth/metadata";
 import { createMcpHttpHandler, MCP_ROUTE_PATHS } from "@/api/mcp/route";
+import {
+  mountOAuthRoutes,
+  OAUTH_ROUTE_PATHS,
+  oauthConsentRoutes,
+} from "@/api/oauth/route";
 import {
   ACP_AUTHORIZATION_PATH,
   handleAcpAuthorizationPage,
@@ -151,7 +149,6 @@ export type { JuniorDashboardOptions } from "./dashboard-routes";
 export type { JuniorAppPaths } from "@/app/context-types";
 export type { MemoryOptions } from "@/chat/memory/registration";
 
-/** Build a `WaitUntilFn`, preferring Vercel's lifetime extension when available. */
 async function defaultWaitUntil(): Promise<WaitUntilFn> {
   try {
     const { waitUntil } = await import("@vercel/functions");
@@ -160,7 +157,6 @@ async function defaultWaitUntil(): Promise<WaitUntilFn> {
       waitUntil(promise);
     };
   } catch {
-    // Outside Vercel (e.g. local dev via node-server), fire-and-forget.
     return (task) => {
       const promise = typeof task === "function" ? task() : task;
       promise.catch(console.error);
@@ -179,7 +175,6 @@ function warnUnregisteredConfigDefaults(
   }
 }
 
-/** Mount HTTP handlers before core routes claim those paths. */
 function mountRoutes(app: Hono, routes: HostRouteRegistration[]): void {
   for (const route of routes) {
     const handler = (c: Context) => route.handler(c.req.raw);
@@ -199,21 +194,14 @@ function mountRoutes(app: Hono, routes: HostRouteRegistration[]): void {
   }
 }
 
-/** A Junior app: its routes, and the app context that it owns. */
 export interface JuniorApp {
   app: Hono;
-  /**
-   * The app services. `context.close()` releases them and puts back the
-   * context that the app replaced.
-   */
   context: AppContext;
 }
 
-/** Create a Hono app with all Junior routes, and the app context it uses. */
 export async function createApp(
   options?: JuniorAppOptions,
 ): Promise<JuniorApp> {
-  // The build puts the bot name in the system prompt, so only the build sets it.
   if (options && "botName" in options) {
     throw new Error(
       "createApp({ botName }) was removed; set botName in juniorNitro() instead",
@@ -235,8 +223,6 @@ export async function createApp(
     hasConfiguredPluginCatalog(pluginConfig) ||
     Boolean(configuredPlugins?.registrations.length) ||
     Boolean(Object.keys(options?.configDefaults ?? {}).length);
-  // Resolve the whole config from env and this app's options, so this app
-  // cannot inherit an earlier app's models, limits, or Slack settings.
   const config = loadConfig({
     env: process.env,
     options: appConfigInput(options, build),
@@ -256,7 +242,6 @@ export async function createApp(
       : createSandboxProvider,
   });
   try {
-    // Fail at startup on a bad database config, not on the first request.
     context.sql.db();
     return await mountApp({
       configuredPlugins,
@@ -268,7 +253,6 @@ export async function createApp(
       shouldValidatePluginCatalog,
     });
   } catch (error) {
-    // Startup failed before any request, so nothing waits on the close.
     void context.close().catch(() => undefined);
     throw error;
   }
@@ -284,8 +268,6 @@ interface AppMount {
   shouldValidatePluginCatalog: boolean;
 }
 
-// Build the routes of an app over its context. A throw here makes createApp
-// close the context.
 async function mountApp({
   build,
   configuredPlugins,
@@ -298,8 +280,8 @@ async function mountApp({
   const { config } = context;
   const events = createEventAppPublisher(context, {
     conversationWork: () => ({
-      ...getConversationWorkOptions(),
-      queue: conversationWorkQueue,
+      ...getThreadWorkOptions(),
+      queue: threadWorkQueue,
     }),
   });
   const sandboxEgressTracePropagationDomains =
@@ -307,7 +289,6 @@ async function mountApp({
       options?.sandbox?.egressTracePropagationDomains,
     );
   warnUnregisteredConfigDefaults(context.catalog, options?.configDefaults);
-  // One domain list for Slack authors and dashboard sign-ins.
   assertNoLegacyAllowedDomains(Object.keys(dashboard ?? {}));
   const allowedDomains = context.config.trust.allowedDomains;
   if (allowedDomains.length === 0) {
@@ -316,10 +297,8 @@ async function mountApp({
         "allowedDomains is empty, so any Slack workspace member can use the bot",
     });
   }
-  // One entry point for plugin routes and heartbeats, so both use the
-  // same rules for who counts as a person.
   const dispatchForIdentity = createIdentityDispatcher(context, {
-    conversationWorkQueue: () => conversationWorkQueue,
+    conversationWorkQueue: () => threadWorkQueue,
   });
   const signInConfig: SignInAuthConfig | undefined =
     dashboard && !dashboard.disabled
@@ -345,25 +324,23 @@ async function mountApp({
     app: context,
     dispatchForIdentity,
     events,
-    // The queue is chosen below, before any route runs.
     sendPluginTask: (message, options) => sendPluginTask(message, options),
     showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
   });
   let pluginApiRoutes: PluginApiRouteRegistration[] = [];
   if (dashboard && !dashboard.disabled) {
     pluginApiRoutes = getPluginApiRoutes(context);
-    // Fail at load when two link types claim the same URLs.
     readObjectLinkTypes(context, plugins);
   }
 
   const waitUntil = options?.waitUntil ?? (await defaultWaitUntil());
   const tracePropagation = { domains: sandboxEgressTracePropagationDomains };
-  const providedConversationWork = options?.conversationWork?.(context);
-  const conversationWorkQueue: ThreadWorkQueue =
-    providedConversationWork?.queue ??
+  const providedThreadWork = options?.conversationWork?.(context);
+  const threadWorkQueue: ThreadWorkQueue =
+    providedThreadWork?.queue ??
     options?.conversationWorkQueue?.((message, delivery) =>
       consumeThreadQueueMessage(context, message, {
-        ...getConversationWorkOptions(),
+        ...getThreadWorkOptions(),
         messageId: delivery.messageId,
       }),
     ) ??
@@ -389,8 +366,6 @@ async function mountApp({
     app: context,
     attachmentStorage,
     backgroundCompactionQueue,
-    // Compat: a Run's agent inputs go to the intake of their target's
-    // engine.
     bindMessageAgent: (request) =>
       compat__messageOnTargetEngine(context, request.conversationId, {
         core: bindMessageAgent(context, request, {
@@ -399,11 +374,11 @@ async function mountApp({
               childActor,
               senderTurnId: request.turnId,
             }),
-          queue: conversationWorkQueue,
+          queue: threadWorkQueue,
           turnInbox: compat__coreChildInbox(context),
         }),
         main: bindMessageAgent(context, request, {
-          queue: conversationWorkQueue,
+          queue: threadWorkQueue,
         }),
       }),
     bindSpawnAgent: (request) =>
@@ -414,10 +389,10 @@ async function mountApp({
         }),
         main: bindSpawnAgent(context, request, {
           maxAgentDepth: config.bot.maxAgentDepth,
-          queue: conversationWorkQueue,
+          queue: threadWorkQueue,
         }),
       }),
-    conversationWorkQueue,
+    conversationWorkQueue: threadWorkQueue,
     tracePropagation,
   });
   const runtimeServiceOverrides = {
@@ -425,19 +400,19 @@ async function mountApp({
     sandbox: { tracePropagation },
     visionContext: { attachmentStorage },
   };
-  let conversationWorkOptions: ThreadWorkCallbackOptions | undefined;
-  const getConversationWorkOptions = (): ThreadWorkCallbackOptions => {
-    conversationWorkOptions ??=
-      providedConversationWork ??
+  let threadWorkOptions: ThreadWorkCallbackOptions | undefined;
+  const getThreadWorkOptions = (): ThreadWorkCallbackOptions => {
+    threadWorkOptions ??=
+      providedThreadWork ??
       createProductionThreadWorkOptions({
         agentRunner,
         app: context,
-        queue: conversationWorkQueue,
+        queue: threadWorkQueue,
         sendPluginTask,
         services: runtimeServiceOverrides,
         waitUntil,
       });
-    return conversationWorkOptions;
+    return threadWorkOptions;
   };
   let acpRuntime:
     | {
@@ -445,10 +420,9 @@ async function mountApp({
         state: StateAdapter;
       }
     | undefined;
-  /** Create ACP state and Conversation bindings only after the first ACP request. */
   const getAcpRuntime = () => {
     if (acpRuntime) return acpRuntime;
-    const work = getConversationWorkOptions();
+    const work = getThreadWorkOptions();
     const state = context.state;
     acpRuntime = {
       handleRequest: createAcpHttpHandler({
@@ -465,7 +439,7 @@ async function mountApp({
           coreTurns: engineCtx,
           sql: context.sql,
           eventStore: context.stores.events,
-          queue: conversationWorkQueue,
+          queue: threadWorkQueue,
           state,
         }),
         onError: (error, event, attributes) =>
@@ -478,20 +452,11 @@ async function mountApp({
     return acpRuntime;
   };
   const mcpEnabled = dashboardRequiresSignIn(context, dashboard);
-  const mcpConsentRoute: AuthenticatedRoute = {
-    handler: (request, user) =>
-      handleMcpConsentPage({
-        agentName: config.bot.name,
-        baseURL: context.config.deployment.baseUrl,
-        request,
-        state: context.state,
-        user,
-      }),
-    method: ["GET", "POST"],
-    path: MCP_CONSENT_PATH,
-  };
-  // Artifact hosts sign in through the dashboard at the public base URL, so
-  // they need both, and that host must not look like an artifact host.
+  const consentRoutes = oauthConsentRoutes({
+    agentName: config.bot.name,
+    baseURL: context.config.deployment.baseUrl,
+    state: context.state,
+  });
   const artifactsBaseUrl = config.deployment.baseUrl;
   const artifactsDomain =
     dashboard && !dashboard.disabled && artifactsBaseUrl
@@ -520,7 +485,7 @@ async function mountApp({
             method: ["GET", "POST"],
             path: ACP_AUTHORIZATION_PATH,
           },
-          ...(mcpEnabled ? [mcpConsentRoute] : []),
+          ...(mcpEnabled ? consentRoutes : []),
           ...createToolboxCallbackRoutes(context, {
             basePath: dashboard.basePath,
           }),
@@ -537,18 +502,19 @@ async function mountApp({
       : [];
   validateDashboardRouteOwnership({
     authenticatedRoutes,
-    coreRoutePaths: mcpEnabled ? MCP_ROUTE_PATHS : [],
+    coreRoutePaths: mcpEnabled
+      ? [...MCP_ROUTE_PATHS, ...OAUTH_ROUTE_PATHS]
+      : [],
     dashboard,
     routes: pluginRoutes,
   });
-  // The Google sign-in session of the dashboard.
   const signInAuth: SignInAuth | undefined = signInConfig
     ? createSignInAuth(context, signInConfig)
     : undefined;
   const slackWebhookServices = {
     ...createProductionSlackWebhookServices({
       app: context,
-      queue: conversationWorkQueue,
+      queue: threadWorkQueue,
       services: runtimeServiceOverrides,
     }),
     autoJoinNewChannels: options?.slack?.autoJoinNewChannels === true,
@@ -562,8 +528,6 @@ async function mountApp({
   });
   app.use("*", refuseUnhookedUpgrades);
 
-  // Artifact hosts are whole hostnames, so they are answered here, ahead of
-  // every other route, and never reach the API or the dashboard.
   if (artifactsDomain && artifactsBaseUrl) {
     const dashboardOrigin = new URL(artifactsBaseUrl).origin;
     app.use("*", async function artifactHost(c, next) {
@@ -618,10 +582,14 @@ async function mountApp({
         app: context,
         baseURL: context.config.deployment.baseUrl,
         attachmentStorage,
-        queue: conversationWorkQueue,
+        queue: threadWorkQueue,
         state: context.state,
       });
       return handleMcpRequest(c.req.raw);
+    });
+    mountOAuthRoutes(app, {
+      baseURL: context.config.deployment.baseUrl,
+      state: context.state,
     });
   }
   mountRoutes(
@@ -641,8 +609,7 @@ async function mountApp({
       app: context,
       auth: signInAuth,
       authenticatedRoutes,
-      conversationWorkQueue,
-      // Keep dashboard redirects on the origin of the sign-in callback.
+      conversationWorkQueue: threadWorkQueue,
       dashboard:
         dashboard && signInConfig
           ? { ...dashboard, baseURL: signInConfig.baseURL }
@@ -672,8 +639,6 @@ async function mountApp({
     );
   }
 
-  // MCP callback must be registered before the generic OAuth callback
-  // because Hono matches routes top-down and `:provider` would swallow `mcp/`.
   app.get("/api/oauth/callback/mcp/:provider", (c) => {
     return mcpOauthCallbackGET(
       context,
@@ -682,7 +647,7 @@ async function mountApp({
       waitUntil,
       {
         botName: context.config.bot.name,
-        conversationWorkQueue,
+        conversationWorkQueue: threadWorkQueue,
         engineCtx,
       },
     );
@@ -701,7 +666,7 @@ async function mountApp({
       {
         botName: context.config.bot.name,
         catalog: context.catalog,
-        conversationWorkQueue,
+        conversationWorkQueue: threadWorkQueue,
         engineCtx,
       },
     );
@@ -709,10 +674,6 @@ async function mountApp({
 
   app.get("/api/internal/sandbox-egress/signals", (c) => {
     return sandboxEgressSignalsGET(context, c.req.raw);
-  });
-
-  app.delete("/api/internal/sandbox-egress/signals", (c) => {
-    return sandboxEgressSignalsDELETE(context, c.req.raw);
   });
 
   app.post("/api/internal/local-oauth-credentials", (c) => {
@@ -731,7 +692,7 @@ async function mountApp({
   app.post(JUNIOR_THREAD_WORK_CALLBACK_ROUTE, (c) => {
     agentContinuePOST ??= createVercelThreadWorkCallback(
       context,
-      getConversationWorkOptions(),
+      getThreadWorkOptions(),
     );
     return agentContinuePOST(c.req.raw);
   });
@@ -744,6 +705,9 @@ async function mountApp({
     });
     return pluginTaskPOST(c.req.raw);
   });
+  app.post(JUNIOR_ARTIFACT_PUBLISH_CALLBACK_ROUTE, (c) =>
+    createVercelArtifactPublishJobCallback(context)(c.req.raw),
+  );
   let workspaceSnapshotJobPOST:
     | ReturnType<typeof createVercelWorkspaceSnapshotJobCallback>
     | undefined;
@@ -752,7 +716,7 @@ async function mountApp({
       context,
       (message) =>
         processWorkspaceSnapshotJob(context, message, {
-          queue: conversationWorkQueue,
+          queue: threadWorkQueue,
         }),
     );
     return workspaceSnapshotJobPOST(c.req.raw);
@@ -776,7 +740,7 @@ async function mountApp({
     context,
     engineCtx,
     attachmentStorage,
-    conversationWorkQueue,
+    conversationWorkQueue: threadWorkQueue,
     sendPluginTask,
     sandboxTracePropagation: tracePropagation,
     delivery: createDeploymentDelivery(context, {
@@ -787,14 +751,12 @@ async function mountApp({
   app.get("/api/internal/heartbeat", (c) => {
     return heartbeatGET(c.req.raw, waitUntil, {
       app: context,
-      conversationWorkQueue,
+      conversationWorkQueue: threadWorkQueue,
       dispatchForIdentity,
       events,
       sendPluginTask,
       showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
       sweepTurns: async () => {
-        // As main's recovery (chat/task-execution/heartbeat.ts), the
-        // conversation work kill switch stops the Turn sweep.
         if (context.config.conversationWorkEnabled) {
           await sweepTurns(engineCtx);
         } else {

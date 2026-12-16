@@ -17,7 +17,6 @@ import {
   isPluginEnabled,
 } from "@/toolbox/plugin-enablement";
 
-/** One plugin account that a user can connect and disconnect. */
 export interface Connection {
   provider: string;
   displayName: string;
@@ -26,7 +25,6 @@ export interface Connection {
   connected: boolean;
 }
 
-/** Return stored OAuth tokens only when they still carry the manifest scope. */
 export async function readConnectedOAuthTokens(
   userId: string,
   plugin: PluginDefinition,
@@ -51,7 +49,6 @@ function connectablePlugin(
   return plugin?.manifest.oauth ? plugin : undefined;
 }
 
-/** List enabled OAuth plugins and the user's connection state for each one. */
 export async function listConnections(
   app: Pick<AppContext, "catalog" | "config" | "toolbox">,
   userId: string,
@@ -84,7 +81,6 @@ export async function listConnections(
   });
 }
 
-/** True when the provider is an installed plugin with user OAuth. */
 export function isConnectableProvider(
   app: Pick<AppContext, "catalog" | "config" | "toolbox">,
   provider: string,
@@ -92,10 +88,6 @@ export function isConnectableProvider(
   return Boolean(connectablePlugin(app, provider));
 }
 
-/**
- * Start OAuth for a dashboard viewer and return the provider authorization URL.
- * The callback stores tokens under the viewer's web actor id.
- */
 export async function startConnection(
   app: Pick<AppContext, "catalog" | "config" | "state" | "toolbox">,
   provider: string,
@@ -121,10 +113,6 @@ export async function startConnection(
   return { ok: true, authorizationUrl: request.authorizationUrl };
 }
 
-/**
- * Remove the viewer's stored connection for one provider and the provider
- * identity that the connection linked to the viewer's User.
- */
 export async function disconnectConnection(
   app: Pick<AppContext, "config" | "sql" | "state">,
   userId: string,

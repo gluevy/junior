@@ -1,11 +1,3 @@
-/**
- * Core model calls with required cost attribution.
- *
- * Core code calls the text, object, decision, embedding, web search, image,
- * and transcription models only through this module. Each call names its
- * operation and where its cost goes, so a new call site cannot drop its cost.
- * Plugins get the same rule through `chat/plugins/model.ts`.
- */
 import type { AppContext } from "@/app/context-types";
 import type { ZodTypeAny } from "zod";
 import type * as z from "zod";
@@ -22,12 +14,8 @@ import { tracedModelStreamFor } from "@/chat/pi/model-streams";
 import * as transcription from "@/chat/pi/transcription";
 import { agentTurnCostUsd, extractGenAiUsageSummary } from "@/usage";
 
-// These operations store `costUsd` on their own event:
-// `guardian_action_reviewed` and `passive_reply_routed`.
 type CallerRecordedOperation = "guardian_action_review" | "passive_reply_route";
 
-// The name of the cost event in the `junior` namespace. Conversation cost
-// and the dashboard usage breakdown read these events.
 type ThreadRecordedOperation =
   | "cache_warmup"
   | "conversation_catch_up"
@@ -45,27 +33,19 @@ type ThreadRecordedOperation =
   | "vision_summary"
   | "web_search";
 
-/** No Conversation exists, such as an eval. The cost stays on the span. */
 type NoThread = { owner: "none" };
 
-/**
- * The Conversation that pays for a call. The host appends one cost event to
- * it for each priced call.
- */
 export type ThreadModelCost =
   | { conversationId: string; turnId?: string }
   | NoThread;
 
-/** The operation of one core model call and where its cost goes. */
 type ModelCallAttribution =
   | { operation: ThreadRecordedOperation; cost: ThreadModelCost }
   | {
       operation: CallerRecordedOperation;
-      /** `caller`: the caller stores the returned cost on its own event. */
       cost: { owner: "caller" } | NoThread;
     };
 
-// The app config gives the AI Gateway key, so callers do not pass it.
 type Attributed<TParams> = Omit<TParams, "gatewayApiKey" | "promptName"> &
   ModelCallAttribution;
 
@@ -107,8 +87,6 @@ async function recordCost(
 ): Promise<void> {
   const { cost, operation } = attribution;
   if (costUsd === undefined || !("conversationId" in cost)) return;
-  // A failed write is logged, not thrown, so it cannot discard a model
-  // result that already succeeded.
   await runBestEffort(
     async () => {
       await app.stores.events.append(
@@ -134,12 +112,6 @@ async function recordCost(
   );
 }
 
-/**
- * Run a model call in the privacy of the Conversation it names, so no call
- * site has to bind a scope. The Conversation's stored visibility decides; an
- * enclosing private scope can only narrow it. A call that names no
- * Conversation keeps the enclosing scope, else private.
- */
 async function withCallPrivacy<T>(
   app: Pick<AppContext, "stores">,
   attribution: ModelCallAttribution,
@@ -204,7 +176,6 @@ export async function completeText(
   return result;
 }
 
-/** Run a schema-constrained completion and attribute its cost. */
 export async function completeObject<TSchema extends ZodTypeAny>(
   app: ModelApp,
   params: Attributed<Parameters<typeof gateway.completeObject<TSchema>>[0]>,
@@ -228,7 +199,6 @@ export async function completeObject<TSchema extends ZodTypeAny>(
   return result;
 }
 
-/** Answer decision questions and attribute the cost. */
 export async function completeDecision<
   const TQuestions extends Parameters<
     typeof gateway.completeDecision
@@ -262,7 +232,6 @@ export async function completeDecision<
   return result;
 }
 
-/** Embed texts with the configured embedding model and attribute the cost. */
 export async function embedTexts(
   app: ModelApp,
   params: Omit<
@@ -283,7 +252,6 @@ export async function embedTexts(
   return result;
 }
 
-/** Run one web search and attribute its cost. */
 export async function searchWeb(
   app: ModelApp,
   params: Attributed<Parameters<typeof gateway.searchWeb>[0]>,
@@ -296,7 +264,6 @@ export async function searchWeb(
   return result;
 }
 
-/** Generate or edit images and attribute the cost. */
 export async function generateImages(
   app: ModelApp,
   params: Omit<Parameters<typeof gateway.generateImages>[0], "gatewayApiKey"> &
@@ -311,7 +278,6 @@ export async function generateImages(
   return result;
 }
 
-/** Transcribe speech in a file at a signed URL and attribute the cost. */
 export async function transcribeFromUrl(
   app: ModelApp,
   params: Omit<

@@ -1,16 +1,8 @@
-// Write the data of the app's built-in demo (`JuniorKit/Demo`) from the mock
-// MCP server, so the demo shows the same mock data as the UI tests. Start the
-// server first (`scripts/start-mock-server.sh`), then run:
-//
-//   node apps/ios/scripts/export-demo-data.mjs
 import { writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 const server = process.env["JUNIOR_IOS_SERVER"] ?? "http://127.0.0.1:4317";
-// `JuniorServer.demo`. Links in the data point at it instead of the mock.
 const DEMO_ORIGIN = "https://demo.junior.invalid";
-// `NOW` of the dashboard mock fixtures. The demo moves every time by the same
-// amount, so the newest activity is recent when the demo starts.
 const FIXTURE_NOW = "2026-08-07T12:00:00.000Z";
 const output = fileURLToPath(
   new URL(
@@ -57,7 +49,7 @@ async function allMessages(threadId) {
   return messages;
 }
 
-async function conversation(threadId, listed) {
+async function thread(threadId, listed) {
   const state = await call("getThread", { threadId });
   if (!state) return undefined;
   return {
@@ -73,9 +65,7 @@ async function conversation(threadId, listed) {
 const feed = [
   ...(await call("searchThreads", {})).threads,
   ...(await call("searchThreads", { status: "archived" })).threads,
-]
-  // Filler rows that only test paging in the UI tests.
-  .filter(({ threadId }) => !threadId.startsWith("internal:history-"));
+].filter(({ threadId }) => !threadId.startsWith("internal:history-"));
 
 const { items: inboxItems } = await call("searchInboxItems", { limit: 50 });
 const automations = [];
@@ -86,7 +76,6 @@ for (let page = 1; ; page++) {
   if (list.automations.length === 0 || automations.length >= list.total) break;
 }
 
-// Inbox items and runs can open Conversations that the feed does not list.
 const listed = new Set(feed.map(({ threadId }) => threadId));
 const linked = new Set([
   ...inboxItems.flatMap(({ threadIds }) => threadIds),
@@ -95,22 +84,22 @@ const linked = new Set([
     ...runs.map(({ threadId }) => threadId),
   ]),
 ]);
-const conversations = [];
-for (const id of listed) conversations.push(await conversation(id, true));
+const threads = [];
+for (const id of listed) threads.push(await thread(id, true));
 for (const id of linked) {
   if (!id || listed.has(id)) continue;
-  const found = await conversation(id, false);
-  if (found) conversations.push(found);
+  const found = await thread(id, false);
+  if (found) threads.push(found);
 }
 
 const data = {
   now: FIXTURE_NOW,
-  threads: conversations,
+  threads: threads,
   inboxItems,
   automations,
 };
 const json = JSON.stringify(data, null, 2).replaceAll(server, DEMO_ORIGIN);
 await writeFile(output, `${json}\n`);
 console.log(
-  `Wrote ${conversations.length} conversations, ${inboxItems.length} inbox items, and ${automations.length} automations to ${output}`,
+  `Wrote ${threads.length} threads, ${inboxItems.length} inbox items, and ${automations.length} automations to ${output}`,
 );

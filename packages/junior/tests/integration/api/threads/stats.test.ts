@@ -175,7 +175,6 @@ describe("conversation stats API", () => {
         updatedAt: childAt,
         executionStatus: "idle",
       });
-      // A stop after a failed Turn reports `stopped`, so it is not failed.
       await fixture.sql.db().insert(juniorThreads).values({
         conversationId: "slack:C1:stopped",
         rootConversationId: "slack:C1:stopped",
@@ -251,12 +250,12 @@ describe("conversation stats API", () => {
         ["first-hour", "2026-06-08T13:00:00.000Z"],
         ["current-hour", "2026-06-15T12:15:00.000Z"],
       ] as const) {
-        const conversationId = `local:test:${name}`;
+        const threadId = `local:test:${name}`;
         const turnId = `turn-${name}`;
         const atMs = Date.parse(at);
         await store.recordActivity({
-          conversationId,
-          destination: { platform: "local", conversationId },
+          conversationId: threadId,
+          destination: { platform: "local", conversationId: threadId },
           actor: {
             fullName: "Boundary Actor",
             platform: "slack",
@@ -267,7 +266,7 @@ describe("conversation stats API", () => {
           nowMs: atMs,
         });
         await store.recordExecution({
-          conversationId,
+          conversationId: threadId,
           createdAtMs: atMs,
           lastActivityAtMs: atMs,
           updatedAtMs: atMs,
@@ -278,7 +277,7 @@ describe("conversation stats API", () => {
           },
           source: "internal",
         });
-        await eventStore.append(conversationId, [
+        await eventStore.append(threadId, [
           {
             createdAtMs: atMs,
             data: {
@@ -295,7 +294,6 @@ describe("conversation stats API", () => {
         ]);
       }
 
-      // Three people on one day, so the mean and the median per person differ.
       for (const [index, costUsd] of [0.01, 0.002, 0.003].entries()) {
         const actor = {
           email: `person-${index}@example.com`,
@@ -304,10 +302,10 @@ describe("conversation stats API", () => {
           teamId: "T1",
         } satisfies StoredSlackActor;
         const atMs = Date.parse("2026-06-01T09:00:00.000Z");
-        const conversationId = `slack:C2:person-${index}`;
+        const threadId = `slack:C2:person-${index}`;
         await store.recordActivity({
           actor,
-          conversationId,
+          conversationId: threadId,
           destination: { platform: "slack", teamId: "T1", channelId: "C2" },
           nowMs: atMs,
           source: "slack",
@@ -315,15 +313,13 @@ describe("conversation stats API", () => {
         await recordTurn(testApp(), fixture, {
           actor,
           atMs,
-          conversationId,
+          conversationId: threadId,
           costUsd,
           durationMs: 100,
           runId: `turn-person-${index}`,
         });
       }
 
-      // Spend with no person splits by root: an Automation run and its Task,
-      // and an Event Turn in a Conversation that a person started.
       const overheadAt = new Date("2026-06-03T09:00:00.000Z");
       await fixture.sql
         .db()
@@ -368,7 +364,6 @@ describe("conversation stats API", () => {
         });
       }
 
-      // Two merged code changes split the cost of their conversation tree.
       for (const [number, mergedAt] of [
         [7, "2026-06-15T11:58:00.000Z"],
         [8, "2026-06-15T12:10:00.000Z"],
@@ -385,7 +380,6 @@ describe("conversation stats API", () => {
         });
       }
 
-      // One round of hour-grained reads when the report is not cached.
       await seedDashboardScale(testApp());
       const api = await signedInJuniorApi(testApp(), VIEWER);
       const response = await expectSqlBudget(
@@ -477,8 +471,6 @@ describe("conversation stats API", () => {
           tokens: 444,
         }),
       );
-      // Turns of a verified person are theirs. A Turn whose Actor has no
-      // verified email is overhead.
       expect(report.personSpendDays).toHaveLength(90);
       expect(report.personSpendDays.slice(-2)).toEqual([
         {
@@ -657,8 +649,6 @@ describe("conversation stats API", () => {
           .reduce((sum, hour) => sum + hour.threads, 0),
       ).toBe(6);
 
-      // The agent tool reads the same report: 90 day totals, and the spend
-      // of each of the last 30 days.
       await linkSlackUser(testApp(), VIEWER, "UVIEWER");
       const agentStats = (await execute(
         createAgentOperationTool(
@@ -689,9 +679,6 @@ describe("conversation stats API", () => {
         merged_code_changes: 2,
       });
 
-      // A later read keeps the Guardian hours of the last read and reads only
-      // the reviews after it, plus the hour where its late-commit overlap
-      // starts.
       const review = (at: string, toolCallId: string) => ({
         createdAtMs: Date.parse(at),
         data: {
@@ -706,9 +693,7 @@ describe("conversation stats API", () => {
         },
       });
       await eventStore.append("slack:C1:recent", [
-        // Before the overlap, so the later read does not see it.
         review("2026-06-08T13:30:00.000Z", "tool-backdated"),
-        // Before the last read, but committed after it.
         review("2026-06-15T12:34:00.000Z", "tool-late-commit"),
         review("2026-06-15T12:44:00.000Z", "tool-after"),
       ]);
@@ -886,7 +871,7 @@ describe("conversation stats API", () => {
       threadStatsReportSchema.parse(
         await (await api.request("http://localhost/api/threads/stats")).json(),
       );
-    const addConversation = async (index: number) => {
+    const addThread = async (index: number) => {
       const at = new Date();
       await fixture.sql
         .db()
@@ -906,8 +891,7 @@ describe("conversation stats API", () => {
 
     try {
       await migrateSchema(fixture.sql);
-      await addConversation(1);
-      // An entry from an older report shape is reloaded once.
+      await addThread(1);
       const state = testApp().state;
       await state.connect();
       await state.set(
@@ -923,15 +907,13 @@ describe("conversation stats API", () => {
       expect(reloaded.result).toEqual([first, first]);
       expect(first?.metricDays.at(-1)?.threads).toBe(1);
 
-      await addConversation(2);
+      await addThread(2);
       vi.setSystemTime(new Date("2026-06-15T12:04:00.000Z"));
       const fresh = await measureSql(readStats);
       expect(fresh.sql.statements).toBe(0);
       expect(fresh.result).toEqual(first);
       expect(background.pendingCount()).toBe(0);
 
-      // A report from days ago is still served at once. Concurrent requests
-      // start one refresh between them.
       vi.setSystemTime(new Date("2026-06-18T09:00:00.000Z"));
       const stale = await measureSql(async () => {
         const reports = await Promise.all([readStats(), readStats()]);

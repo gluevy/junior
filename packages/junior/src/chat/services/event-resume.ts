@@ -154,7 +154,7 @@ export function eventResume(
   modelId: string,
   catalog: Catalog,
 ): ((messages: Message[]) => Message[]) | undefined {
-  const read = catalog["readConversationEvent"];
+  const read = catalog["readThreadEvent"];
   if (!read || read.disabledReason) return undefined;
   const boundary = eventBoundary(history, modelId);
   if (boundary === undefined) return undefined;

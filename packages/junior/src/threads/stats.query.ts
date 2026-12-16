@@ -41,7 +41,6 @@ import {
 
 const WINDOW_DAYS = 90;
 
-// Usage and event JSON keep provider USD floats, so their sums need rounding.
 function addUsd(current: number | undefined, next: number): number {
   return Math.round(((current ?? 0) + next) * 1e12) / 1e12;
 }
@@ -55,7 +54,6 @@ function statsWindow(nowMs: number) {
 }
 
 const HOUR_MS = 60 * 60 * 1_000;
-/** Keep 7d of hours so clients can roll 7d charts into 6h buckets. */
 const WINDOW_HOURS = WINDOW_SEVEN_DAY_HOURS;
 
 type MetricRow = {
@@ -512,7 +510,6 @@ function sumHoursIntoDays<T extends { date: string }>(
   return [...days.values()];
 }
 
-/** Count the window roots that have a tree, per UTC hour of last activity. */
 function activityHours(roots: readonly WindowRoot[]) {
   const hours = new Map<string, { conversations: number; date: string }>();
   for (const root of roots) {
@@ -525,15 +522,12 @@ function activityHours(roots: readonly WindowRoot[]) {
   return [...hours.values()];
 }
 
-/** Build complete 90-day dashboard stats from normalized durable SQL records. */
 export async function readThreadStatsFromSql(
   app: Pick<AppContext, "sql" | "state">,
 ): Promise<ThreadStatsReport> {
   const nowMs = Date.now();
   const { end, start } = statsWindow(nowMs);
   const db = app.sql.db();
-  // One hour-grained read per aggregate. Days and six-hour buckets are sums
-  // of these hours.
   const [windowRoots, metrics, merges, guardian, personSpend, overheadSpend] =
     await Promise.all([
       readWindowRoots(db, { start, end }),
@@ -568,7 +562,6 @@ export async function readThreadStatsFromSql(
         sumHoursIntoDays(activity, (day, hour) => {
           day.conversations += hour.conversations;
         }),
-        // Sum whole units before `applyMetricBuckets` converts micro-USD.
         sumHoursIntoDays(
           metrics,
           (day, hour) => {
