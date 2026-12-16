@@ -563,6 +563,7 @@ describe("turn model routing", () => {
       // Bot-initiated child agent propagates authorIsBot and stays on Gateway.
       const botParentMessage = buildParentMessage({
         actor: slackBot,
+        actorIdentityId: "bot-identity",
         authorIsBot: true,
         childConversationId: "child-1",
         idempotencyKey: "turn-1:tool-1",
@@ -571,13 +572,10 @@ describe("turn model routing", () => {
         parentToolCallId: "tool-1",
         text: "Investigate",
       });
-      expect(readParentMessage(botParentMessage)?.authorIsBot).toBe(true);
-
-      const botChild = {
-        actor: slackBot,
-        authorIsBot: true as const,
-        source: parentSource,
-      };
+      const parent = readParentMessage(botParentMessage);
+      if (!parent) throw new Error("Expected a parent message");
+      expect(parent.actorIdentityId).toBe("bot-identity");
+      const botChild = { ...parent, source: parentSource };
       expect(isHumanTurnRequester(botChild)).toBe(false);
       expect(
         await resolveTurnModelRouting(testApp(), {
@@ -588,8 +586,8 @@ describe("turn model routing", () => {
       expect(
         await routeAgentRunModel(
           testApp(),
-          { source: parentSource, actorIsApp: true },
-          slackBot,
+          { source: parentSource, actorIsApp: parent.authorIsBot },
+          parent.actor,
           "medium",
         ),
       ).toEqual({ routing: { modelId: defaultModel() } });

@@ -17,6 +17,15 @@ Add or update an entry in the same pull request as the change. Newest first.
 
 ## Entries
 
+### Sentry main after 0.351.0
+
+- **What** Merge [Sentry main through `b1dcec365`](https://github.com/getsentry/junior/commit/b1dcec3658cb51076994b44bc6e6a42772937eae).
+  Child agents and MCP calls credit the Event author. The dashboard
+  shows a started Thread once. Leads still fold the work into one row.
+- **Why** Keep the Work owner and Gluevy's check for bot authors on the
+  same message. Keep child starts out of the Lead's replies.
+- **Upstream** Fork-only. The Lead still has its own child list.
+
 ### Junior 0.351.0
 
 - **What** Merge [0.351.0](https://github.com/getsentry/junior/releases/tag/0.351.0)

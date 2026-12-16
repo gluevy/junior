@@ -29,6 +29,7 @@ export const agentBindingSchema = z
 export const spawnChildAgentInputSchema = z
   .object({
     actor: actorSchema,
+    actorIdentityId: exactStringSchema.optional(),
     agentName: agentNameSchema.optional(),
     authorIsBot: z.literal(true).optional(),
     credentialContext: credentialContextSchema.optional(),
