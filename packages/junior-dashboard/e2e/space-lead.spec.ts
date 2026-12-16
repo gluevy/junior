@@ -150,6 +150,29 @@ test("the Lead's own link shows the Conversation header", async ({
   const { rootThreadId } = (await space.json()) as {
     rootThreadId: string;
   };
+  const childTitle = "Investigate checkout latency";
+  await page.route(
+    `**/api/threads/${encodeURIComponent(rootThreadId)}/agents`,
+    (route) =>
+      route.fulfill({
+        json: {
+          threadId: rootThreadId,
+          agents: [
+            {
+              archivedAt: null,
+              cumulativeDurationMs: 0,
+              kind: "thread",
+              status: "working",
+              threadId: "slack:CQA123:1770003600.000200",
+              title: childTitle,
+              treeState: "working",
+              updatedAt: new Date(NOW_MS).toISOString(),
+              watching: false,
+            },
+          ],
+        },
+      }),
+  );
   await page.goto(
     `${dashboard.baseURL}/conversations/${encodeURIComponent(rootThreadId)}`,
   );
@@ -159,13 +182,22 @@ test("the Lead's own link shows the Conversation header", async ({
   await expect(
     page.getByRole("heading", { name: "Billing migration" }),
   ).toBeVisible();
+  const details = page.getByRole("complementary", { name: "Thread details" });
   await expect(
-    page.getByRole("complementary", { name: "Thread details" }),
+    details
+      .getByRole("region", { name: "Agents", exact: true })
+      .getByRole("link", { name: childTitle }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Thread menu" }).click();
   await expect(threadMenuRow(page, "Edit Space")).toBeVisible();
   await expect(threadMenuRow(page, "Rename")).toHaveCount(0);
   await expect(threadMenuRow(page, /^(Pin|Unpin)$/)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Thread menu" })).toBeFocused();
+  await expect(page.getByLabel("Continue this thread")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^\d+ agents? working$/ }),
+  ).toHaveCount(0);
 });
 
 test("home opens the Inbox, and the pane has no Lead", async ({

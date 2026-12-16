@@ -78,7 +78,8 @@ export function childUpdateReasons(
   return reasons;
 }
 
-function childTitle(
+/** Keep private child titles out of menus and Thread details. */
+export function childTitle(
   child: ThreadChildAgent,
   feedTitle: string | undefined,
 ): string {
@@ -211,7 +212,8 @@ function ChildRow(props: {
   );
 }
 
-function childOpener(
+/** Open a Thread at its link and a Task in its parent's drawer. */
+export function childOpener(
   child: ThreadChildAgent,
   onOpenTask: (target: ThreadDrawerTarget) => void,
 ): { onClick(): void } | { to: string } {

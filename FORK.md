@@ -17,6 +17,17 @@ Add or update an entry in the same pull request as the change. Newest first.
 
 ## Entries
 
+### Working agents in the dashboard
+
+- **What** Merge [Sentry main through `05b0dba7a`](https://github.com/getsentry/junior/commit/05b0dba7a2549a7a0af978944455b7fe8bf2965d).
+  Open a working child from the message box. A Lead keeps its one status
+  line and list of children. The pane header fits at its minimum width.
+  The dashboard size check includes the new menu.
+  Local dashboard tests use Mac shortcuts on a Mac. Mock user IDs work
+  with the model subscription settings.
+- **Why** Keep active work easy to reach. Avoid a second list on a Lead.
+- **Upstream** Fork-only. The separate status line belongs to Gluevy.
+
 ### Sentry timer backoff
 
 - **What** Merge [Sentry main through `ae1085916`](https://github.com/getsentry/junior/commit/ae1085916e61161475c30b60f7b3454a65b26123).

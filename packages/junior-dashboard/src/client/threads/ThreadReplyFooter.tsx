@@ -28,6 +28,8 @@ import type { ComposerThread } from "./ComposerMention";
 import type { ThreadMailboxMessage } from "./threadOutbox";
 import { PendingAuthorization } from "./ThreadMeta";
 import { PendingMailboxStack } from "./PendingMailboxStack";
+import type { ThreadDrawerTarget } from "./ThreadDrawer";
+import { WorkingAgents } from "./WorkingAgents";
 import { queuedTextInDraft, setQueuedTextInDraft } from "./queuedEditText";
 import {
   useAppendThreadMessage,
@@ -51,6 +53,8 @@ function ReplyFooter(props: {
   committedMessageIds: readonly string[];
   threadId: string;
   focusRequest?: ReplyFocusRequest | undefined;
+  showWorkingAgents: boolean;
+  onOpenTask(target: ThreadDrawerTarget): void;
   conversation?: ComposerThread | undefined;
   onFocusRequestDone(key: string): void;
   onPinRequest: () => void;
@@ -307,6 +311,12 @@ function ReplyFooter(props: {
     <ComposerDock
       above={
         <>
+          {props.showWorkingAgents ? (
+            <WorkingAgents
+              onOpenTask={props.onOpenTask}
+              threadId={props.threadId}
+            />
+          ) : null}
           {props.pendingAuthorization ? (
             <PendingAuthorization authorization={props.pendingAuthorization} />
           ) : null}

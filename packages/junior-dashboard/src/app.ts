@@ -380,7 +380,7 @@ function mockViewerFromSession(session: DashboardSession) {
     undefined;
   return {
     email,
-    id: `mock-user:${email}`,
+    id: `mock-user-${encodeURIComponent(email)}`,
     identities: [],
     ...(displayName ? { displayName } : undefined),
   };

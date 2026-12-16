@@ -2956,7 +2956,7 @@ function mockPersonSpendRanges(
       email,
       ...(name ? { name } : undefined),
       ranges: emptyRanges(),
-      userId: `mock-user:${email}`,
+      userId: `mock-user-${encodeURIComponent(email)}`,
     };
     people.set(email, person);
     add(person.ranges, summary);

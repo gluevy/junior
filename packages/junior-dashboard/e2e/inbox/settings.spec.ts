@@ -42,7 +42,9 @@ test.describe("new UI", () => {
   }) => {
     await page.goto(`${dashboard.baseURL}/inbox`);
     await page.getByRole("button", { name: /Open profile menu/ }).click();
+    const models = page.waitForResponse("**/api/model-subscriptions");
     await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+    expect((await models).status()).toBe(200);
     await expect(
       page.getByRole("main").getByRole("heading", { name: "Settings" }),
     ).toBeVisible();
