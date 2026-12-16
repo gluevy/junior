@@ -17,6 +17,24 @@ Add or update an entry in the same pull request as the change. Newest first.
 
 ## Entries
 
+### Lead replies in Spaces and Slack
+
+- **What** A Lead posts only an explicit reply or a question. It tracks each
+  person's Request, shows progress in one line, and sends a card answer
+  back to the child that needs it. A Lead can read and delegate work.
+  Existing Coordinator Spaces use this behavior. For a trial, create a
+  **Private** Space with **Coordinator** on. Both Turn engines work.
+  For Slack, use `setConfiguration` to set `lead.enabled` to `true` in a channel.
+  Set it to `false` in the original Thread to turn it off. The setting
+  only affects new Threads. A Lead does not forward files from children
+  or act on a person's emoji reactions. The dashboard size check includes
+  the new status line and child controls.
+- **Why** People can follow work without a post for each start, check, or
+  fix. The [local replay](prototypes/lead/index.html) compares ways to
+  show the same work. See the [sources and local checks](prototypes/lead/observations.md).
+- **Upstream** Needs rework. Test the opt-in flow in the fork before
+  [getsentry/junior#5736](https://github.com/getsentry/junior/issues/5736).
+
 ### Junior 0.350.1
 
 - **What** Merge [0.350.1](https://github.com/getsentry/junior/releases/tag/0.350.1).

@@ -43,6 +43,7 @@ import {
   renderTag,
   startsWithTag,
 } from "@sentry/junior-plugin-api";
+import { leadContext } from "@/lead/context";
 import { renderThreadContext, THREAD_CONTEXT_TAGS } from "@/chat/input-tags";
 import type { ThreadSpace } from "@/spaces/configuration";
 import { listWorkspaces } from "@/workspaces/store";
@@ -90,6 +91,7 @@ export type PromptHookContext = Parameters<
 >[1]["context"];
 
 export interface PromptTurnContext {
+  requests?: string | undefined;
   conversationNotes?: Awaited<ReturnType<typeof loadTurnThreadNotes>>;
   pluginUserPromptContributions: Awaited<
     ReturnType<typeof getPluginUserPromptContributions>
@@ -498,6 +500,7 @@ export async function loadPromptTurnContext(
   >,
   args: PromptReplayArgs & {
     context: PromptHookContext;
+    lead?: boolean;
     currentActor?: Actor | undefined;
     priorPiMessages?: PiMessage[] | undefined;
     turnId: string;
@@ -516,6 +519,7 @@ export async function loadPromptTurnContext(
     userCustomization,
     workspaces,
     askerTimezone,
+    requests,
   ] = await Promise.all([
     getPluginUserPromptContributions(app, {
       context: args.context,
@@ -530,10 +534,14 @@ export async function loadPromptTurnContext(
     isUserActor(args.currentActor)
       ? loadUserCustomization(app, args.context)
       : undefined,
-    listWorkspaces(app.sql.db()),
+    args.lead ? [] : listWorkspaces(app.sql.db()),
     loadAskerTimezone(app, args.currentActor, args.context),
+    args.lead
+      ? leadContext(app.sql.db(), args.context.conversationId)
+      : undefined,
   ]);
   return {
+    requests,
     askerTimezone,
     conversationNotes,
     pluginUserPromptContributions,
@@ -644,7 +652,8 @@ export async function assemblePrompt(
     ? systemSectionsUpdate(
         promptHistoryMessages,
         buildCapabilitySections({
-          availableSkills: args.availableSkills,
+          availableSkills:
+            args.promptMode === "lead" ? [] : args.availableSkills,
           activeMcpCatalogs: args.activeMcpCatalogs,
           scriptTools: args.scriptTools,
           toolGuidance: args.toolGuidance,
@@ -656,6 +665,7 @@ export async function assemblePrompt(
     : undefined;
   const turnContextPrompt = loadsTurnContext
     ? buildTurnContextPrompt({
+        requests: args.turnContext.requests,
         askerTimezone,
         conversationNotes,
         includeSessionContext: needsBootstrapContextForPrompt,
