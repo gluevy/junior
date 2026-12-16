@@ -17,6 +17,17 @@ Add or update an entry in the same pull request as the change. Newest first.
 
 ## Entries
 
+### Sentry timer backoff
+
+- **What** Merge [Sentry main through `ae1085916`](https://github.com/getsentry/junior/commit/ae1085916e61161475c30b60f7b3454a65b26123).
+  A timer that repeatedly wakes its own Thread without a reply or new
+  Message waits longer between checks. After 12 quiet wakes, Junior
+  refuses to set another timer in that chain. The test measures the delay
+  from the saved timer so that test run time cannot change the result.
+- **Why** Limit model calls when nothing changes for the person.
+- **Upstream** Fork-only. Keep Sentry's runtime and Gluevy's approved
+  design text.
+
 ### Sentry main after 0.351.0
 
 - **What** Merge [Sentry main through `b1dcec365`](https://github.com/getsentry/junior/commit/b1dcec3658cb51076994b44bc6e6a42772937eae).

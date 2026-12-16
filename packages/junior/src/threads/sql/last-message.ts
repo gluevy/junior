@@ -56,3 +56,16 @@ export async function refreshLastMessageAt(
     .set({ lastMessageAt: lastMessageAtSql(db) })
     .where(eq(juniorThreads.threadId, threadId));
 }
+
+/** Check whether a Message broke a chain of quiet timer wakes. */
+export async function readLastMessageAtMs(
+  executor: JuniorSqlDatabase,
+  threadId: string,
+): Promise<number | undefined> {
+  const [row] = await executor
+    .db()
+    .select({ lastMessageAt: juniorThreads.lastMessageAt })
+    .from(juniorThreads)
+    .where(eq(juniorThreads.threadId, threadId));
+  return row?.lastMessageAt?.getTime();
+}
