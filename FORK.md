@@ -17,6 +17,14 @@ Add or update an entry in the same pull request as the change. Newest first.
 
 ## Entries
 
+### Junior 0.350.1
+
+- **What** Merge [0.350.1](https://github.com/getsentry/junior/releases/tag/0.350.1).
+  Keep the Gluevy plugins at the same version as Junior.
+- **Why** This release drops the old database views. Deploy 0.350.0 first
+  and use it as the oldest rollback target.
+- **Upstream** Fork-only. The release comes from `57e93753e`.
+
 ### Junior 0.350.0
 
 - **What** Merge [0.350.0](https://github.com/getsentry/junior/releases/tag/0.350.0).
