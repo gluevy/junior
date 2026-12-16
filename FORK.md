@@ -19,10 +19,11 @@ Add or update an entry in the same pull request as the change. Newest first.
 
 ### Sentry main after 0.350.1
 
-- **What** Merge [Sentry main through `2c0171b1d`](https://github.com/getsentry/junior/commit/2c0171b1de6c284a122b08a11be04bc6e5dcfd76).
+- **What** Merge [Sentry main through `4854df5ee`](https://github.com/getsentry/junior/commit/4854df5ee6b08f081400c77cb8e77cb9156c4a95).
   The iOS client uses the REST API. Junior shares secret filters across
   logs and Sentry events. Nitro accepts Sentry upload options. Linear
-  checks the team when a comment names an issue by UUID.
+  checks the team when a comment names an issue by UUID. During local
+  development, core skips type declarations on each rebuild.
 - **Why** Keep Gluevy current while we test the Lead on both Turn engines.
   The fork keeps its approved design text and JSDoc rule.
 - **Upstream** Fork-only. Sentry already has the runtime changes.
