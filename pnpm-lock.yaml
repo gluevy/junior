@@ -363,6 +363,9 @@ importers:
       '@sentry/junior-notion':
         specifier: workspace:*
         version: link:../../packages/junior-notion
+      '@sentry/junior-plugin-api':
+        specifier: workspace:*
+        version: link:../../packages/junior-plugin-api
       '@sentry/junior-sentry':
         specifier: workspace:*
         version: link:../../packages/junior-sentry
@@ -375,6 +378,9 @@ importers:
       hono:
         specifier: ^4.13.11
         version: 4.13.11
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: ^24.19.2

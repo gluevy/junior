@@ -23,10 +23,12 @@
     "@sentry/junior-laravel-cloud": "workspace:*",
     "@sentry/junior-linear": "workspace:*",
     "@sentry/junior-notion": "workspace:*",
+    "@sentry/junior-plugin-api": "workspace:*",
     "@sentry/junior-sentry": "workspace:*",
     "@sentry/junior-stripe": "workspace:*",
     "@sentry/junior-vercel": "workspace:*",
-    "hono": "^4.13.11"
+    "hono": "^4.13.11",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",

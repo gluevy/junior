@@ -6,6 +6,7 @@ import { linearPlugin } from "@sentry/junior-linear";
 import { notionPlugin } from "@sentry/junior-notion";
 import { sentryPlugin } from "@sentry/junior-sentry";
 import { vercelPlugin } from "@sentry/junior-vercel";
+import { configuredTrial } from "./shrapnel/plugin.ts";
 
 export const plugins = defineJuniorPlugins([
   "@sentry/junior-agent-browser",
@@ -21,6 +22,7 @@ export const plugins = defineJuniorPlugins([
   linearPlugin(),
   notionPlugin(),
   sentryPlugin(),
+  ...configuredTrial(),
   "@sentry/junior-stripe",
   vercelPlugin(),
 ]);

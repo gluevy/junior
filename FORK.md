@@ -17,6 +17,17 @@ Add or update an entry in the same pull request as the change. Newest first.
 
 ## Entries
 
+### Shrapnel trial on Cloudflare
+
+- **What** At `/shrapnel`, a signed-in person can try four simulated SDK
+  checks, answer a question and replay the result. Junior keeps a signed
+  checkpoint for 24 hours after each change. The person can ask a Lead
+  in a private web Thread to read the run with `shrapnel_trial`.
+- **Why** Test the handoff without a repository, a Sandbox or a model
+  call for the checks. Sending a Message still uses Junior's model.
+- **Upstream** Fork-only. Only the Gluevy app with `SHRAPNEL_TRIAL_KEY`
+  loads the trial. Remove the key and redeploy to turn it off.
+
 ### Working agents in the dashboard
 
 - **What** Merge [Sentry main through `05b0dba7a`](https://github.com/getsentry/junior/commit/05b0dba7a2549a7a0af978944455b7fe8bf2965d).
