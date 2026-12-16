@@ -129,11 +129,13 @@ test("loads a Space page within its request budget", async ({
     page,
     async () => {
       await page.goto(`${dashboard.baseURL}${BILLING}`);
+      const transcript = page.getByLabel("Thread transcript");
+      await expect(transcript.getByText(LEAD_REPLY)).toBeVisible();
       await expect(
-        page.getByLabel("Thread transcript").getByText(LEAD_REPLY),
+        transcript.getByRole("button", { name: "Leave them" }),
       ).toBeVisible();
     },
-    { requests: 19, serialRounds: 3 },
+    { requests: 15, serialRounds: 3 },
   );
 });
 

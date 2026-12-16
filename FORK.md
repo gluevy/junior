@@ -38,7 +38,9 @@ Add or update an entry in the same pull request as the change. Newest first.
   Set it to `false` in the original Thread to turn it off. The setting
   only affects new Threads. A Lead does not forward files from children
   or act on a person's emoji reactions. The dashboard size check includes
-  the new status line and child controls.
+  the new status line and child controls. The dashboard loads the Space
+  page with the shell so the Thread and its side panel load together.
+  A question card is ready within three rounds of API requests.
 - **Why** People can follow work without a post for each start, check, or
   fix. The [local replay](prototypes/lead/index.html) compares ways to
   show the same work. See the [sources and local checks](prototypes/lead/observations.md).
