@@ -1,7 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// Match the host keys that Playwright sends for ControlOrMeta.
+const { userAgent, ...desktop } = devices["Desktop Chrome"];
 const chrome = {
-  ...devices["Desktop Chrome"],
+  ...desktop,
+  ...(process.platform === "darwin" ? undefined : { userAgent }),
   ...(process.env["GITHUB_ACTIONS"] ? { channel: "chrome" } : undefined),
 };
 

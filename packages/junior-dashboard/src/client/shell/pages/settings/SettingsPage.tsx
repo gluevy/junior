@@ -27,6 +27,7 @@ import {
 } from "../../../threads/transcriptReadPosition";
 import { useComposerAutocorrect } from "../../../threads/composerAutocorrect";
 import { useComposerLiveMarkdown } from "../../../threads/composerLiveMarkdownSetting";
+import { useWorkingAgentsSetting } from "../../../threads/workingAgentsSetting";
 import { useInboxTabCountSetting } from "../../../inbox/inboxTabIcon";
 import { useInboxMagnify } from "../../../inbox/inboxFocus";
 import { useSingleKeyShortcutsSetting } from "../../../singleKeyShortcut";
@@ -240,6 +241,7 @@ function ThreadStartSetting() {
 function MessageBoxSetting() {
   const [autocorrect, setAutocorrect] = useComposerAutocorrect();
   const [liveMarkdown, setLiveMarkdown] = useComposerLiveMarkdown();
+  const [workingAgents, setWorkingAgents] = useWorkingAgentsSetting();
   return (
     <SettingFrame anchor="message-box" frame="row" title="Message box">
       <Field className="mt-4" orientation="horizontal">
@@ -270,6 +272,23 @@ function MessageBoxSetting() {
           </FieldLabel>
           <FieldDescription id="composer-live-markdown-help">
             Style Markdown as you type, and continue lists when you press Enter.
+          </FieldDescription>
+        </FieldContent>
+      </Field>
+      <Field className="mt-4" orientation="horizontal">
+        <Checkbox
+          aria-describedby="composer-working-agents-help"
+          checked={workingAgents}
+          id="composer-working-agents"
+          onCheckedChange={setWorkingAgents}
+        />
+        <FieldContent>
+          <FieldLabel htmlFor="composer-working-agents">
+            Working agents
+          </FieldLabel>
+          <FieldDescription id="composer-working-agents-help">
+            Show active agents above the message box. A Lead lists them in the
+            Thread.
           </FieldDescription>
         </FieldContent>
       </Field>

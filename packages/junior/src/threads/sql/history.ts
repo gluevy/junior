@@ -37,7 +37,13 @@ import {
   resolveEventActorIdentityId,
   stripPayloadAuthorIdentityId,
 } from "./event-actor";
-import { juniorThreadEvents } from "@/db/schema";
+import {
+  juniorIdentities,
+  juniorLeadRequests,
+  juniorThreadEvents,
+  juniorThreads,
+} from "@/db/schema";
+import { isLead } from "../kind-behavior";
 import {
   encodeAgentHistoryPayload,
   isAgentHistoryData,
@@ -135,7 +141,7 @@ export async function readThreadEventRows(
   return await db
     .select()
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, threadId))
+    .where(eq(juniorThreadEvents.threadId, threadId))
     .orderBy(asc(juniorThreadEvents.seq));
 }
 
@@ -248,6 +254,7 @@ class SqlThreadEventStore implements ThreadEventStore {
           await this.recordTurnInputParticipants(
             threadId,
             event.data.inputMessageIds,
+            event.data.turnId,
           );
         }
       }
@@ -271,20 +278,13 @@ class SqlThreadEventStore implements ThreadEventStore {
   private async recordTurnInputParticipants(
     threadId: string,
     inputMessageIds: readonly string[],
+    turnId: string,
   ): Promise<void> {
-    const rows = await this.executor
-      .db()
-      .select()
-      .from(juniorThreadEvents)
-      .where(
-        and(
-          eq(juniorThreadEvents.conversationId, threadId),
-          eq(juniorThreadEvents.type, "message"),
-          inArray(sql<string>`${juniorThreadEvents.payload}->>'messageId'`, [
-            ...inputMessageIds,
-          ]),
-        ),
-      );
+    const rows = await recordTurnInputs(
+      this.executor.db(),
+      { conversationId: threadId, turnId },
+      inputMessageIds,
+    );
     const rootArchived = await rootThreadIsArchived(this.executor, threadId);
     let restores = false;
     /* oxlint-disable no-await-in-loop -- Writes share the caller's executor and follow event order. */
@@ -353,13 +353,13 @@ class SqlThreadEventStore implements ThreadEventStore {
         historyVersion: sql<number>`max(${juniorThreadEvents.historyVersion})`,
       })
       .from(juniorThreadEvents)
-      .where(eq(juniorThreadEvents.conversationId, threadId));
+      .where(eq(juniorThreadEvents.threadId, threadId));
     const rows = await db
       .select()
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, threadId),
+          eq(juniorThreadEvents.threadId, threadId),
           eq(juniorThreadEvents.historyVersion, currentHistoryVersion),
         ),
       )
@@ -379,7 +379,7 @@ class SqlThreadEventStore implements ThreadEventStore {
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, threadId),
+          eq(juniorThreadEvents.threadId, threadId),
           eq(juniorThreadEvents.idempotencyKey, idempotencyKey),
         ),
       )
@@ -397,7 +397,7 @@ class SqlThreadEventStore implements ThreadEventStore {
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, threadId),
+          eq(juniorThreadEvents.threadId, threadId),
           gt(juniorThreadEvents.seq, afterSeq),
         ),
       )
@@ -416,7 +416,7 @@ class SqlThreadEventStore implements ThreadEventStore {
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, threadId),
+          eq(juniorThreadEvents.threadId, threadId),
           eq(juniorThreadEvents.seq, seq),
         ),
       );
@@ -425,7 +425,7 @@ class SqlThreadEventStore implements ThreadEventStore {
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, threadId),
+          eq(juniorThreadEvents.threadId, threadId),
           eq(juniorThreadEvents.historyVersion, boundaryHistoryVersion),
           throughSeq === undefined
             ? undefined
@@ -454,7 +454,7 @@ class SqlThreadEventStore implements ThreadEventStore {
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, threadId),
+          eq(juniorThreadEvents.threadId, threadId),
           eq(juniorThreadEvents.type, "structured_event"),
           sql`${juniorThreadEvents.payload}->>'namespace' = ${namespace}`,
           sql`${juniorThreadEvents.payload}->>'name' = ${name}`,
@@ -474,7 +474,7 @@ class SqlThreadEventStore implements ThreadEventStore {
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, threadId),
+          eq(juniorThreadEvents.threadId, threadId),
           eq(juniorThreadEvents.type, "user_message"),
           sql`${juniorThreadEvents.payload}->'provenance'->>'authority' = 'instruction'`,
         ),
@@ -491,7 +491,7 @@ class SqlThreadEventStore implements ThreadEventStore {
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, threadId),
+          eq(juniorThreadEvents.threadId, threadId),
           eq(juniorThreadEvents.type, "messages_summarized"),
         ),
       )
@@ -506,7 +506,7 @@ class SqlThreadEventStore implements ThreadEventStore {
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, threadId),
+          eq(juniorThreadEvents.threadId, threadId),
           inArray(juniorThreadEvents.type, messageHistoryEventTypes),
           gte(juniorThreadEvents.seq, historyFromSeq),
         ),
@@ -520,7 +520,7 @@ class SqlThreadEventStore implements ThreadEventStore {
       .db()
       .select()
       .from(juniorThreadEvents)
-      .where(eq(juniorThreadEvents.conversationId, threadId))
+      .where(eq(juniorThreadEvents.threadId, threadId))
       .orderBy(asc(juniorThreadEvents.seq));
     return rows.map(eventFromRow);
   }
@@ -535,7 +535,7 @@ class SqlThreadEventStore implements ThreadEventStore {
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, threadId),
+          eq(juniorThreadEvents.threadId, threadId),
           eq(juniorThreadEvents.type, type),
         ),
       )
@@ -553,7 +553,7 @@ class SqlThreadEventStore implements ThreadEventStore {
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, threadId),
+          eq(juniorThreadEvents.threadId, threadId),
           inArray(juniorThreadEvents.type, [...types]),
         ),
       )
@@ -572,13 +572,13 @@ class SqlThreadEventStore implements ThreadEventStore {
         historyVersion: sql<number>`max(${juniorThreadEvents.historyVersion})`,
       })
       .from(juniorThreadEvents)
-      .where(eq(juniorThreadEvents.conversationId, threadId));
+      .where(eq(juniorThreadEvents.threadId, threadId));
     const rows = await db
       .select()
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, threadId),
+          eq(juniorThreadEvents.threadId, threadId),
           eq(juniorThreadEvents.historyVersion, currentHistoryVersion),
           inArray(juniorThreadEvents.type, [...types]),
         ),
@@ -607,7 +607,7 @@ class SqlThreadEventStore implements ThreadEventStore {
         ? inArray(juniorThreadEvents.type, [...query.types])
         : undefined;
     const bounds = and(
-      eq(juniorThreadEvents.conversationId, threadId),
+      eq(juniorThreadEvents.threadId, threadId),
       query.afterSeq === undefined
         ? undefined
         : gt(juniorThreadEvents.seq, query.afterSeq),
@@ -681,7 +681,7 @@ class SqlThreadEventStore implements ThreadEventStore {
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, args.conversationId),
+          eq(juniorThreadEvents.threadId, args.conversationId),
           args.afterSeq === undefined
             ? undefined
             : gt(juniorThreadEvents.seq, args.afterSeq),
@@ -701,4 +701,52 @@ export function createSqlThreadEventStore(
   state: StateAdapter,
 ): ThreadEventStore {
   return new SqlThreadEventStore(executor, state);
+}
+
+/** Record each accepted human input, including Messages that join mid-Turn. */
+export async function recordTurnInputs(
+  db: JuniorDatabase,
+  { conversationId, turnId }: { conversationId: string; turnId: string },
+  inputMessageIds: readonly string[],
+) {
+  if (!inputMessageIds.length) return [];
+  const rows = await db
+    .select({
+      row: juniorThreadEvents,
+      kind: juniorThreads.kind,
+      author: juniorIdentities.kind,
+    })
+    .from(juniorThreadEvents)
+    .innerJoin(
+      juniorThreads,
+      eq(juniorThreads.threadId, juniorThreadEvents.threadId),
+    )
+    .leftJoin(
+      juniorIdentities,
+      eq(juniorIdentities.id, juniorThreadEvents.actorIdentityId),
+    )
+    .where(
+      and(
+        eq(juniorThreadEvents.threadId, conversationId),
+        eq(juniorThreadEvents.type, "message"),
+        inArray(sql<string>`${juniorThreadEvents.payload}->>'messageId'`, [
+          ...inputMessageIds,
+        ]),
+      ),
+    );
+
+  const inputs = rows.flatMap(({ row, kind, author }) => {
+    if (!isLead(kind) || author !== "user") return [];
+    const { data } = eventFromRow(row);
+    return data.type === "message" &&
+      data.role === "user" &&
+      !data.meta?.["eventType"] &&
+      !data.meta?.["reviewItemChanges"]
+      ? [{ leadId: conversationId, messageSeq: row.seq, openedByTurn: turnId }]
+      : [];
+  });
+  if (inputs.length) {
+    await db.insert(juniorLeadRequests).values(inputs).onConflictDoNothing();
+  }
+  return rows.map(({ row }) => row);
 }

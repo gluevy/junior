@@ -67,6 +67,7 @@ import { useThreadData } from "../threads/queries";
 import { useThreadSidebarOpen } from "../threads/threadSidebarLayout";
 import { readThreadStartPosition } from "../threads/transcriptReadPosition";
 import { codeRepositoryTabs } from "../pages/code/codeRepositoryRoutes";
+import { SpacePage } from "./pages/spaces/SpacePage";
 import { SettingsPageLayout } from "./pages/settings/SettingsPageLayout";
 import {
   SystemPageLayout,
@@ -130,11 +131,6 @@ const PeoplePage = lazy(() =>
 const PersonProfilePage = lazy(() =>
   import("../pages/people/PersonProfilePage").then((module) => ({
     default: module.PersonProfilePage,
-  })),
-);
-const SpacePage = lazy(() =>
-  import("./pages/spaces/SpacePage").then((module) => ({
-    default: module.SpacePage,
   })),
 );
 const SettingsPage = lazy(() =>

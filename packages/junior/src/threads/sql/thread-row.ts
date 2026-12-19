@@ -1,7 +1,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { JuniorSqlDatabase } from "@/db/db";
-import type { ThreadKind } from "@/threads/store";
+import type { ThreadKind, TopLevelThreadKind } from "@/threads/store";
 import { juniorThreads } from "@/db/schema";
 import {
   lastSearchableSeq,
@@ -16,6 +16,8 @@ export async function ensureThreadRow(
   atMs: number,
   options: {
     activity?: "preserve";
+    kind?: TopLevelThreadKind | undefined;
+    /** The write's events. Searchable ones raise the search watermark. */
     events?: WrittenEvents;
   } = {},
 ): Promise<void> {
@@ -26,27 +28,28 @@ export async function ensureThreadRow(
     .db()
     .insert(juniorThreads)
     .values({
-      conversationId: threadId,
+      threadId: threadId,
       createdAt: at,
       lastActivityAt: at,
       updatedAt: at,
       executionStatus: "idle",
-      kind: "thread",
+      // A first-contact row has no parent, and a parent cannot be added later.
+      kind: options.kind ?? "thread",
       lastSearchableSeq: options.events && lastSearchableSeq(options.events),
     });
   if (options.activity === "preserve") {
     await (watermark
       ? insert.onConflictDoUpdate({
-          target: juniorThreads.conversationId,
+          target: juniorThreads.threadId,
           set: watermark,
         })
       : insert.onConflictDoNothing({
-          target: juniorThreads.conversationId,
+          target: juniorThreads.threadId,
         }));
     return;
   }
   await insert.onConflictDoUpdate({
-    target: juniorThreads.conversationId,
+    target: juniorThreads.threadId,
     set: {
       lastActivityAt: sql`greatest(${juniorThreads.lastActivityAt}, excluded.last_activity_at)`,
       updatedAt: sql`greatest(${juniorThreads.updatedAt}, excluded.updated_at)`,
@@ -69,20 +72,20 @@ const THREAD_KINDS: ReadonlySet<string> = new Set<ThreadKind>([
  * TODO(dcramer): Read `kind` as stored after the NOT NULL contract, and drop
  * the null fallback in both readers below.
  */
-export function threadKindFromRow(row: {
-  kind: ThreadKind | null;
-  parentConversationId: string | null;
-}): ThreadKind {
-  const kind = row.kind ?? (row.parentConversationId ? "task" : "thread");
-  if (!THREAD_KINDS.has(kind)) {
+export function threadKindOf(
+  kind: ThreadKind | null,
+  parentThreadId: string | null | undefined,
+): ThreadKind {
+  const resolved = kind ?? (parentThreadId ? "task" : "thread");
+  if (!THREAD_KINDS.has(resolved)) {
     throw new Error("Thread record kind is invalid");
   }
-  return kind;
+  return resolved;
 }
 
 export function threadKindSql(thread: {
   kind: AnyPgColumn;
-  parentConversationId: AnyPgColumn;
+  parentThreadId: AnyPgColumn;
 }): SQL<ThreadKind> {
-  return sql<ThreadKind>`coalesce(${thread.kind}, case when ${thread.parentConversationId} is null then 'thread' else 'task' end)`;
+  return sql<ThreadKind>`coalesce(${thread.kind}, case when ${thread.parentThreadId} is null then 'thread' else 'task' end)`;
 }

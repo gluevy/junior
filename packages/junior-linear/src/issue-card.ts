@@ -63,8 +63,19 @@ export function readLinearIssue(result: {
   content?: PluginMcpContent[] | undefined;
   structuredContent?: unknown;
 }) {
+  return readLinearResult(result, issueResultSchema);
+}
+
+/** Accept either structured MCP data or a JSON text response from Linear. */
+export function readLinearResult<T extends z.ZodType>(
+  result: {
+    content?: PluginMcpContent[] | undefined;
+    structuredContent?: unknown;
+  },
+  schema: T,
+): z.ZodSafeParseResult<z.output<T>> {
   if (result.structuredContent !== undefined) {
-    return issueResultSchema.safeParse(result.structuredContent);
+    return schema.safeParse(result.structuredContent);
   }
   for (const part of result.content ?? []) {
     if (part.type !== "text") continue;
@@ -75,10 +86,10 @@ export function readLinearIssue(result: {
       if (error instanceof SyntaxError) continue;
       throw error;
     }
-    const parsed = issueResultSchema.safeParse(value);
+    const parsed = schema.safeParse(value);
     if (parsed.success) return parsed;
   }
-  return issueResultSchema.safeParse(undefined);
+  return schema.safeParse(undefined);
 }
 
 export function linearSavedIssue(issue: LinearIssue): SavedObjectAnnotation {

@@ -166,6 +166,7 @@ export async function buildTurnToolContext(
             requester.actorIdentityId,
           )
         : undefined,
+    lead: behavior.promptMode === "lead",
     turnTools: {
       ...behavior.tools,
       ...(postsNothing(requester) ? { reply: false } : undefined),
@@ -222,6 +223,7 @@ function agentToolsFor(
   const { maxAgentDepth } = deps.app.config.bot;
   const run = {
     actor: requester.payload.actor,
+    actorIdentityId: requester.actorIdentityId ?? undefined,
     ...(requester.payload.authorIsBot ? { actorIsApp: true } : undefined),
     conversationId: turn.conversationId,
     credentialContext,

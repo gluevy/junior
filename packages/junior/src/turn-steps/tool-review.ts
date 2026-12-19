@@ -68,7 +68,7 @@ async function readRejectionCounts(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, turn.conversationId),
+        eq(juniorThreadEvents.threadId, turn.conversationId),
         gte(juniorThreadEvents.seq, startSeq),
         eq(juniorThreadEvents.type, "guardian_action_reviewed"),
         sql`${juniorThreadEvents.payload}->>'turnId' = ${turn.turnId}`,
@@ -90,7 +90,7 @@ export async function createTurnToolReview(
   { inputs, requester, credentialContext, watch }: TurnRequester,
   activeWorkspaceId: () => string | undefined,
 ): Promise<ToolActionReview> {
-  const [{ behavior }, rejectionCounts] = await Promise.all([
+  const [{ behavior, spaceId }, rejectionCounts] = await Promise.all([
     readTurnThread({ executor }, turn, requester),
     readRejectionCounts({ executor }, turn, wake),
   ]);
@@ -121,7 +121,7 @@ export async function createTurnToolReview(
         await readAncestorAndDescendantIds(executor.db(), turn.conversationId),
       plugins: { registrations: app.plugins, catalog: app.catalog },
       credentialContext,
-      lead: behavior.promptMode === "lead",
+      lead: behavior.promptMode === "lead" && Boolean(spaceId),
       source: requester.source,
       userIntent: () => userIntent,
       // As main, the whole agent history, earlier Turns included

@@ -49,7 +49,7 @@ export function bindSpawnAgent(
     | "credentialContext"
     | "dispatch"
     | "turnId"
-  >,
+  > & { actorIdentityId?: string | undefined },
   options: SpawnOptions,
 ): SpawnAgent | undefined {
   const actor = actorFromRun(run);
@@ -71,6 +71,9 @@ export function bindSpawnAgent(
       app,
       {
         actor,
+        ...(run.actorIdentityId
+          ? { actorIdentityId: run.actorIdentityId }
+          : undefined),
         ...(authorIsBot ? { authorIsBot } : undefined),
         ...(input.name ? { agentName: input.name } : undefined),
         ...(input.agentType ? { agentType: input.agentType } : undefined),

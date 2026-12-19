@@ -26,6 +26,106 @@ Add or update an entry in the same pull request as the change. Newest first.
   changes `apps/ios`. Gluevy does not build the iOS app.
 - **Upstream:** Fork-only.
 
+### Sentry lint update
+
+- **What** Merge [Sentry main through `977c1f977`](https://github.com/getsentry/junior/commit/977c1f977c227375dc7bdc071a9a0946a151c699).
+  Use oxlint 1.98.0 and Sentry's cleanup in the CLI and Slack tests.
+- **Why** Keep Gluevy on the same checks as Sentry for Junior 0.351.0.
+- **Upstream** Fork-only. The lint change came from Sentry.
+
+### Shrapnel trial on Cloudflare
+
+- **What** At `/shrapnel`, a signed-in person can try four simulated SDK
+  checks, answer a question and replay the result. Junior keeps a signed
+  checkpoint for 24 hours after each change. The person can ask a Lead
+  in a private web Thread to read the run with `shrapnel_trial`.
+- **Why** Test the handoff without a repository, a Sandbox or a model
+  call for the checks. Sending a Message still uses Junior's model.
+- **Upstream** Fork-only. Only the Gluevy app with `SHRAPNEL_TRIAL_KEY`
+  loads the trial. Remove the key and redeploy to turn it off.
+
+### Working agents in the dashboard
+
+- **What** Merge [Sentry main through `05b0dba7a`](https://github.com/getsentry/junior/commit/05b0dba7a2549a7a0af978944455b7fe8bf2965d).
+  Open a working child from the message box. A Lead keeps its one status
+  line and list of children. The pane header fits at its minimum width.
+  The dashboard size check includes the new menu.
+  Local dashboard tests use Mac shortcuts on a Mac. Mock user IDs work
+  with the model subscription settings.
+- **Why** Keep active work easy to reach. Avoid a second list on a Lead.
+- **Upstream** Fork-only. The separate status line belongs to Gluevy.
+
+### Sentry timer backoff
+
+- **What** Merge [Sentry main through `ae1085916`](https://github.com/getsentry/junior/commit/ae1085916e61161475c30b60f7b3454a65b26123).
+  A timer that repeatedly wakes its own Thread without a reply or new
+  Message waits longer between checks. After 12 quiet wakes, Junior
+  refuses to set another timer in that chain. The test measures the delay
+  from the saved timer so that test run time cannot change the result.
+- **Why** Limit model calls when nothing changes for the person.
+- **Upstream** Fork-only. Keep Sentry's runtime and Gluevy's approved
+  design text.
+
+### Sentry main after 0.351.0
+
+- **What** Merge [Sentry main through `b1dcec365`](https://github.com/getsentry/junior/commit/b1dcec3658cb51076994b44bc6e6a42772937eae).
+  Child agents and MCP calls credit the Event author. The dashboard
+  shows a started Thread once. Leads still fold the work into one row.
+- **Why** Keep the Work owner and Gluevy's check for bot authors on the
+  same message. Keep child starts out of the Lead's replies.
+- **Upstream** Fork-only. The Lead still has its own child list.
+
+### Junior 0.351.0
+
+- **What** Merge [0.351.0](https://github.com/getsentry/junior/releases/tag/0.351.0)
+  and [Sentry main through `18d2f1d82`](https://github.com/getsentry/junior/commit/18d2f1d82d293b0c954c0de2ae6015703dc6b523).
+  Junior loads plugin sets without the runtime. Two indexes speed up the
+  Thread outline and child list. The dashboard reads memories less often.
+  Guardian reports a review timeout during a retry. A migration joins
+  the Lead and index snapshots without changing the schema.
+- **Why** Keep Gluevy current and align the Stripe and Laravel Cloud
+  plugins with Junior. Keep the Lead opt-in.
+- **Upstream** Fork-only. Sentry shipped the runtime changes.
+
+### Sentry main after 0.350.1
+
+- **What** Merge [Sentry main through `4854df5ee`](https://github.com/getsentry/junior/commit/4854df5ee6b08f081400c77cb8e77cb9156c4a95).
+  The iOS client uses the REST API. Junior shares secret filters across
+  logs and Sentry events. Nitro accepts Sentry upload options. Linear
+  checks the team when a comment names an issue by UUID. During local
+  development, core skips type declarations on each rebuild.
+- **Why** Keep Gluevy current while we test the Lead on both Turn engines.
+  The fork keeps its approved design text and JSDoc rule.
+- **Upstream** Fork-only. Sentry already has the runtime changes.
+
+### Lead replies in Spaces and Slack
+
+- **What** A Lead posts only an explicit reply or a question. It tracks each
+  person's Request, shows progress in one line, and sends a card answer
+  back to the child that needs it. A Lead can read and delegate work.
+  Existing Coordinator Spaces use this behavior. For a trial, create a
+  **Private** Space with **Coordinator** on. Both Turn engines work.
+  For Slack, use `setConfiguration` to set `lead.enabled` to `true` in a channel.
+  Set it to `false` in the original Thread to turn it off. The setting
+  only affects new Threads. A Lead does not forward files from children
+  or act on a person's emoji reactions. The dashboard size check includes
+  the new status line and child controls. The dashboard loads the Space
+  page with the shell so the Thread and its side panel load together.
+  A question card is ready within three rounds of API requests.
+- **Why** People can follow work without a post for each start, check, or
+  fix. The [local replay](prototypes/lead/index.html) compares ways to
+  show the same work. See the [sources and local checks](prototypes/lead/observations.md).
+- **Upstream** Needs rework. Test the opt-in flow in the fork before
+  [getsentry/junior#5736](https://github.com/getsentry/junior/issues/5736).
+
+### Junior 0.350.1
+
+- **What** Merge [0.350.1](https://github.com/getsentry/junior/releases/tag/0.350.1).
+  Keep the Gluevy plugins at the same version as Junior.
+- **Why** This release drops the old database views. Deploy 0.350.0 first
+  and use it as the oldest rollback target.
+- **Upstream** Fork-only. The release comes from `57e93753e`.
+
 ### Junior 0.350.0
 
 - **What** Merge [0.350.0](https://github.com/getsentry/junior/releases/tag/0.350.0).

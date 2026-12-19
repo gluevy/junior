@@ -29,6 +29,7 @@ export const agentBindingSchema = z
 export const spawnChildAgentInputSchema = z
   .object({
     actor: actorSchema,
+    actorIdentityId: exactStringSchema.optional(),
     agentName: agentNameSchema.optional(),
     authorIsBot: z.literal(true).optional(),
     credentialContext: credentialContextSchema.optional(),
@@ -50,6 +51,7 @@ export type ChildAgentSender = {
   childConversationId: string;
   parentConversationId: string;
   parentIsRoot?: true;
+  parentIsLead?: true;
   title?: string;
 };
 export type SpawnChildAgentInput = z.input<typeof spawnChildAgentInputSchema>;
@@ -64,4 +66,5 @@ export type ChildAgent = {
   status: StoredThreadStatus;
   title?: string;
   updatedAtMs: number;
+  workingSinceMs?: number;
 };

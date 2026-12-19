@@ -83,7 +83,7 @@ export async function presentSlackAnnotationDetails(
       juniorDestinations,
       eq(juniorDestinations.id, juniorThreads.destinationId),
     )
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.threadId, conversationId));
   if (location?.provider !== "slack" || location.teamId !== teamId) {
     await missing();
     return;

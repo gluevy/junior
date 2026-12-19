@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { promptPlatform } from "@/chat/agent/prompt";
 import { isPersonSource, turnBehavior } from "@/threads/kind-behavior";
 import { locationSchema, type Location } from "@/threads/location";
-import { threadKindFromRow } from "@/threads/sql/thread-row";
+import { threadKindOf } from "@/threads/sql/thread-row";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 import type { EngineContext } from "@/core/engine-context";
 import type { ClaimedTurn } from "@/core/turn/state";
@@ -19,19 +19,23 @@ export async function readTurnThread(
     .select({
       kind: juniorThreads.kind,
       location: juniorThreads.location,
-      parentConversationId: juniorThreads.parentConversationId,
+      spaceId: juniorThreads.spaceId,
+      parentConversationId: juniorThreads.parentThreadId,
       visibility: juniorThreads.visibility,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, turn.conversationId));
+    .where(eq(juniorThreads.threadId, turn.conversationId));
   return {
+    spaceId: conversation?.spaceId ?? undefined,
     location: conversation?.location
       ? locationSchema.parse(conversation.location)
       : undefined,
     parentConversationId: conversation?.parentConversationId ?? undefined,
     visibility: conversation?.visibility ?? undefined,
     behavior: turnBehavior({
-      kind: conversation ? threadKindFromRow(conversation) : "thread",
+      kind: conversation
+        ? threadKindOf(conversation.kind, conversation.parentConversationId)
+        : "thread",
       hasParent: Boolean(conversation?.parentConversationId),
       personInput: requester.source ? isPersonSource(requester.source) : false,
     }),

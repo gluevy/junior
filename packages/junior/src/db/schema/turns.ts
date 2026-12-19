@@ -81,7 +81,7 @@ export const juniorTurns = pgTable(
     foreignKey({
       name: "junior_turns_conversation_id_fk",
       columns: [table.conversationId],
-      foreignColumns: [juniorThreads.conversationId],
+      foreignColumns: [juniorThreads.threadId],
     }).onDelete("cascade"),
     check(
       "junior_turns_state_check",
@@ -123,6 +123,9 @@ export const juniorTurns = pgTable(
     index("junior_turns_waiting_conversation_idx")
       .on(table.conversationId)
       .where(sql`${table.state} = 'waiting'`),
+    index("junior_turns_open_conversation_idx")
+      .on(table.conversationId)
+      .where(sql`${table.state} in ('queued', 'running', 'waiting')`),
     index("junior_turns_waiting_until_idx")
       .on(table.waitUntil)
       .where(sql`${table.state} = 'waiting'`),

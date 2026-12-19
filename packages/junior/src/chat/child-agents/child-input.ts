@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { isPersonInput } from "@/threads/kind-behavior";
+import { isLead, isPersonInput } from "@/threads/kind-behavior";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import { and, eq, inArray } from "drizzle-orm";
@@ -131,30 +131,27 @@ export async function readChildInputDropFacts(
     childIds.size > 0
       ? db
           .select({
-            conversationId: juniorThreads.conversationId,
-            parentConversationId: parent.conversationId,
+            conversationId: juniorThreads.threadId,
+            parentConversationId: parent.threadId,
             stoppedAt: juniorThreads.stoppedAt,
           })
           .from(juniorThreads)
-          .innerJoin(
-            parent,
-            eq(parent.conversationId, juniorThreads.parentConversationId),
-          )
+          .innerJoin(parent, eq(parent.threadId, juniorThreads.parentThreadId))
           .where(
             and(
-              inArray(juniorThreads.conversationId, [...childIds]),
-              inArray(parent.conversationId, [...parentIds]),
+              inArray(juniorThreads.threadId, [...childIds]),
+              inArray(parent.threadId, [...parentIds]),
             ),
           )
       : [],
     senderIds.size > 0
       ? db
           .select({
-            conversationId: juniorThreads.conversationId,
+            conversationId: juniorThreads.threadId,
             stoppedAt: juniorThreads.stoppedAt,
           })
           .from(juniorThreads)
-          .where(inArray(juniorThreads.conversationId, [...senderIds]))
+          .where(inArray(juniorThreads.threadId, [...senderIds]))
       : [],
   ]);
   return {
@@ -205,26 +202,25 @@ export async function readChildThreadSender(
     .db()
     .select({
       agentName: juniorAgentBindings.name,
-      parentConversationId: parent.conversationId,
-      grandparentConversationId: parent.parentConversationId,
+      parentConversationId: parent.threadId,
+      grandparentConversationId: parent.parentThreadId,
+      parentKind: parent.kind,
       title: juniorThreads.title,
     })
     .from(juniorThreads)
-    .innerJoin(
-      parent,
-      eq(parent.conversationId, juniorThreads.parentConversationId),
-    )
+    .innerJoin(parent, eq(parent.threadId, juniorThreads.parentThreadId))
     .leftJoin(
       juniorAgentBindings,
-      eq(juniorAgentBindings.childConversationId, juniorThreads.conversationId),
+      eq(juniorAgentBindings.childConversationId, juniorThreads.threadId),
     )
-    .where(eq(juniorThreads.conversationId, childThreadId));
+    .where(eq(juniorThreads.threadId, childThreadId));
   return row
     ? {
         ...(row.agentName ? { agentName: row.agentName } : undefined),
         childConversationId: childThreadId,
         parentConversationId: row.parentConversationId,
         ...(row.grandparentConversationId ? undefined : { parentIsRoot: true }),
+        ...(isLead(row.parentKind) ? { parentIsLead: true } : undefined),
         ...(row.title ? { title: row.title } : undefined),
       }
     : undefined;
