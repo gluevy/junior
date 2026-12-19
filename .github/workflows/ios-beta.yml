@@ -59,6 +59,8 @@ jobs:
   testflight:
     name: Upload to TestFlight
     needs: modules
+    # Gluevy fork: only getsentry/junior has the xcode-27 runners.
+    if: github.repository == 'getsentry/junior'
     runs-on: xcode-27
     timeout-minutes: 60
     outputs:

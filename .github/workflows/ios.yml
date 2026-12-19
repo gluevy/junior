@@ -78,10 +78,14 @@ env:
 # build that replays outputs compiled with other settings. A push to main
 # builds without one, so the cache that it saves holds only main's work and
 # does not grow from run to run.
+#
+# Gluevy fork: the jobs run only in getsentry/junior, which has the xcode-27
+# runners. kit, targets, and mock-server check the repository, and every
+# other job needs one of them.
 jobs:
   kit:
     name: JuniorKit tests
-    if: ${{ github.event_name != 'workflow_dispatch' && !inputs.modules_only && (github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
+    if: ${{ github.repository == 'getsentry/junior' && github.event_name != 'workflow_dispatch' && !inputs.modules_only && (github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
     runs-on: xcode-27
     timeout-minutes: 15
     steps:
@@ -121,7 +125,7 @@ jobs:
   # TestFlight build calls it for the modules.
   targets:
     name: target graph
-    if: ${{ github.workflow != 'iOS' || (github.event_name != 'workflow_dispatch' && !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
+    if: ${{ github.repository == 'getsentry/junior' && (github.workflow != 'iOS' || (github.event_name != 'workflow_dispatch' && !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -278,7 +282,7 @@ jobs:
   # install and the dashboard build.
   mock-server:
     name: mock server
-    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.modules_only }}
+    if: ${{ github.repository == 'getsentry/junior' && github.event_name == 'workflow_dispatch' && !inputs.modules_only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

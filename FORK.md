@@ -17,6 +17,15 @@ Add or update an entry in the same pull request as the change. Newest first.
 
 ## Entries
 
+### iOS CI runs only upstream
+
+- **What:** The jobs in `ios.yml` and the TestFlight upload in
+  `ios-beta.yml` run only in `getsentry/junior`.
+- **Why:** They need `xcode-27` runners, which this fork does not have. No
+  runner took the jobs, so `ci / required` failed on each pull request that
+  changes `apps/ios`. Gluevy does not build the iOS app.
+- **Upstream:** Fork-only.
+
 ### Sentry lint update
 
 - **What** Merge [Sentry main through `977c1f977`](https://github.com/getsentry/junior/commit/977c1f977c227375dc7bdc071a9a0946a151c699).
